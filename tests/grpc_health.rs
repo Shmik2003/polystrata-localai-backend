@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use strata_localai_backend::config::{
-    EngineType, ModelConfig, ModelFamily, MultiModelConfig, ToolCallFormat,
-};
+use strata_localai_backend::config::{ModelConfig, MultiModelConfig};
 use strata_localai_backend::model_registry::ModelRegistry;
 
 /// Helper: create an in-memory config for testing.
@@ -11,21 +9,14 @@ fn make_test_config() -> MultiModelConfig {
     MultiModelConfig {
         models: vec![ModelConfig {
             model_name: "test-model".to_string(),
-            engine_type: EngineType::Strata,
-            model_family: ModelFamily::Qwen4Exp,
-            exe: "/tmp/fake_exe".to_string(),
-            args: vec![],
-            tokenizer: None,
-            tool_call_format: ToolCallFormat::NativeXml,
-            chat_template: None,
-            stop_tokens: vec![],
-            parallel: 1,
-            vision: None,
-            cwd: None,
+            engine: "strata".to_string(),
+            model_family: "qwen4exp".to_string(),
+            config_file: "strata-test.json".to_string(),
+            port: 8080,
+            python_exe: "/usr/bin/python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            ready_timeout_secs: 180.0,
             env: HashMap::new(),
-            lib_dirs: vec![],
-            backend: None,
-            log: None,
         }],
         default_model: Some("test-model".to_string()),
         max_switch_timeout: 300.0,

@@ -1,62 +1,143 @@
-//! gRPC service implementation for the LocalAI Backend.
+//! gRPC service implementation for the LocalAI Backend (v3 — HTTP-based).
 //!
-//! Implements the Backend service trait with real engine communication.
+//! Implements the Backend service trait with HTTP communication to PolyStrata server.
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 
 use futures::stream::Stream;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::mpsc;
+use tokio::sync::Mutex;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status, Streaming};
 
 use crate::backend;
-use crate::engine_manager::EngineManager;
-use crate::engine_protocol::{
-    build_bgen_command, build_chat_prompt, build_gen_command, build_sampling_params,
-    build_simple_prompt,
+use crate::http_client::{
+    ChatCompletionRequest, ChatMessage, ToolCall as HttpClientToolCall, ToolDef,
 };
-use crate::error::BridgeError;
 use crate::metrics::MetricsCollector;
+use crate::server_manager::ServerManager;
 
-/// Implements the LocalAI Backend gRPC service.
+/// Implements the LocalAI Backend gRPC service (v3 HTTP-based).
 pub struct BackendServiceImpl {
-    /// Engine manager for model lifecycle.
-    engine_manager: Arc<Mutex<EngineManager>>,
+    /// Server manager for model lifecycle.
+    server_manager: Arc<Mutex<ServerManager>>,
     /// Metrics collector.
     metrics: Arc<Mutex<MetricsCollector>>,
 }
 
 impl BackendServiceImpl {
     /// Create a new BackendServiceImpl.
-    pub fn new(engine_manager: EngineManager) -> Self {
+    pub fn new(server_manager: ServerManager) -> Self {
         Self {
-            engine_manager: Arc::new(Mutex::new(engine_manager)),
+            server_manager: Arc::new(Mutex::new(server_manager)),
             metrics: Arc::new(Mutex::new(MetricsCollector::new(100))),
         }
     }
 
-    /// Build a GEN or BGEN command based on active request count.
-    async fn build_command(
-        &self,
-        max_new: u32,
-        sampling_keys: &str,
-        token_ids: &[u32],
-    ) -> Result<(String, bool), BridgeError> {
-        let manager = self.engine_manager.lock().await;
-        let use_batch = manager.has_active_requests();
-        drop(manager);
+    /// Build a ChatCompletionRequest from PredictOptions.
+    fn build_chat_request(&self, opts: &backend::PredictOptions) -> ChatCompletionRequest {
+        let mut messages: Vec<ChatMessage> = Vec::new();
 
-        let cmd = if use_batch {
-            // Use BGEN (batch mode) since there's already an active request
-            build_bgen_command(0, max_new, sampling_keys, token_ids)
+        // Build messages from options
+        if !opts.messages.is_empty() {
+            for msg in &opts.messages {
+                messages.push(ChatMessage {
+                    role: msg.role.clone(),
+                    content: Some(serde_json::json!(msg.content)),
+                });
+            }
+        } else if !opts.prompt.is_empty() {
+            messages.push(ChatMessage {
+                role: "user".to_string(),
+                content: Some(serde_json::json!(opts.prompt)),
+            });
+        }
+
+        // Parse tools from JSON
+        let tools = if !opts.tools.is_empty() {
+            serde_json::from_str::<Vec<ToolDef>>(&opts.tools).ok()
         } else {
-            // Use GEN (solo mode) for first request
-            build_gen_command(max_new, sampling_keys, token_ids)
+            None
         };
 
-        Ok((cmd, use_batch))
+        // Determine max tokens
+        let max_tokens = if opts.tokens > 0 {
+            Some(opts.tokens)
+        } else {
+            Some(256) // default
+        };
+
+        // Build temperature
+        let temperature = if opts.temperature > 0.0 {
+            Some(opts.temperature)
+        } else {
+            None
+        };
+
+        // Build top_p
+        let top_p = if opts.top_p > 0.0 {
+            Some(opts.top_p)
+        } else {
+            None
+        };
+
+        // Build top_k
+        let top_k = if opts.top_k > 0 {
+            Some(opts.top_k)
+        } else {
+            None
+        };
+
+        // Build stop sequences
+        let stop = if !opts.stop_prompts.is_empty() {
+            Some(opts.stop_prompts.clone())
+        } else {
+            None
+        };
+
+        // Build seed
+        let seed = if opts.seed > 0 {
+            Some(opts.seed)
+        } else {
+            None
+        };
+
+        // Build penalties
+        let presence_penalty = if opts.penalty != 0.0 {
+            Some(opts.penalty)
+        } else {
+            None
+        };
+
+        ChatCompletionRequest {
+            model: opts.model_identity.clone(),
+            messages,
+            tools,
+            stream: None,
+            max_tokens,
+            temperature,
+            top_p,
+            top_k,
+            stop,
+            seed,
+            presence_penalty,
+            frequency_penalty: None,
+        }
+    }
+
+    /// Convert an OpenAI-style tool call to a ChatDelta containing tool_calls.
+    fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> backend::ChatDelta {
+        backend::ChatDelta {
+            content: String::new(),
+            reasoning_content: String::new(),
+            tool_calls: vec![backend::ToolCallDelta {
+                index: 0,
+                id: tc.id.clone(),
+                name: tc.function.name.clone(),
+                arguments: tc.function.arguments.clone(),
+            }],
+        }
     }
 }
 
@@ -87,6 +168,8 @@ macro_rules! stub_stream {
         }
     };
 }
+
+use std::task::{Context, Poll};
 
 stub_stream!(PredictStreamStream, backend::Reply);
 stub_stream!(AudioTranscriptionStreamStream, backend::TranscriptStreamResponse);
@@ -126,7 +209,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
     }
 
     async fn free(&self, _request: Request<backend::HealthMessage>) -> Result<Response<backend::Result>, Status> {
-        let mut manager = self.engine_manager.lock().await;
+        let mut manager = self.server_manager.lock().await;
 
         match manager.unload_model().await {
             Ok(()) => Ok(Response::new(backend::Result {
@@ -145,87 +228,181 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         request: Request<backend::PredictOptions>,
     ) -> Result<Response<backend::Reply>, Status> {
         let opts = request.into_inner();
-        let mut manager = self.engine_manager.lock().await;
+        let manager = self.server_manager.lock().await;
 
-        // Check if there's an active engine
-        if manager.get_active_engine().is_none() {
-            return Err(Status::not_found("No model loaded. Call LoadModel first."));
-        }
+        // Get the HTTP client for the active server
+        let http_client = manager.get_http_client().await?;
 
-        // Verify model identity if provided
-        if !opts.model_identity.is_empty() {
-            if let Some(active) = manager.get_active_engine() {
-                if active.model_name != opts.model_identity {
-                    return Err(Status::invalid_argument(format!(
-                        "Model identity mismatch: expected {}, got {}",
-                        opts.model_identity, active.model_name
-                    )));
-                }
-            }
-        }
-
-        // Build prompt from messages or raw prompt
-        let _prompt_text = if !opts.messages.is_empty() {
-            build_chat_prompt(&opts.messages)
-        } else {
-            build_simple_prompt(&opts.prompt)
-        };
-
-        // Build sampling parameters
-        let sampling_keys = build_sampling_params(
-            opts.temperature,
-            opts.top_k,
-            opts.top_p,
-            opts.penalty,
-            opts.seed,
-            &opts.stop_prompts,
-            &opts.grammar,
-        );
-
-        // Determine max new tokens
-        let max_new = if opts.tokens > 0 {
-            opts.tokens as u32
-        } else {
-            256 // default
-        };
+        // Build the chat completion request
+        let chat_req = self.build_chat_request(&opts);
 
         // Track request timing
         let start = std::time::Instant::now();
 
-        // Record request start
-        manager.record_request_start();
-
-        // Build command
-        let (cmd, _is_batch) = self.build_command(max_new, &sampling_keys, &[]).await?;
-
-        // Send command to engine
-        manager.send_command(&cmd).await?;
-
-        // Collect tokens
-        let tokens = manager.collect_tokens(max_new).await?;
+        // Make the HTTP request
+        let response = match http_client.chat_completion(&chat_req).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                return Err(Status::internal(format!("HTTP request failed: {}", e)));
+            }
+        };
 
         // Record request end
-        manager.record_request_end();
-
-        // Record metrics
         let elapsed = start.elapsed();
         let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+
+        // Record metrics
+        let prompt_tokens = response.usage.as_ref().map(|u| u.prompt_tokens as i32).unwrap_or(0);
+        let completion_tokens = response.usage.as_ref().map(|u| u.completion_tokens as i32).unwrap_or(0);
         let mut metrics = self.metrics.lock().await;
-        metrics.record_generation(0, 0, tokens.len() as i32, elapsed_ms);
+        metrics.record_generation(0, prompt_tokens, completion_tokens, elapsed_ms);
         drop(metrics);
 
-        let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+        // Build the gRPC reply
+        let reply = if let Some(choice) = response.choices.first() {
+            let content = choice.message.content.clone().unwrap_or_default();
 
-        Ok(Response::new(backend::Reply {
-            message: tokens
-                .iter()
-                .flat_map(|t| t.to_le_bytes().to_vec())
-                .collect(),
-            tokens: tokens.len() as i32,
-            timing_prompt_processing: 0.0,
-            timing_token_generation: elapsed_ms,
-            ..Default::default()
-        }))
+            // Build chat deltas for tool calls
+            let mut chat_deltas = Vec::new();
+            if let Some(tool_calls) = &choice.message.tool_calls {
+                for tc in tool_calls {
+                    chat_deltas.push(Self::tool_call_to_chat_delta(tc));
+                }
+            }
+
+            backend::Reply {
+                message: content.into_bytes(),
+                tokens: completion_tokens,
+                prompt_tokens,
+                timing_prompt_processing: 0.0,
+                timing_token_generation: elapsed_ms,
+                chat_deltas,
+                ..Default::default()
+            }
+        } else {
+            backend::Reply {
+                message: Vec::new(),
+                tokens: 0,
+                prompt_tokens: 0,
+                timing_prompt_processing: 0.0,
+                timing_token_generation: elapsed_ms,
+                ..Default::default()
+            }
+        };
+
+        Ok(Response::new(reply))
+    }
+
+    async fn predict_stream(
+        &self,
+        request: Request<backend::PredictOptions>,
+    ) -> Result<Response<Self::PredictStreamStream>, Status> {
+        let opts = request.into_inner();
+        let manager = self.server_manager.lock().await;
+
+        // Get the HTTP client for the active server
+        let http_client = manager.get_http_client().await?;
+
+        // Build the chat completion request
+        let chat_req = self.build_chat_request(&opts);
+
+        // Track request timing
+        let start = std::time::Instant::now();
+
+        // Start the streaming HTTP request
+        let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
+            Ok(rx) => rx,
+            Err(e) => {
+                return Err(Status::internal(format!("HTTP request failed: {}", e)));
+            }
+        };
+
+        // Release the manager lock before creating the stream
+        drop(manager);
+
+        // Create a stream that yields each chunk as a Reply
+        let (tx, rx) = mpsc::channel(256);
+
+        tokio::spawn(async move {
+            let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let mut total_completion_tokens = 0i32;
+            let mut total_prompt_tokens = 0i32;
+
+            while let Some(chunk_result) = stream_rx.recv().await {
+                match chunk_result {
+                    Ok(chunk) => {
+                        // Track usage from final chunk
+                        if let Some(usage) = &chunk.usage {
+                            total_prompt_tokens = usage.prompt_tokens as i32;
+                            total_completion_tokens = usage.completion_tokens as i32;
+                        }
+
+                        // Yield each delta as a Reply
+                        for choice in &chunk.choices {
+                            let delta = &choice.delta;
+
+                            // Build chat deltas
+                            let mut chat_deltas: Vec<backend::ChatDelta> = Vec::new();
+
+                            // If there's content, emit a ChatDelta with just the content
+                            if !delta.content.as_ref().is_some_and(|c| c.is_empty()) {
+                                chat_deltas.push(backend::ChatDelta {
+                                    content: delta.content.clone().unwrap_or_default(),
+                                    reasoning_content: String::new(),
+                                    tool_calls: Vec::new(),
+                                });
+                            }
+
+                            // If there are tool calls, emit a ChatDelta for each
+                            if let Some(tool_calls) = &delta.tool_calls {
+                                for tc in tool_calls {
+                                    chat_deltas.push(backend::ChatDelta {
+                                        content: String::new(),
+                                        reasoning_content: String::new(),
+                                        tool_calls: vec![backend::ToolCallDelta {
+                                            index: 0,
+                                            id: tc.id.clone(),
+                                            name: tc.function.name.clone(),
+                                            arguments: tc.function.arguments.clone(),
+                                        }],
+                                    });
+                                }
+                            }
+
+                            let content = delta.content.clone().unwrap_or_default();
+                            let token_generation_ms = if total_completion_tokens > 0 {
+                                (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
+                            } else {
+                                0.0
+                            };
+
+                            let reply = backend::Reply {
+                                message: content.into_bytes(),
+                                tokens: 1,
+                                timing_prompt_processing: prompt_processing_ms,
+                                timing_token_generation: token_generation_ms,
+                                chat_deltas,
+                                ..Default::default()
+                            };
+
+                            if tx.send(Ok(reply)).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(Status::internal(format!("Stream error: {}", e)))).await;
+                        break;
+                    }
+                }
+            }
+
+            // Record final metrics (service's shared collector handles this)
+            let _ = (total_prompt_tokens, total_completion_tokens, start.elapsed());
+        });
+
+        let stream = ReceiverStream::new(rx);
+        Ok(Response::new(Box::pin(stream)))
     }
 
     async fn load_model(
@@ -239,7 +416,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             return Err(Status::invalid_argument("Model name is required".to_string()));
         }
 
-        let mut manager = self.engine_manager.lock().await;
+        let mut manager = self.server_manager.lock().await;
 
         match manager.load_model(&model_name).await {
             Ok(()) => Ok(Response::new(backend::Result {
@@ -251,99 +428,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 message: format!("Failed to load model '{}': {}", model_name, e),
             })),
         }
-    }
-
-    async fn predict_stream(
-        &self,
-        request: Request<backend::PredictOptions>,
-    ) -> Result<Response<Self::PredictStreamStream>, Status> {
-        let opts = request.into_inner();
-        let mut manager = self.engine_manager.lock().await;
-
-        // Check if there's an active engine
-        if manager.get_active_engine().is_none() {
-            return Err(Status::not_found("No model loaded. Call LoadModel first."));
-        }
-
-        // Verify model identity if provided
-        if !opts.model_identity.is_empty() {
-            if let Some(active) = manager.get_active_engine() {
-                if active.model_name != opts.model_identity {
-                    return Err(Status::invalid_argument(format!(
-                        "Model identity mismatch: expected {}, got {}",
-                        opts.model_identity, active.model_name
-                    )));
-                }
-            }
-        }
-
-        // Build sampling parameters
-        let sampling_keys = build_sampling_params(
-            opts.temperature,
-            opts.top_k,
-            opts.top_p,
-            opts.penalty,
-            opts.seed,
-            &opts.stop_prompts,
-            &opts.grammar,
-        );
-
-        // Determine max new tokens
-        let max_new = if opts.tokens > 0 {
-            opts.tokens as u32
-        } else {
-            256 // default
-        };
-
-        // Track request timing
-        let start = std::time::Instant::now();
-
-        // Record request start
-        manager.record_request_start();
-
-        // Build command
-        let (cmd, _is_batch) = self.build_command(max_new, &sampling_keys, &[]).await?;
-
-        // Send command to engine
-        manager.send_command(&cmd).await?;
-
-        // Collect tokens for streaming
-        let tokens = manager.collect_tokens(max_new).await?;
-
-        // Record request end
-        manager.record_request_end();
-
-        let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
-
-        // Release the lock before creating the stream
-        drop(manager);
-
-        // Create a stream that yields each token as a Reply
-        let (tx, rx) = mpsc::channel(256);
-        tokio::spawn(async move {
-            for (i, token_id) in tokens.into_iter().enumerate() {
-                let token_generation_ms = if i > 0 {
-                    (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
-                } else {
-                    0.0
-                };
-
-                let reply = backend::Reply {
-                    message: token_id.to_le_bytes().to_vec(),
-                    tokens: 1,
-                    timing_prompt_processing: prompt_processing_ms,
-                    timing_token_generation: token_generation_ms,
-                    ..Default::default()
-                };
-
-                if tx.send(Ok(reply)).await.is_err() {
-                    break;
-                }
-            }
-        });
-
-        let stream = ReceiverStream::new(rx);
-        Ok(Response::new(Box::pin(stream)))
     }
 
     async fn embedding(
@@ -673,7 +757,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 mod tests {
     use super::*;
     use crate::backend::backend_server::Backend;
-    use crate::config::{EngineType, ModelConfig, MultiModelConfig, ModelFamily, ToolCallFormat};
+    use crate::config::{ModelConfig, MultiModelConfig, ServerConfig};
     use std::collections::HashMap;
 
     fn make_test_config() -> MultiModelConfig {
@@ -681,39 +765,25 @@ mod tests {
             models: vec![
                 ModelConfig {
                     model_name: "qwen3.8".to_string(),
-                    engine_type: EngineType::Strata,
-                    model_family: ModelFamily::Qwen4Exp,
-                    exe: "/tmp/fake_exe".to_string(),
-                    args: vec![],
-                    tokenizer: None,
-                    tool_call_format: ToolCallFormat::NativeXml,
-                    chat_template: None,
-                    stop_tokens: vec![],
-                    parallel: 1,
-                    vision: None,
-                    cwd: None,
+                    engine: "strata".to_string(),
+                    model_family: "qwen4exp".to_string(),
+                    config_file: "strata-qwen3.8.json".to_string(),
+                    port: 8080,
+                    python_exe: "/usr/bin/python3".to_string(),
+                    server_script: "serve/server.py".to_string(),
+                    ready_timeout_secs: 180.0,
                     env: HashMap::new(),
-                    lib_dirs: vec![],
-                    backend: None,
-                    log: None,
                 },
                 ModelConfig {
                     model_name: "qwen3.6".to_string(),
-                    engine_type: EngineType::StrataPoly,
-                    model_family: ModelFamily::Qwen35Moe,
-                    exe: "/tmp/fake_exe".to_string(),
-                    args: vec![],
-                    tokenizer: None,
-                    tool_call_format: ToolCallFormat::NativeXml,
-                    chat_template: None,
-                    stop_tokens: vec![],
-                    parallel: 4,
-                    vision: None,
-                    cwd: None,
+                    engine: "strata-poly".to_string(),
+                    model_family: "qwen35moe".to_string(),
+                    config_file: "strata-poly-qwen3.6.json".to_string(),
+                    port: 8081,
+                    python_exe: "/usr/bin/python3".to_string(),
+                    server_script: "serve/server.py".to_string(),
+                    ready_timeout_secs: 180.0,
                     env: HashMap::new(),
-                    lib_dirs: vec![],
-                    backend: None,
-                    log: None,
                 },
             ],
             default_model: Some("qwen3.8".to_string()),
@@ -721,16 +791,25 @@ mod tests {
         }
     }
 
+    fn make_server_manager() -> ServerManager {
+        let configs: Vec<ServerConfig> = make_test_config()
+            .models
+            .into_iter()
+            .map(|m| ServerConfig::from_model_config(&m))
+            .collect();
+        ServerManager::new(configs)
+    }
+
     #[test]
     fn service_creation() {
-        let manager = EngineManager::new(make_test_config());
+        let manager = make_server_manager();
         let _service = BackendServiceImpl::new(manager);
         // Should not panic
     }
 
     #[tokio::test]
     async fn health_returns_ok() {
-        let manager = EngineManager::new(make_test_config());
+        let manager = make_server_manager();
         let service = BackendServiceImpl::new(manager);
 
         let request = Request::new(backend::HealthMessage {});
@@ -743,7 +822,7 @@ mod tests {
 
     #[tokio::test]
     async fn load_model_requires_name() {
-        let manager = EngineManager::new(make_test_config());
+        let manager = make_server_manager();
         let service = BackendServiceImpl::new(manager);
 
         // Empty model name should return error
@@ -758,7 +837,7 @@ mod tests {
 
     #[tokio::test]
     async fn load_model_nonexistent() {
-        let manager = EngineManager::new(make_test_config());
+        let manager = make_server_manager();
         let service = BackendServiceImpl::new(manager);
 
         let request = Request::new(backend::ModelOptions {
@@ -773,8 +852,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn predict_no_engine() {
-        let manager = EngineManager::new(make_test_config());
+    async fn predict_no_server() {
+        let manager = make_server_manager();
         let service = BackendServiceImpl::new(manager);
 
         // No model loaded - predict should fail
@@ -788,8 +867,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn free_no_engine() {
-        let manager = EngineManager::new(make_test_config());
+    async fn free_no_server() {
+        let manager = make_server_manager();
         let service = BackendServiceImpl::new(manager);
 
         // No model loaded - free should succeed (no-op)
@@ -802,8 +881,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn predict_stream_no_engine() {
-        let manager = EngineManager::new(make_test_config());
+    async fn predict_stream_no_server() {
+        let manager = make_server_manager();
         let service = BackendServiceImpl::new(manager);
 
         // No model loaded - predict_stream should fail
@@ -814,63 +893,5 @@ mod tests {
         let result = service.predict_stream(request).await;
 
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn build_sampling_params_integration() {
-        // Test that sampling params are built correctly
-        let params = build_sampling_params(
-            0.7,
-            40,
-            0.95,
-            1.1,
-            42,
-            &["\\n".to_string()],
-            "json",
-        );
-        assert!(!params.is_empty());
-        assert!(params.contains("temperature=0.7"));
-        assert!(params.contains("top_k=40"));
-    }
-
-    #[test]
-    fn build_chat_prompt_integration() {
-        let messages = vec![
-            crate::backend::Message {
-                role: "system".to_string(),
-                content: "You are a helpful assistant".to_string(),
-                ..Default::default()
-            },
-            crate::backend::Message {
-                role: "user".to_string(),
-                content: "What is Rust?".to_string(),
-                ..Default::default()
-            },
-        ];
-        let prompt = build_chat_prompt(&messages);
-        assert!(prompt.contains("You are a helpful assistant"));
-        assert!(prompt.contains("What is Rust?"));
-        assert!(prompt.ends_with("<|assistant|>"));
-    }
-
-    #[test]
-    fn build_simple_prompt_integration() {
-        let prompt = build_simple_prompt("Hello world");
-        assert_eq!(prompt, "Hello world\n<|assistant|>");
-    }
-
-    #[tokio::test]
-    async fn engine_manager_active_requests() {
-        let manager = EngineManager::new(make_test_config());
-        assert_eq!(manager.active_requests(), 0);
-        assert!(!manager.has_active_requests());
-
-        let mut manager = manager;
-        manager.record_request_start();
-        assert_eq!(manager.active_requests(), 1);
-        assert!(manager.has_active_requests());
-
-        manager.record_request_end();
-        assert_eq!(manager.active_requests(), 0);
     }
 }

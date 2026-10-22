@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 
 use strata_localai_backend::config;
-use strata_localai_backend::engine_manager::EngineManager;
+use strata_localai_backend::server_manager::ServerManager;
 use strata_localai_backend::model_registry;
 use tokio::signal;
 use tracing::{info, warn};
@@ -37,10 +37,17 @@ async fn main() {
     // Initialize model registry
     let _registry = model_registry::ModelRegistry::new(multi_config.clone());
 
+    // Build ServerManager from model configs
+    let server_configs: Vec<config::ServerConfig> = multi_config
+        .models
+        .iter()
+        .map(config::ServerConfig::from_model_config)
+        .collect();
+    let server_manager = ServerManager::new(server_configs);
+
     // Create gRPC service
-    let engine_manager = EngineManager::new(multi_config);
     let service =
-        strata_localai_backend::grpc::server::BackendServiceImpl::new(engine_manager);
+        strata_localai_backend::grpc::server::BackendServiceImpl::new(server_manager);
 
     // Bind to address
     let listen_addr = std::env::var("LISTEN_ADDR")

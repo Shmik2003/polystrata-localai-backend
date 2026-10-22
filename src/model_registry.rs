@@ -60,39 +60,25 @@ mod tests {
             models: vec![
                 crate::config::ModelConfig {
                     model_name: "qwen3.8".to_string(),
-                    engine_type: crate::config::EngineType::Strata,
-                    model_family: crate::config::ModelFamily::Qwen4Exp,
-                    exe: "/tmp/fake_exe".to_string(),
-                    args: vec![],
-                    tokenizer: None,
-                    tool_call_format: crate::config::ToolCallFormat::NativeXml,
-                    chat_template: None,
-                    stop_tokens: vec![],
-                    parallel: 1,
-                    vision: None,
-                    cwd: None,
+                    engine: "strata".to_string(),
+                    model_family: "qwen4exp".to_string(),
+                    config_file: "strata-qwen3.8.json".to_string(),
+                    port: 8080,
+                    python_exe: "/usr/bin/python3".to_string(),
+                    server_script: "serve/server.py".to_string(),
+                    ready_timeout_secs: 180.0,
                     env: HashMap::new(),
-                    lib_dirs: vec![],
-                    backend: None,
-                    log: None,
                 },
                 crate::config::ModelConfig {
                     model_name: "qwen3.6".to_string(),
-                    engine_type: crate::config::EngineType::StrataPoly,
-                    model_family: crate::config::ModelFamily::Qwen35Moe,
-                    exe: "/tmp/fake_exe".to_string(),
-                    args: vec![],
-                    tokenizer: None,
-                    tool_call_format: crate::config::ToolCallFormat::NativeXml,
-                    chat_template: None,
-                    stop_tokens: vec![],
-                    parallel: 4,
-                    vision: None,
-                    cwd: None,
+                    engine: "strata-poly".to_string(),
+                    model_family: "qwen35moe".to_string(),
+                    config_file: "strata-poly-qwen3.6.json".to_string(),
+                    port: 8081,
+                    python_exe: "/usr/bin/python3".to_string(),
+                    server_script: "serve/server.py".to_string(),
+                    ready_timeout_secs: 180.0,
                     env: HashMap::new(),
-                    lib_dirs: vec![],
-                    backend: None,
-                    log: None,
                 },
             ],
             default_model: Some("qwen3.8".to_string()),
@@ -111,7 +97,7 @@ mod tests {
         let registry = ModelRegistry::new(make_test_config());
         let model = registry.get_model("qwen3.8").unwrap();
         assert_eq!(model.model_name, "qwen3.8");
-        assert_eq!(model.parallel, 1);
+        assert_eq!(model.port, 8080);
     }
 
     #[test]

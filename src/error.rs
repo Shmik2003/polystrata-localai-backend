@@ -21,29 +21,35 @@ pub enum BridgeError {
     #[error("Model not loaded: {0}")]
     ModelNotLoaded(String),
 
-    /// Failed to spawn engine process.
-    #[error("Failed to spawn engine: {0}")]
-    EngineSpawn(String),
+    /// Failed to spawn server process.
+    #[error("Failed to spawn server: {0}")]
+    ServerSpawn(String),
 
-    /// Engine did not become ready within the timeout.
-    #[error("Engine timeout: {0}")]
-    EngineTimeout(String),
+    /// Server did not become ready within the timeout.
+    #[error("Server timeout: {0}")]
+    ServerTimeout(String),
 
-    /// Engine process crashed unexpectedly.
-    #[error("Engine crashed: {0}")]
-    EngineCrash(String),
+    /// Server process crashed unexpectedly.
+    #[error("Server crashed: {0}")]
+    ServerCrash(String),
 
-    /// Protocol error in engine communication.
-    #[error("Protocol error: {0}")]
-    ProtocolError(String),
+    /// HTTP error from the PolyStrata server.
+    #[error("HTTP error {0}: {1}")]
+    HttpError(u16, String),
 
-    /// Vision encoding error.
-    #[error("Vision error: {0}")]
-    VisionError(String),
+    /// SSE parse error.
+    #[error("SSE parse error: {0}")]
+    SSEParseError(String),
 
-    /// Tool call parsing error.
-    #[error("Tool call error: {0}")]
-    ToolCallError(String),
+    /// HTTP request error (network, timeout, etc.).
+    #[error("HTTP request error: {0}")]
+    HttpRequest(#[source] reqwest::Error),
+}
+
+impl From<reqwest::Error> for BridgeError {
+    fn from(err: reqwest::Error) -> Self {
+        BridgeError::HttpRequest(err)
+    }
 }
 
 impl From<BridgeError> for tonic::Status {
@@ -56,25 +62,24 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::ModelNotFound(_) | BridgeError::ModelNotLoaded(_) => {
                 tonic::Status::not_found(err.to_string())
             }
-            BridgeError::EngineSpawn(_)
-            | BridgeError::EngineTimeout(_)
-            | BridgeError::EngineCrash(_) => {
+            BridgeError::ServerSpawn(_)
+            | BridgeError::ServerTimeout(_)
+            | BridgeError::ServerCrash(_)
+            | BridgeError::HttpRequest(_) => {
                 tonic::Status::unavailable(err.to_string())
             }
-            BridgeError::ProtocolError(_) => {
+            BridgeError::HttpError(_, _) => {
+                tonic::Status::internal(err.to_string())
+            }
+            BridgeError::SSEParseError(_) => {
                 tonic::Status::data_loss(err.to_string())
-            }
-            BridgeError::VisionError(_) => {
-                tonic::Status::internal(err.to_string())
-            }
-            BridgeError::ToolCallError(_) => {
-                tonic::Status::internal(err.to_string())
             }
         }
     }
 }
 
 /// Statistics from engine generation, parsed from DONE/BDONE lines.
+/// Kept for backward compatibility with tests.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EngineStats {
     /// Number of tokens generated.
@@ -96,6 +101,7 @@ impl std::fmt::Display for EngineStats {
 }
 
 /// Output from the engine process, parsed from stdout lines.
+/// Kept for backward compatibility with tests.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineOutput {
     /// A single token in solo mode.
@@ -133,5 +139,20 @@ mod tests {
         assert!(display.contains("generated=42"));
         assert!(display.contains("engine_ms=150.50"));
         assert!(display.contains("total_ms=200.00"));
+    }
+
+    #[test]
+    fn error_to_tonic_status() {
+        let err = BridgeError::ModelNotFound("test".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::NotFound);
+
+        let err = BridgeError::ServerSpawn("test".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Unavailable);
+
+        let err = BridgeError::ConfigRead("test".to_string(), std::io::Error::new(std::io::ErrorKind::NotFound, "not found"));
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Internal);
     }
 }
