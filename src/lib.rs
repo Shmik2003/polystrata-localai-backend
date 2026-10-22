@@ -19,3 +19,4 @@ pub mod error;
 pub mod grpc;
 pub mod metrics;
 pub mod model_registry;
+pub mod tool_call;
