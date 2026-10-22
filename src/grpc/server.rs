@@ -142,6 +142,44 @@ impl BackendServiceImpl {
 }
 
 // ============================================================================
+// Helper constants and functions
+// ============================================================================
+
+/// Default media marker for multimodal inputs.
+const IMAGE_PAD: &str = "<|image|>";
+
+/// Infer model family from a config file name.
+fn infer_model_family(config_file: &str) -> String {
+    if config_file.contains("qwen4exp") || config_file.contains("qwen4") {
+        "qwen4exp".to_string()
+    } else if config_file.contains("qwen35moe") || config_file.contains("qwen3.6") {
+        "qwen35moe".to_string()
+    } else if config_file.contains("glm5") {
+        "glm5-next".to_string()
+    } else {
+        "unknown".to_string()
+    }
+}
+
+/// Create a ToolFormatMarkers message for a given model family.
+fn create_tool_format(
+    format_type: &str,
+    section_start: &str,
+    section_end: &str,
+    per_call_start: &str,
+    per_call_end: &str,
+) -> backend::ToolFormatMarkers {
+    backend::ToolFormatMarkers {
+        format_type: format_type.to_string(),
+        section_start: section_start.to_string(),
+        section_end: section_end.to_string(),
+        per_call_start: per_call_start.to_string(),
+        per_call_end: per_call_end.to_string(),
+        ..Default::default()
+    }
+}
+
+// ============================================================================
 // Helper stream types for streaming RPCs
 // ============================================================================
 
@@ -629,7 +667,34 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         &self,
         _request: Request<backend::MetricsRequest>,
     ) -> Result<Response<backend::MetricsResponse>, Status> {
-        Err(Status::unimplemented("GetMetrics is not yet implemented"))
+        let metrics = self.metrics.lock().await;
+
+        if let Some(latest) = metrics.latest() {
+            tracing::debug!(
+                slot_id = latest.slot_id,
+                tokens_per_second = latest.tokens_per_second,
+                tokens_generated = latest.tokens_generated,
+                prompt_tokens_processed = latest.prompt_tokens_processed,
+                "GetMetrics returning latest generation metrics"
+            );
+            Ok(Response::new(backend::MetricsResponse {
+                slot_id: latest.slot_id,
+                prompt_json_for_slot: String::new(), // Not tracked in v3
+                tokens_per_second: latest.tokens_per_second,
+                tokens_generated: latest.tokens_generated,
+                prompt_tokens_processed: latest.prompt_tokens_processed,
+            }))
+        } else {
+            tracing::debug!("GetMetrics returning zero metrics (no generations recorded)");
+            // Return zero metrics if nothing recorded
+            Ok(Response::new(backend::MetricsResponse {
+                slot_id: 0,
+                prompt_json_for_slot: String::new(),
+                tokens_per_second: 0.0,
+                tokens_generated: 0,
+                prompt_tokens_processed: 0,
+            }))
+        }
     }
 
     async fn vad(&self, _request: Request<backend::VadRequest>) -> Result<Response<backend::VadResponse>, Status> {
@@ -680,9 +745,62 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
     async fn model_metadata(
         &self,
-        _request: Request<backend::ModelOptions>,
+        request: Request<backend::ModelOptions>,
     ) -> Result<Response<backend::ModelMetadataResponse>, Status> {
-        Err(Status::unimplemented("ModelMetadata is not yet implemented"))
+        let model_name = &request.into_inner().model;
+
+        // Try to get model config to determine metadata
+        let manager = self.server_manager.lock().await;
+
+        // Check if any model is loaded / configured
+        let model_family = if let Some(config_file) = manager
+            .list_models()
+            .iter()
+            .find(|c| c.contains(model_name.as_str()) || model_name.contains(c.as_str()))
+        {
+            infer_model_family(config_file)
+        } else {
+            tracing::debug!(
+                model_name = model_name,
+                "ModelMetadata: model name not matched to config, using default"
+            );
+            "unknown".to_string()
+        };
+        drop(manager);
+
+        // Determine tool format based on model family
+        let tool_format = match model_family.as_str() {
+            "qwen4exp" => create_tool_format(
+                "json_native",
+                "<tool_call>",
+                "</tool_call>",
+                "<|tool_call_begin|>",
+                "<|tool_call_end|>",
+            ),
+            "qwen35moe" => create_tool_format(
+                "json_native",
+                "<tool_call>",
+                "</tool_call>",
+                "<|tool_call_begin|>",
+                "<|tool_call_end|>",
+            ),
+            "glm5-next" => {
+                create_tool_format("json_native", "[TOOL_CALLS]", "", "", "")
+            }
+            _ => create_tool_format("json_native", "<tool_call>", "</tool_call>", "", ""),
+        };
+
+        tracing::debug!(
+            model_name = model_name,
+            model_family = %model_family,
+            "ModelMetadata returning response"
+        );
+        Ok(Response::new(backend::ModelMetadataResponse {
+            supports_thinking: true, // All PolyStrata models support thinking
+            rendered_template: String::new(),
+            tool_format: Some(tool_format),
+            media_marker: IMAGE_PAD.to_string(), // Default media marker
+        }))
     }
 
     async fn start_fine_tune(

@@ -1,0 +1,13 @@
+{
+  "model_name": "glm5.3-next",
+  "engine": "strata-poly",
+  "model_family": "glm5-next",
+  "quantization": "Q4_K_M",
+  "gpu_layers": -1,
+  "threads": 16,
+  "context_length": 131072,
+  "max_tokens": 4096,
+  "temperature": 0.7,
+  "top_p": 0.9,
+  "seed": 42
+}

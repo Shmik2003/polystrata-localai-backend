@@ -1,0 +1,13 @@
+{
+  "model_name": "ornith1.5",
+  "engine": "strata-poly",
+  "model_family": "ornith1.5",
+  "quantization": "Q4_K_M",
+  "gpu_layers": -1,
+  "threads": 16,
+  "context_length": 131072,
+  "max_tokens": 4096,
+  "temperature": 0.7,
+  "top_p": 0.9,
+  "seed": 42
+}

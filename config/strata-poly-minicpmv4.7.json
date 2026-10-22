@@ -1,0 +1,13 @@
+{
+  "model_name": "minicpmv4.7",
+  "engine": "strata-poly",
+  "model_family": "minicpmv4.7",
+  "quantization": "Q4_K_M",
+  "gpu_layers": -1,
+  "threads": 16,
+  "context_length": 4096,
+  "max_tokens": 4096,
+  "temperature": 0.7,
+  "top_p": 0.9,
+  "seed": 42
+}
