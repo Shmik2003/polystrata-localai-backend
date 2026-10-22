@@ -1,11 +1,10 @@
 //! Tool call parsing module.
 //!
-//! This module provides parsers for different tool call formats.
-//! Individual parsers are implemented in their own modules.
-//!
-//! Common `ToolCall` struct and `ToolCallParser` trait will be defined
-//! here after all parsers are implemented.
+//! This module provides parsers for different tool call formats used by
+//! various LLM models.
 
-pub mod gemma4;
+pub mod native_xml;
 pub mod glm5;
+pub mod gemma4;
+pub mod deepseek;
 pub mod lfm2;

@@ -6,6 +6,9 @@
 
 use regex::Regex;
 
+/// Fullwidth vertical line (U+FF5C) used as delimiter in DSML format.
+const FULLWIDTH_VBAR: char = '\u{FF5C}';
+
 /// A parsed tool call with name, arguments, and optional id.
 pub struct ToolCall {
     pub name: String,
@@ -36,9 +39,9 @@ impl DeepSeekParser {
     /// String values that are valid JSON numbers/booleans/null are parsed as their
     /// JSON equivalents; otherwise they remain as JSON strings.
     pub fn parse(&self, text: &str) -> Vec<ToolCall> {
+        let fv = FULLWIDTH_VBAR;
         // Match: ｜DSML｜invoke name="NAME">...｜/DSML｜
-        // Using fullwidth vertical line U+FF5C (｜)
-        let invoke_re = Regex::new(r"<｜DSML｜>invoke name=\"(\w+)\"(.*?)<｜/DSML｜>").unwrap();
+        let invoke_re = Regex::new(&format!("<{}DSML{}>invoke name=\"(\\w+)\"(.*?)<{}\\/>{}", fv, fv, fv, fv)).unwrap();
         let mut calls = Vec::new();
 
         for cap in invoke_re.captures_iter(text) {
@@ -48,7 +51,7 @@ impl DeepSeekParser {
 
             // Match parameters: ｜DSML｜parameter name="K" string="true">V｜/DSML｜parameter
             let param_re =
-                Regex::new(r"<｜DSML｜>parameter name=\"(\w+)\"(?:\s+string=\"true\")?>(.*?)<｜/DSML｜>parameter").unwrap();
+                Regex::new(&format!("<{}DSML{}>parameter name=\"(\\w+)\"(?:\\s+string=\"true\")?>(.*?)<{}\\/>{}>parameter", fv, fv, fv, fv)).unwrap();
             for param_cap in param_re.captures_iter(body) {
                 let key = param_cap[1].to_string();
                 let value = param_cap[2].trim().to_string();
@@ -69,19 +72,20 @@ impl DeepSeekParser {
 
     /// Build a DSML-format response string from tool calls.
     pub fn build_response(&self, calls: &[ToolCall]) -> String {
+        let fv = FULLWIDTH_VBAR;
         calls
             .iter()
             .map(|c| {
-                let mut s = format!("<｜DSML｜>invoke name=\"{}\">", c.name);
+                let mut s = format!("<{}DSML{}>invoke name=\"{}\">", fv, fv, c.name);
                 if let serde_json::Value::Object(map) = &c.arguments {
                     for (k, v) in map {
                         s.push_str(&format!(
-                            "<｜DSML｜>parameter name=\"{}\" string=\"true\">{}</｜DSML｜>parameter",
-                            k, v
+                            "<{}DSML{}>parameter name=\"{}\" string=\"true\">{}</{}DSML{}>parameter",
+                            fv, fv, k, v, fv, fv
                         ));
                     }
                 }
-                s.push_str("</｜DSML｜>invoke");
+                s.push_str(&format!("</{}DSML{}>invoke", fv, fv));
                 s
             })
             .collect::<Vec<_>>()
