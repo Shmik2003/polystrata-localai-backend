@@ -1,0 +1,46 @@
+[package]
+name = "strata-localai-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Rust bridge between LocalAI gRPC backend and Strata/PolyStrata inference engines"
+license = "MIT"
+
+[[bin]]
+name = "strata-localai-backend"
+path = "src/bin/main.rs"
+
+[dependencies]
+tonic = "0.12"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+prost = "0.13"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+glob = "0.3"
+regex = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "gif"] }
+base64 = "0.22"
+dirs = "5"
+tempfile = "3"
+thiserror = "1"
+async-trait = "0.1"
+chrono = "0.4"
+
+[dev-dependencies]
+
+[build-dependencies]
+tonic-build = "0.12"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 3
