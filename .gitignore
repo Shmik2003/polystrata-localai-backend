@@ -13,3 +13,4 @@ strata-badprompt-*
 .env.*
 !*.example
 .DS_Store
+target/
