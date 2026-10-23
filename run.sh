@@ -25,4 +25,9 @@ echo "  Config:  ${CONFIG_PATH}"
 echo "  Listen:  ${LISTEN_ADDR}"
 echo "  Log:     ${RUST_LOG}"
 
-exec cargo run -- "$@"
+# Try release binary first, fall back to cargo run for development
+if [ -f "./target/release/strata-localai-backend" ]; then
+    exec "./target/release/strata-localai-backend" "$@"
+else
+    exec cargo run -- "$@"
+fi
