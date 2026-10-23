@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::config::{ModelConfig, MultiModelConfig, ServerConfig};
 use strata_localai_backend::grpc::server::BackendServiceImpl;
+use strata_localai_backend::model_registry;
 use strata_localai_backend::server_manager::ServerManager;
 use strata_localai_backend::backend;
 use tonic::Request;
@@ -31,7 +33,9 @@ fn make_service() -> BackendServiceImpl {
         .into_iter()
         .map(|m| ServerConfig::from_model_config(&m))
         .collect();
-    BackendServiceImpl::new(ServerManager::new(configs))
+    let registry =
+        Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()));
+    BackendServiceImpl::new(ServerManager::new(configs), registry)
 }
 
 #[tokio::test]

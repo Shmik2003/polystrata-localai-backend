@@ -51,7 +51,7 @@ async fn main() {
     // Initialize model registry with glob-based auto-discovery
     let polystrata_dir = std::env::var("POLYSTRATA_DIR")
         .unwrap_or_else(|_| ".".to_string());
-    let _registry = model_registry::ModelRegistry::new(&polystrata_dir);
+    let registry = Arc::new(model_registry::ModelRegistry::new(&polystrata_dir));
 
     // Build ServerManager from model configs
     let server_configs: Vec<config::ServerConfig> = multi_config
@@ -69,6 +69,7 @@ async fn main() {
     let service =
         strata_localai_backend::grpc::server::BackendServiceImpl::new_with_shared_manager(
             shared_manager.clone(),
+            registry.clone(),
         );
 
     // Bind to address

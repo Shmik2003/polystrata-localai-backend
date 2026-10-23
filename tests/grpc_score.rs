@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::config::ServerConfig;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
+use strata_localai_backend::model_registry;
 use strata_localai_backend::server_manager::ServerManager;
 use strata_localai_backend::backend;
 use tonic::Request;
@@ -17,8 +19,11 @@ fn make_service() -> BackendServiceImpl {
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
         env: HashMap::new(),
+        engine: "strata".to_string(),
     }];
-    BackendServiceImpl::new(ServerManager::new(configs))
+    let registry =
+        Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()));
+    BackendServiceImpl::new(ServerManager::new(configs), registry)
 }
 
 #[tokio::test]
