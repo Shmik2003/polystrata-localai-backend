@@ -11,7 +11,7 @@ name = "strata-localai-backend"
 path = "src/bin/main.rs"
 
 [dependencies]
-tonic = "0.12"
+tonic = "0.13"
 tokio = { version = "1", features = ["full"] }
 tokio-stream = "0.1"
 prost = "0.13"
@@ -29,12 +29,14 @@ tempfile = "3"
 thiserror = "1"
 async-trait = "0.1"
 chrono = "0.4"
+tokio-util = { version = "0.7", features = ["rt"] }
+tracing-appender = "0.2"
 reqwest = { version = "0.12", features = ["stream", "json"] }
 
 [dev-dependencies]
 
 [build-dependencies]
-tonic-build = "0.12"
+tonic-build = "0.13"
 
 [profile.release]
 opt-level = 3
