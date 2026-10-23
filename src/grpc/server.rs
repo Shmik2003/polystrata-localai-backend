@@ -31,7 +31,7 @@ impl BackendServiceImpl {
     pub fn new(server_manager: ServerManager) -> Self {
         Self {
             server_manager: Arc::new(Mutex::new(server_manager)),
-            metrics: Arc::new(Mutex::new(MetricsCollector::new(100))),
+            metrics: Arc::new(Mutex::new(MetricsCollector::new())),
         }
     }
 
@@ -287,13 +287,14 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Record request end
         let elapsed = start.elapsed();
-        let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+        let elapsed_secs = elapsed.as_secs_f64();
+        let elapsed_ms = elapsed_secs * 1000.0;
 
         // Record metrics
-        let prompt_tokens = response.usage.as_ref().map(|u| u.prompt_tokens as i32).unwrap_or(0);
-        let completion_tokens = response.usage.as_ref().map(|u| u.completion_tokens as i32).unwrap_or(0);
+        let prompt_tokens = response.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+        let completion_tokens = response.usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
         let mut metrics = self.metrics.lock().await;
-        metrics.record_generation(0, prompt_tokens, completion_tokens, elapsed_ms);
+        metrics.record_generation(prompt_tokens, completion_tokens, elapsed_secs);
         drop(metrics);
 
         // Build the gRPC reply
@@ -310,8 +311,8 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
             backend::Reply {
                 message: content.into_bytes(),
-                tokens: completion_tokens,
-                prompt_tokens,
+                tokens: completion_tokens as i32,
+                prompt_tokens: prompt_tokens as i32,
                 timing_prompt_processing: 0.0,
                 timing_token_generation: elapsed_ms,
                 chat_deltas,
@@ -669,20 +670,20 @@ impl backend::backend_server::Backend for BackendServiceImpl {
     ) -> Result<Response<backend::MetricsResponse>, Status> {
         let metrics = self.metrics.lock().await;
 
-        if let Some(latest) = metrics.latest() {
+        if let Some(latest) = metrics.get_last_generation() {
             tracing::debug!(
-                slot_id = latest.slot_id,
-                tokens_per_second = latest.tokens_per_second,
-                tokens_generated = latest.tokens_generated,
-                prompt_tokens_processed = latest.prompt_tokens_processed,
+                prompt_tokens = latest.prompt_tokens,
+                generated_tokens = latest.generated_tokens,
+                elapsed_secs = latest.elapsed_secs,
+                tokens_per_sec = latest.tokens_per_sec,
                 "GetMetrics returning latest generation metrics"
             );
             Ok(Response::new(backend::MetricsResponse {
-                slot_id: latest.slot_id,
+                slot_id: 0,
                 prompt_json_for_slot: String::new(), // Not tracked in v3
-                tokens_per_second: latest.tokens_per_second,
-                tokens_generated: latest.tokens_generated,
-                prompt_tokens_processed: latest.prompt_tokens_processed,
+                tokens_per_second: latest.tokens_per_sec as f32,
+                tokens_generated: latest.generated_tokens as i32,
+                prompt_tokens_processed: latest.prompt_tokens as i32,
             }))
         } else {
             tracing::debug!("GetMetrics returning zero metrics (no generations recorded)");

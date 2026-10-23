@@ -1,81 +1,79 @@
-//! Metrics collector for generation statistics.
+//! Metrics collector for generation statistics and GPU status.
 //!
-//! Tracks per-generation metrics like tokens per second, prompt processing time, etc.
-
-use std::collections::VecDeque;
+//! Tracks the most recent generation metrics and GPU utilization per the v3 spec section 5.4.
 
 use serde::Serialize;
 
-/// Metrics for a single generation.
+/// Metrics for a single generation (spec section 5.4).
 #[derive(Debug, Clone, Serialize)]
 pub struct GenerationMetrics {
-    /// Slot ID.
-    pub slot_id: i32,
-    /// Tokens per second.
-    pub tokens_per_second: f32,
-    /// Total tokens generated.
-    pub tokens_generated: i32,
-    /// Prompt tokens processed.
-    pub prompt_tokens_processed: i32,
+    /// Number of prompt tokens processed.
+    pub prompt_tokens: u32,
+    /// Number of tokens generated.
+    pub generated_tokens: u32,
+    /// Total elapsed time in seconds.
+    pub elapsed_secs: f64,
+    /// Tokens per second (generated_tokens / elapsed_secs).
+    pub tokens_per_sec: f64,
 }
 
-/// Collects and stores generation metrics.
+/// GPU utilization metrics.
+#[derive(Debug, Clone, Serialize)]
+pub struct GpuMetrics {
+    /// GPU utilization percentage (0.0–100.0).
+    pub utilization_percent: f64,
+    /// Memory used in megabytes.
+    pub memory_used_mb: u64,
+    /// Total GPU memory in megabytes.
+    pub memory_total_mb: u64,
+}
+
+/// Collects and stores the latest generation and GPU metrics.
 pub struct MetricsCollector {
-    /// History of generation metrics.
-    history: VecDeque<GenerationMetrics>,
-    /// Maximum history size.
-    max_history: usize,
+    /// Most recent generation metrics, if any.
+    pub last_generation: Option<GenerationMetrics>,
+    /// Most recent GPU metrics, if any.
+    pub gpu_metrics: Option<GpuMetrics>,
+}
+
+impl Default for MetricsCollector {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl MetricsCollector {
     /// Create a new MetricsCollector.
-    pub fn new(max_history: usize) -> Self {
+    pub fn new() -> Self {
         Self {
-            history: VecDeque::with_capacity(max_history),
-            max_history,
+            last_generation: None,
+            gpu_metrics: None,
         }
     }
 
     /// Record a generation's metrics.
-    pub fn record_generation(
-        &mut self,
-        slot_id: i32,
-        prompt_tokens: i32,
-        generated_tokens: i32,
-        elapsed_ms: f64,
-    ) {
-        let tokens_per_second = if elapsed_ms > 0.0 {
-            (generated_tokens as f64 / elapsed_ms * 1000.0) as f32
+    pub fn record_generation(&mut self, prompt_tokens: u32, generated_tokens: u32, elapsed: f64) {
+        let tps = if elapsed > 0.0 {
+            (generated_tokens as f64) / elapsed
         } else {
             0.0
         };
-
-        let metrics = GenerationMetrics {
-            slot_id,
-            tokens_per_second,
-            tokens_generated: generated_tokens,
-            prompt_tokens_processed: prompt_tokens,
-        };
-
-        if self.history.len() >= self.max_history {
-            self.history.pop_front();
-        }
-        self.history.push_back(metrics);
+        self.last_generation = Some(GenerationMetrics {
+            prompt_tokens,
+            generated_tokens,
+            elapsed_secs: elapsed,
+            tokens_per_sec: tps,
+        });
     }
 
-    /// Get the latest generation metrics.
-    pub fn get_generation_metrics(&self) -> Vec<GenerationMetrics> {
-        self.history.iter().cloned().collect()
+    /// Get the most recent generation metrics, or None if no generations recorded.
+    pub fn get_last_generation(&self) -> Option<&GenerationMetrics> {
+        self.last_generation.as_ref()
     }
 
-    /// Get the most recent metrics, or None if no generations recorded.
-    pub fn latest(&self) -> Option<&GenerationMetrics> {
-        self.history.back()
-    }
-
-    /// Clear all recorded metrics.
-    pub fn clear(&mut self) {
-        self.history.clear();
+    /// Set GPU metrics.
+    pub fn set_gpu_metrics(&mut self, metrics: GpuMetrics) {
+        self.gpu_metrics = Some(metrics);
     }
 }
 
@@ -84,60 +82,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn record_and_retrieve() {
-        let mut collector = MetricsCollector::new(10);
-        collector.record_generation(0, 10, 20, 1000.0);
+    fn record_generation() {
+        let mut collector = MetricsCollector::new();
+        collector.record_generation(10, 20, 1.0);
 
-        let metrics = collector.get_generation_metrics();
-        assert_eq!(metrics.len(), 1);
-        assert_eq!(metrics[0].slot_id, 0);
-        assert_eq!(metrics[0].tokens_generated, 20);
-        assert_eq!(metrics[0].prompt_tokens_processed, 10);
-        assert!((metrics[0].tokens_per_second - 20.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn latest() {
-        let mut collector = MetricsCollector::new(10);
-        collector.record_generation(0, 10, 20, 1000.0);
-        collector.record_generation(1, 5, 10, 500.0);
-
-        let latest = collector.latest().unwrap();
-        assert_eq!(latest.slot_id, 1);
-        assert_eq!(latest.tokens_generated, 10);
-    }
-
-    #[test]
-    fn no_metrics() {
-        let collector = MetricsCollector::new(10);
-        assert!(collector.latest().is_none());
-        assert!(collector.get_generation_metrics().is_empty());
-    }
-
-    #[test]
-    fn max_history() {
-        let mut collector = MetricsCollector::new(3);
-        for i in 0..5 {
-            collector.record_generation(i, 1, 1, 100.0);
-        }
-        assert_eq!(collector.history.len(), 3);
-        assert_eq!(collector.history.front().unwrap().slot_id, 2);
-        assert_eq!(collector.history.back().unwrap().slot_id, 4);
-    }
-
-    #[test]
-    fn clear() {
-        let mut collector = MetricsCollector::new(10);
-        collector.record_generation(0, 10, 20, 1000.0);
-        collector.clear();
-        assert!(collector.history.is_empty());
+        let metrics = collector.get_last_generation().unwrap();
+        assert_eq!(metrics.prompt_tokens, 10);
+        assert_eq!(metrics.generated_tokens, 20);
+        assert!((metrics.elapsed_secs - 1.0).abs() < f64::EPSILON);
+        assert!((metrics.tokens_per_sec - 20.0).abs() < f64::EPSILON);
     }
 
     #[test]
     fn zero_elapsed() {
-        let mut collector = MetricsCollector::new(10);
-        collector.record_generation(0, 10, 20, 0.0);
-        let metrics = collector.get_generation_metrics();
-        assert!((metrics[0].tokens_per_second - 0.0).abs() < f32::EPSILON);
+        let mut collector = MetricsCollector::new();
+        collector.record_generation(10, 20, 0.0);
+        let metrics = collector.get_last_generation().unwrap();
+        assert!((metrics.tokens_per_sec - 0.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn no_generation() {
+        let collector = MetricsCollector::new();
+        assert!(collector.get_last_generation().is_none());
+    }
+
+    #[test]
+    fn gpu_metrics() {
+        let mut collector = MetricsCollector::new();
+        assert!(collector.gpu_metrics.is_none());
+
+        collector.set_gpu_metrics(GpuMetrics {
+            utilization_percent: 75.0,
+            memory_used_mb: 8192,
+            memory_total_mb: 16384,
+        });
+
+        let gpu = collector.gpu_metrics.as_ref().unwrap();
+        assert!((gpu.utilization_percent - 75.0).abs() < f64::EPSILON);
+        assert_eq!(gpu.memory_used_mb, 8192);
+        assert_eq!(gpu.memory_total_mb, 16384);
+    }
+
+    #[test]
+    fn generation_overwrite() {
+        let mut collector = MetricsCollector::new();
+        collector.record_generation(10, 5, 0.5);
+        collector.record_generation(20, 10, 1.0);
+
+        let metrics = collector.get_last_generation().unwrap();
+        assert_eq!(metrics.prompt_tokens, 20);
+        assert_eq!(metrics.generated_tokens, 10);
+        assert!((metrics.tokens_per_sec - 10.0).abs() < f64::EPSILON);
     }
 }
