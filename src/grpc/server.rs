@@ -26,22 +26,32 @@ pub struct BackendServiceImpl {
     server_manager: Arc<Mutex<ServerManager>>,
     /// Metrics collector.
     metrics: Arc<Mutex<MetricsCollector>>,
+    /// Model registry for auto-discovery.
+    registry: Arc<model_registry::ModelRegistry>,
 }
 
 impl BackendServiceImpl {
     /// Create a new BackendServiceImpl.
-    pub fn new(server_manager: ServerManager) -> Self {
+    pub fn new(
+        server_manager: ServerManager,
+        registry: Arc<model_registry::ModelRegistry>,
+    ) -> Self {
         Self {
             server_manager: Arc::new(Mutex::new(server_manager)),
             metrics: Arc::new(Mutex::new(MetricsCollector::new())),
+            registry,
         }
     }
 
     /// Create a new BackendServiceImpl with a shared manager Arc.
-    pub fn new_with_shared_manager(server_manager: Arc<Mutex<ServerManager>>) -> Self {
+    pub fn new_with_shared_manager(
+        server_manager: Arc<Mutex<ServerManager>>,
+        registry: Arc<model_registry::ModelRegistry>,
+    ) -> Self {
         Self {
             server_manager,
             metrics: Arc::new(Mutex::new(MetricsCollector::new())),
+            registry,
         }
     }
 
@@ -273,10 +283,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         request: Request<backend::PredictOptions>,
     ) -> Result<Response<backend::Reply>, Status> {
         let opts = request.into_inner();
-        let manager = self.server_manager.lock().await;
-
-        // Get the HTTP client for the active server
-        let http_client = manager.get_http_client().await?;
 
         // Tool call limit check (NFR-4: max 8 tools)
         const MAX_TOOL_CALLS: u32 = 8;
@@ -292,6 +298,11 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 }
             }
         }
+
+        let manager = self.server_manager.lock().await;
+
+        // Get the HTTP client for the active server
+        let http_client = manager.get_http_client().await?;
 
         // Check if this is an Anthropic-format request
         let is_anthropic = detect_anthropic_format(&opts.metadata);
@@ -456,10 +467,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         request: Request<backend::PredictOptions>,
     ) -> Result<Response<Self::PredictStreamStream>, Status> {
         let opts = request.into_inner();
-        let manager = self.server_manager.lock().await;
-
-        // Get the HTTP client for the active server
-        let http_client = manager.get_http_client().await?;
 
         // Tool call limit check (NFR-4: max 8 tools)
         const MAX_TOOL_CALLS: u32 = 8;
@@ -475,6 +482,11 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 }
             }
         }
+
+        let manager = self.server_manager.lock().await;
+
+        // Get the HTTP client for the active server
+        let http_client = manager.get_http_client().await?;
 
         // Check if this is an Anthropic-format request
         let is_anthropic = detect_anthropic_format(&opts.metadata);

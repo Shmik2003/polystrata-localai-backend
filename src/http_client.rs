@@ -142,6 +142,16 @@ pub struct Message {
     /// Tool calls in the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<ToolCall>>,
+    /// Log-probabilities for the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logprobs: Option<MessageLogprobs>,
+}
+
+/// Log-probabilities for a message in the response.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageLogprobs {
+    /// Log-probabilities for each token.
+    pub token_logprobs: Vec<f64>,
 }
 
 /// Usage statistics for a completion.
