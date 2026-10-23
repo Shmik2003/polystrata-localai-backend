@@ -109,14 +109,14 @@ pub fn anthropic_to_openai_messages(
         debug!("Adding system prompt to messages");
         result.push(ChatMessage {
             role: "system".to_string(),
-            content: Some(serde_json::Value::String(sys.to_string())),
+            content: serde_json::Value::String(sys.to_string()),
         });
     }
 
     for msg in messages {
         result.push(ChatMessage {
             role: msg.role.clone(),
-            content: Some(serde_json::Value::String(msg.content.clone())),
+            content: serde_json::Value::String(msg.content.clone()),
         });
     }
 
@@ -135,21 +135,14 @@ pub fn openai_to_anthropic_messages(
 
     for msg in messages {
         if msg.role == "system" {
-            if let Some(content) = &msg.content {
-                if let Some(text) = content.as_str() {
-                    system = Some(text.to_string());
-                }
+            if let Some(text) = msg.content.as_str() {
+                system = Some(text.to_string());
             }
         } else {
-            let content = match &msg.content {
-                Some(c) => {
-                    if let Some(text) = c.as_str() {
-                        text.to_string()
-                    } else {
-                        c.to_string()
-                    }
-                }
-                None => String::new(),
+            let content = if let Some(text) = msg.content.as_str() {
+                text.to_string()
+            } else {
+                msg.content.to_string()
             };
 
             anthropic_msgs.push(AnthropicMessage {
@@ -194,12 +187,11 @@ pub fn openai_response_to_anthropic(response: &ChatCompletionResponse) -> Anthro
     let choice = &response.choices[0];
     let mut content_blocks = Vec::new();
 
-    if let Some(text) = &choice.message.content {
-        if !text.is_empty() {
-            content_blocks.push(AnthropicContentBlock::Text {
-                text: text.clone(),
-            });
-        }
+    let text = &choice.message.content;
+    if !text.is_empty() {
+        content_blocks.push(AnthropicContentBlock::Text {
+            text: text.clone(),
+        });
     }
 
     if let Some(tool_calls) = &choice.message.tool_calls {
@@ -260,12 +252,12 @@ mod tests {
         assert_eq!(result[0].role, "user");
         assert_eq!(
             result[0].content,
-            Some(serde_json::Value::String("Hello!".to_string()))
+            serde_json::Value::String("Hello!".to_string())
         );
         assert_eq!(result[1].role, "assistant");
         assert_eq!(
             result[1].content,
-            Some(serde_json::Value::String("Hi there!".to_string()))
+            serde_json::Value::String("Hi there!".to_string())
         );
     }
 
@@ -282,14 +274,14 @@ mod tests {
         assert_eq!(result[0].role, "system");
         assert_eq!(
             result[0].content,
-            Some(serde_json::Value::String(
+            serde_json::Value::String(
                 "You are a helpful assistant.".to_string()
-            ))
+            )
         );
         assert_eq!(result[1].role, "user");
         assert_eq!(
             result[1].content,
-            Some(serde_json::Value::String("What is the weather?".to_string()))
+            serde_json::Value::String("What is the weather?".to_string())
         );
     }
 
@@ -298,11 +290,11 @@ mod tests {
         let messages = vec![
             ChatMessage {
                 role: "system".to_string(),
-                content: Some(serde_json::json!("You are helpful.")),
+                content: serde_json::json!("You are helpful."),
             },
             ChatMessage {
                 role: "user".to_string(),
-                content: Some(serde_json::json!("Hello!")),
+                content: serde_json::json!("Hello!"),
             },
         ];
 
@@ -352,7 +344,7 @@ mod tests {
                 index: 0,
                 message: crate::http_client::Message {
                     role: "assistant".to_string(),
-                    content: Some("Hello!".to_string()),
+                    content: "Hello!".to_string(),
                     tool_calls: None,
                 },
                 finish_reason: Some("stop".to_string()),
@@ -384,7 +376,7 @@ mod tests {
                 index: 0,
                 message: crate::http_client::Message {
                     role: "assistant".to_string(),
-                    content: None,
+                    content: String::new(),
                     tool_calls: Some(vec![ToolCall {
                         id: "call-001".to_string(),
                         r#type: "function".to_string(),

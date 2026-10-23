@@ -19,8 +19,7 @@ pub struct ChatMessage {
     /// The role of the message sender.
     pub role: String,
     /// The content of the message (string or array of content parts).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub content: Option<serde_json::Value>,
+    pub content: serde_json::Value,
 }
 
 /// Tool definition for function calling.
@@ -138,8 +137,7 @@ pub struct Message {
     /// The role of the message sender.
     pub role: String,
     /// The content of the message.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub content: Option<String>,
+    pub content: String,
     /// Tool calls in the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<ToolCall>>,
@@ -198,19 +196,6 @@ pub struct ChunkDelta {
     pub tool_calls: Option<Vec<ToolCall>>,
 }
 
-/// Health check response from the PolyStrata server.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HealthResponse {
-    /// Whether the server is ready.
-    pub loaded: bool,
-    /// The model name (if loaded).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// The engine name (if loaded).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub engine: Option<String>,
-}
-
 /// List models response from the PolyStrata server.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListModelsResponse {
@@ -256,11 +241,10 @@ impl PolyStrataHttpClient {
     }
 
     /// Check the health of the PolyStrata server.
-    pub async fn health(&self) -> Result<HealthResponse, BridgeError> {
+    pub async fn health(&self) -> Result<bool, BridgeError> {
         let url = format!("{}/health", self.base_url);
         let resp = self.client.get(&url).send().await?;
-        let health: HealthResponse = resp.json().await?;
-        Ok(health)
+        Ok(resp.status().is_success())
     }
 
     /// List available models.
@@ -382,7 +366,7 @@ mod tests {
             model: "test-model".to_string(),
             messages: vec![ChatMessage {
                 role: "user".to_string(),
-                content: Some(serde_json::json!("Hello!")),
+                content: serde_json::json!("Hello!"),
             }],
             tools: None,
             stream: Some(false),
@@ -422,15 +406,8 @@ mod tests {
 
         let resp: ChatCompletionResponse = serde_json::from_str(json).unwrap();
         assert_eq!(resp.id, "chat-123");
-        assert_eq!(resp.choices[0].message.content, Some("Hello!".to_string()));
+        assert_eq!(resp.choices[0].message.content, "Hello!".to_string());
         assert_eq!(resp.usage.unwrap().prompt_tokens, 10);
     }
 
-    #[test]
-    fn health_response_deserialization() {
-        let json = r#"{"loaded": true, "model": "test-model", "engine": "strata"}"#;
-        let health: HealthResponse = serde_json::from_str(json).unwrap();
-        assert!(health.loaded);
-        assert_eq!(health.model, Some("test-model".to_string()));
-    }
 }

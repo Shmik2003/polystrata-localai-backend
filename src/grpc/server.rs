@@ -44,13 +44,13 @@ impl BackendServiceImpl {
             for msg in &opts.messages {
                 messages.push(ChatMessage {
                     role: msg.role.clone(),
-                    content: Some(serde_json::json!(msg.content)),
+                    content: serde_json::json!(msg.content),
                 });
             }
         } else if !opts.prompt.is_empty() {
             messages.push(ChatMessage {
                 role: "user".to_string(),
-                content: Some(serde_json::json!(opts.prompt)),
+                content: serde_json::json!(opts.prompt),
             });
         }
 
@@ -299,7 +299,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Build the gRPC reply
         let reply = if let Some(choice) = response.choices.first() {
-            let content = choice.message.content.clone().unwrap_or_default();
+            let content = choice.message.content.clone();
 
             // Build chat deltas for tool calls
             let mut chat_deltas = Vec::new();
