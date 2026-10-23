@@ -33,6 +33,22 @@ pub enum BridgeError {
     #[error("Server crashed: {0}")]
     ServerCrash(String),
 
+    /// Server crashed and failed to restart.
+    #[error("Server crashed and failed to restart: {0}")]
+    ServerCrashRecovery(String),
+
+    /// Generation timed out after {0}s.
+    #[error("Generation timed out after {0}s")]
+    GenerationTimeout(f64),
+
+    /// Tool call limit exceeded (max 8): {0}.
+    #[error("Tool call limit exceeded (max 8): {0}")]
+    ToolCallLimit(u32),
+
+    /// Server health check failed during auto-restart.
+    #[error("Server health check failed during auto-restart")]
+    AutoRestartHealthCheckFailed,
+
     /// HTTP error from the PolyStrata server.
     #[error("HTTP error {0}: {1}")]
     HttpError(u16, String),
@@ -67,6 +83,16 @@ impl From<BridgeError> for tonic::Status {
             | BridgeError::ServerCrash(_)
             | BridgeError::HttpRequest(_) => {
                 tonic::Status::unavailable(err.to_string())
+            }
+            BridgeError::ServerCrashRecovery(_)
+            | BridgeError::AutoRestartHealthCheckFailed => {
+                tonic::Status::unavailable(err.to_string())
+            }
+            BridgeError::GenerationTimeout(_) => {
+                tonic::Status::deadline_exceeded(err.to_string())
+            }
+            BridgeError::ToolCallLimit(_) => {
+                tonic::Status::invalid_argument(err.to_string())
             }
             BridgeError::HttpError(_, _) => {
                 tonic::Status::internal(err.to_string())
