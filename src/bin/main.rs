@@ -1,23 +1,16 @@
 #![allow(clippy::result_large_err)]
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use strata_localai_backend::config;
-use strata_localai_backend::server_manager::ServerManager;
+use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
 use strata_localai_backend::model_registry;
 use tokio::signal;
 use tracing::{info, warn};
 
 #[tokio::main]
 async fn main() {
-    // Initialize tracing subscriber from RUST_LOG env var
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
-
     // Parse configuration
     let config_path = std::env::args()
         .nth(1)
@@ -34,6 +27,27 @@ async fn main() {
         }
     };
 
+    // Set up file logging
+    let log_file = std::env::var("LOG_FILE")
+        .unwrap_or_else(|_| "server.log".to_string());
+
+    let file_appender = tracing_appender::rolling::never(
+        std::path::Path::new("."),
+        &log_file,
+    );
+    let (non_blocking, _file_guard) = tracing_appender::non_blocking(file_appender);
+
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .with_writer(non_blocking)
+        .init();
+
+    // Keep the guard alive for the lifetime of the process
+    let _file_guard = _file_guard;
+
     // Initialize model registry with glob-based auto-discovery
     let polystrata_dir = std::env::var("POLYSTRATA_DIR")
         .unwrap_or_else(|_| ".".to_string());
@@ -47,9 +61,15 @@ async fn main() {
         .collect();
     let server_manager = ServerManager::new(server_configs);
 
-    // Create gRPC service
+    // Wrap in Arc<Mutex<>> for shared access between gRPC service and health monitor
+    let shared_manager: Arc<tokio::sync::Mutex<ServerManager>> =
+        Arc::new(tokio::sync::Mutex::new(server_manager));
+
+    // Create gRPC service with shared manager
     let service =
-        strata_localai_backend::grpc::server::BackendServiceImpl::new(server_manager);
+        strata_localai_backend::grpc::server::BackendServiceImpl::new_with_shared_manager(
+            shared_manager.clone(),
+        );
 
     // Bind to address
     let listen_addr = std::env::var("LISTEN_ADDR")
@@ -63,6 +83,50 @@ async fn main() {
     };
 
     info!("Starting gRPC server on {addr}");
+
+    // Start health monitoring task
+    let health_check_interval = std::env::var("HEALTH_CHECK_INTERVAL")
+        .unwrap_or_else(|_| "30".to_string())
+        .parse::<u64>()
+        .unwrap_or(30);
+
+    let health_check_timeout = std::env::var("HEALTH_CHECK_TIMEOUT")
+        .unwrap_or_else(|_| "10".to_string())
+        .parse::<u64>()
+        .unwrap_or(10);
+
+    let health_monitor = HealthMonitor::new(shared_manager);
+
+    tokio::spawn(async move {
+        let mut interval =
+            tokio::time::interval(std::time::Duration::from_secs(health_check_interval));
+        loop {
+            interval.tick().await;
+
+            if let Some((_name, handle)) = health_monitor.active_server() {
+                let health_url = handle.health_url.clone();
+                match reqwest::get(&health_url).await {
+                    Ok(resp) if resp.status().is_success() => {
+                        tracing::debug!("Health check passed for {health_url}");
+                    }
+                    Ok(_) => {
+                        tracing::warn!("Health check failed, attempting restart...");
+                        let mut mgr = health_monitor.manager.lock().await;
+                        if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
+                            tracing::error!("Auto-restart failed: {e}");
+                        }
+                    }
+                    Err(e) => {
+                        tracing::error!("Health check connection error: {e}");
+                        let mut mgr = health_monitor.manager.lock().await;
+                        if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
+                            tracing::error!("Auto-restart failed: {e}");
+                        }
+                    }
+                }
+            }
+        }
+    });
 
     let server = tonic::transport::Server::builder()
         .add_service(strata_localai_backend::backend::backend_server::BackendServer::new(service))

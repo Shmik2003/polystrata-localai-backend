@@ -294,6 +294,48 @@ impl ServerManager {
             .map(|(name, _)| name == model_name)
             .unwrap_or(false)
     }
+
+    /// Attempt to restart the active server (auto-restart on crash).
+    pub async fn auto_restart(&mut self, _timeout: f64) -> Result<(), BridgeError> {
+        if let Some((model_name, _)) = &self.active_server {
+            let model_name = model_name.clone();
+            self.unload_model().await?;
+            // Small delay before restart
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            self.load_model(&model_name).await?;
+            Ok(())
+        } else {
+            Err(BridgeError::ServerCrashRecovery(
+                "No active server to restart".to_string(),
+            ))
+        }
+    }
+
+    /// Get a reference to the active server (for health monitoring).
+    pub fn active_server(&self) -> Option<&(String, Arc<ServerHandle>)> {
+        self.active_server.as_ref()
+    }
+}
+
+/// Health monitor handle that shares the same underlying [`ServerManager`].
+pub struct HealthMonitor {
+    /// Shared manager reference.
+    pub manager: Arc<Mutex<ServerManager>>,
+}
+
+impl HealthMonitor {
+    /// Create a new health monitor from a shared manager.
+    pub fn new(manager: Arc<Mutex<ServerManager>>) -> Self {
+        Self { manager }
+    }
+
+    /// Get a reference to the active server (for health monitoring).
+    ///
+    /// Returns owned values to avoid holding the lock across a boundary.
+    pub fn active_server(&self) -> Option<(String, Arc<ServerHandle>)> {
+        let guard = self.manager.blocking_lock();
+        guard.active_server().map(|(name, handle)| (name.clone(), handle.clone()))
+    }
 }
 
 #[cfg(test)]

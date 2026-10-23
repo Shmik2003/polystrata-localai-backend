@@ -37,6 +37,14 @@ impl BackendServiceImpl {
         }
     }
 
+    /// Create a new BackendServiceImpl with a shared manager Arc.
+    pub fn new_with_shared_manager(server_manager: Arc<Mutex<ServerManager>>) -> Self {
+        Self {
+            server_manager,
+            metrics: Arc::new(Mutex::new(MetricsCollector::new())),
+        }
+    }
+
     /// Convert an OpenAI-style tool call to a ChatDelta containing tool_calls.
     fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> backend::ChatDelta {
         backend::ChatDelta {
