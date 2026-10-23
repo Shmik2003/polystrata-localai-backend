@@ -49,16 +49,15 @@ impl ModelRegistry {
         registry
     }
 
-    /// Auto-discover models by scanning `strata-*.json` files.
+    /// Auto-discover models by scanning `strata-*-models.json` files
+    /// and a `models.json` fallback.
     fn discover_models(&mut self) {
-        let pattern = format!("{}/strata-*.json", self.polystrata_dir);
+        // Scan for MultiModelConfig files (strata-*-models.json pattern)
+        let pattern = format!("{}/strata-*-models.json", self.polystrata_dir);
         for path in glob(&pattern).expect("Failed to read glob pattern").flatten()
         {
-            // Try to parse as MultiModelConfig and add each model
-            if let Ok(config) =
-                MultiModelConfig::from_file(path.to_str().unwrap())
-            {
-                for model_config in &config.models {
+            if let Ok(multi_config) = MultiModelConfig::from_file(path.to_str().unwrap()) {
+                for model_config in &multi_config.models {
                     let server_config =
                         ServerConfig::from_model_config(model_config);
                     self.models.insert(
@@ -66,12 +65,8 @@ impl ModelRegistry {
                         ModelInfo {
                             model_name: model_config.model_name.clone(),
                             engine: model_config.engine.clone(),
-                            model_family: model_config
-                                .model_family
-                                .clone(),
-                            config_file: model_config
-                                .config_file
-                                .clone(),
+                            model_family: model_config.model_family.clone(),
+                            config_file: model_config.config_file.clone(),
                             port: server_config.port,
                             context_length: 32768,
                             quantization: "unknown".to_string(),
@@ -79,6 +74,35 @@ impl ModelRegistry {
                             supports_tool_call: true,
                         },
                     );
+                }
+            } else {
+                tracing::debug!("Skipping non-MultiModelConfig file: {:?}", path);
+            }
+        }
+
+        // Fallback: also check for models.json in the polystrata_dir
+        let models_json = format!("{}/models.json", self.polystrata_dir);
+        if std::path::Path::new(&models_json).exists() {
+            if let Ok(multi_config) = MultiModelConfig::from_file(&models_json) {
+                for model_config in &multi_config.models {
+                    if !self.models.contains_key(&model_config.model_name) {
+                        let server_config =
+                            ServerConfig::from_model_config(model_config);
+                        self.models.insert(
+                            model_config.model_name.clone(),
+                            ModelInfo {
+                                model_name: model_config.model_name.clone(),
+                                engine: model_config.engine.clone(),
+                                model_family: model_config.model_family.clone(),
+                                config_file: model_config.config_file.clone(),
+                                port: server_config.port,
+                                context_length: 32768,
+                                quantization: "unknown".to_string(),
+                                supports_vision: true,
+                                supports_tool_call: true,
+                            },
+                        );
+                    }
                 }
             }
         }
