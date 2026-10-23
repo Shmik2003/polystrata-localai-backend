@@ -59,10 +59,17 @@ pub struct ServerConfig {
     /// Additional environment variables.
     #[serde(default)]
     pub env: HashMap<String, String>,
+    /// Engine type ("strata" or "strata-poly").
+    #[serde(default = "default_engine")]
+    pub engine: String,
 }
 
 fn default_host() -> String {
     "127.0.0.1".to_string()
+}
+
+fn default_engine() -> String {
+    "strata".to_string()
 }
 
 impl ServerConfig {
@@ -77,6 +84,7 @@ impl ServerConfig {
             host: "127.0.0.1".to_string(),
             ready_timeout_secs: model.ready_timeout_secs,
             env: model.env.clone(),
+            engine: model.engine.clone(),
         }
     }
 

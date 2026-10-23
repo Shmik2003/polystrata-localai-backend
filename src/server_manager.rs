@@ -32,7 +32,7 @@ impl ServerHandle {
         command
             .arg(&config.server_script)
             .arg("--engine")
-            .arg("strata")
+            .arg(&config.engine)
             .arg("--config")
             .arg(&config.model_config)
             .arg("--port")
@@ -358,6 +358,7 @@ mod tests {
                 host: "127.0.0.1".to_string(),
                 ready_timeout_secs: 180.0,
                 env: HashMap::new(),
+                engine: "strata".to_string(),
             },
             ServerConfig {
                 model_name: "qwen3.6-35b-a3b".to_string(),
@@ -368,6 +369,7 @@ mod tests {
                 host: "127.0.0.1".to_string(),
                 ready_timeout_secs: 180.0,
                 env: HashMap::new(),
+                engine: "strata-poly".to_string(),
             },
         ]
     }
@@ -406,6 +408,7 @@ mod tests {
             host: "127.0.0.1".to_string(),
             ready_timeout_secs: 180.0,
             env: HashMap::new(),
+            engine: "strata".to_string(),
         };
         assert_eq!(config.base_url(), "http://127.0.0.1:8080");
         assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
