@@ -11,9 +11,11 @@ use tokio::sync::Mutex;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status, Streaming};
 
+use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
 use crate::backend;
 use crate::http_client::{
-    ChatCompletionRequest, ChatMessage, ToolCall as HttpClientToolCall, ToolDef,
+    AnthropicStreamChunk, ChatCompletionRequest, ChatMessage, ToolCall as HttpClientToolCall,
+    ToolDef,
 };
 use crate::metrics::MetricsCollector;
 use crate::server_manager::ServerManager;
@@ -35,97 +37,6 @@ impl BackendServiceImpl {
         }
     }
 
-    /// Build a ChatCompletionRequest from PredictOptions.
-    fn build_chat_request(&self, opts: &backend::PredictOptions) -> ChatCompletionRequest {
-        let mut messages: Vec<ChatMessage> = Vec::new();
-
-        // Build messages from options
-        if !opts.messages.is_empty() {
-            for msg in &opts.messages {
-                messages.push(ChatMessage {
-                    role: msg.role.clone(),
-                    content: serde_json::json!(msg.content),
-                });
-            }
-        } else if !opts.prompt.is_empty() {
-            messages.push(ChatMessage {
-                role: "user".to_string(),
-                content: serde_json::json!(opts.prompt),
-            });
-        }
-
-        // Parse tools from JSON
-        let tools = if !opts.tools.is_empty() {
-            serde_json::from_str::<Vec<ToolDef>>(&opts.tools).ok()
-        } else {
-            None
-        };
-
-        // Determine max tokens
-        let max_tokens = if opts.tokens > 0 {
-            Some(opts.tokens)
-        } else {
-            Some(256) // default
-        };
-
-        // Build temperature
-        let temperature = if opts.temperature > 0.0 {
-            Some(opts.temperature)
-        } else {
-            None
-        };
-
-        // Build top_p
-        let top_p = if opts.top_p > 0.0 {
-            Some(opts.top_p)
-        } else {
-            None
-        };
-
-        // Build top_k
-        let top_k = if opts.top_k > 0 {
-            Some(opts.top_k)
-        } else {
-            None
-        };
-
-        // Build stop sequences
-        let stop = if !opts.stop_prompts.is_empty() {
-            Some(opts.stop_prompts.clone())
-        } else {
-            None
-        };
-
-        // Build seed
-        let seed = if opts.seed > 0 {
-            Some(opts.seed)
-        } else {
-            None
-        };
-
-        // Build penalties
-        let presence_penalty = if opts.penalty != 0.0 {
-            Some(opts.penalty)
-        } else {
-            None
-        };
-
-        ChatCompletionRequest {
-            model: opts.model_identity.clone(),
-            messages,
-            tools,
-            stream: None,
-            max_tokens,
-            temperature,
-            top_p,
-            top_k,
-            stop,
-            seed,
-            presence_penalty,
-            frequency_penalty: None,
-        }
-    }
-
     /// Convert an OpenAI-style tool call to a ChatDelta containing tool_calls.
     fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> backend::ChatDelta {
         backend::ChatDelta {
@@ -138,6 +49,97 @@ impl BackendServiceImpl {
                 arguments: tc.function.arguments.clone(),
             }],
         }
+    }
+}
+
+/// Build a ChatCompletionRequest from PredictOptions.
+fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
+    let mut messages: Vec<ChatMessage> = Vec::new();
+
+    // Build messages from options
+    if !opts.messages.is_empty() {
+        for msg in &opts.messages {
+            messages.push(ChatMessage {
+                role: msg.role.clone(),
+                content: serde_json::json!(msg.content),
+            });
+        }
+    } else if !opts.prompt.is_empty() {
+        messages.push(ChatMessage {
+            role: "user".to_string(),
+            content: serde_json::json!(opts.prompt),
+        });
+    }
+
+    // Parse tools from JSON
+    let tools = if !opts.tools.is_empty() {
+        serde_json::from_str::<Vec<ToolDef>>(&opts.tools).ok()
+    } else {
+        None
+    };
+
+    // Determine max tokens
+    let max_tokens = if opts.tokens > 0 {
+        Some(opts.tokens)
+    } else {
+        Some(256) // default
+    };
+
+    // Build temperature
+    let temperature = if opts.temperature > 0.0 {
+        Some(opts.temperature)
+    } else {
+        None
+    };
+
+    // Build top_p
+    let top_p = if opts.top_p > 0.0 {
+        Some(opts.top_p)
+    } else {
+        None
+    };
+
+    // Build top_k
+    let top_k = if opts.top_k > 0 {
+        Some(opts.top_k)
+    } else {
+        None
+    };
+
+    // Build stop sequences
+    let stop = if !opts.stop_prompts.is_empty() {
+        Some(opts.stop_prompts.clone())
+    } else {
+        None
+    };
+
+    // Build seed
+    let seed = if opts.seed > 0 {
+        Some(opts.seed)
+    } else {
+        None
+    };
+
+    // Build penalties
+    let presence_penalty = if opts.penalty != 0.0 {
+        Some(opts.penalty)
+    } else {
+        None
+    };
+
+    ChatCompletionRequest {
+        model: opts.model_identity.clone(),
+        messages,
+        tools,
+        stream: None,
+        max_tokens,
+        temperature,
+        top_p,
+        top_k,
+        stop,
+        seed,
+        presence_penalty,
+        frequency_penalty: None,
     }
 }
 
@@ -271,61 +273,158 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         // Get the HTTP client for the active server
         let http_client = manager.get_http_client().await?;
 
-        // Build the chat completion request
-        let chat_req = self.build_chat_request(&opts);
+        // Check if this is an Anthropic-format request
+        let is_anthropic = detect_anthropic_format(&opts.metadata);
 
         // Track request timing
         let start = std::time::Instant::now();
 
-        // Make the HTTP request
-        let response = match http_client.chat_completion(&chat_req).await {
-            Ok(resp) => resp,
-            Err(e) => {
-                return Err(Status::internal(format!("HTTP request failed: {}", e)));
-            }
-        };
+        let reply = if is_anthropic {
+            // Anthropic path
+            let chat_req = build_chat_request(&opts);
+            let messages = chat_req.messages;
 
-        // Record request end
-        let elapsed = start.elapsed();
-        let elapsed_secs = elapsed.as_secs_f64();
-        let elapsed_ms = elapsed_secs * 1000.0;
+            // Extract system prompt if present
+            let system = messages
+                .iter()
+                .find(|m| m.role == "system")
+                .map(|m| {
+                    if let serde_json::Value::String(s) = &m.content {
+                        s.clone()
+                    } else {
+                        m.content.to_string()
+                    }
+                });
 
-        // Record metrics
-        let prompt_tokens = response.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
-        let completion_tokens = response.usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
-        let mut metrics = self.metrics.lock().await;
-        metrics.record_generation(prompt_tokens, completion_tokens, elapsed_secs);
-        drop(metrics);
+            let anthropic_messages: Vec<crate::anthropic::AnthropicMessage> = messages
+                .into_iter()
+                .filter(|m| m.role != "system")
+                .map(|m| crate::anthropic::AnthropicMessage {
+                    role: m.role,
+                    content: if let serde_json::Value::String(s) = &m.content {
+                        s.clone()
+                    } else {
+                        m.content.to_string()
+                    },
+                })
+                .collect();
 
-        // Build the gRPC reply
-        let reply = if let Some(choice) = response.choices.first() {
-            let content = choice.message.content.clone();
+            // Parse tools
+            let tools = if let Some(tool_defs) = chat_req.tools {
+                let anthropic_tools: Result<Vec<_>, crate::anthropic::AnthropicError> =
+                    tool_defs
+                        .into_iter()
+                        .map(|td| {
+                            Ok(crate::anthropic::AnthropicTool {
+                                name: td.function.name,
+                                description: td.function.description.unwrap_or_default(),
+                                input_schema: td
+                                    .function
+                                    .parameters
+                                    .unwrap_or(serde_json::json!({})),
+                            })
+                        })
+                        .collect();
+                anthropic_tools.ok()
+            } else {
+                None
+            };
 
-            // Build chat deltas for tool calls
-            let mut chat_deltas = Vec::new();
-            if let Some(tool_calls) = &choice.message.tool_calls {
-                for tc in tool_calls {
-                    chat_deltas.push(Self::tool_call_to_chat_delta(tc));
+            let max_tokens = chat_req.max_tokens.unwrap_or(256) as u32;
+
+            let anthropic_req = crate::anthropic::AnthropicRequest {
+                model: chat_req.model,
+                messages: anthropic_messages,
+                max_tokens,
+                system,
+                tools,
+                anthropic_version: "vertex-2023-10-16".to_string(),
+            };
+
+            let anthropic_resp = match http_client.anthropic_completion(&anthropic_req).await {
+                Ok(r) => r,
+                Err(e) => {
+                    return Err(Status::internal(format!(
+                        "Anthropic HTTP request failed: {}",
+                        e
+                    )));
+                }
+            };
+
+            // Convert Anthropic response to gRPC Reply
+            let mut content_parts = Vec::new();
+            for block in &anthropic_resp.content {
+                match block {
+                    AnthropicContentBlock::Text { text } => {
+                        content_parts.push(text.clone());
+                    }
+                    AnthropicContentBlock::ToolUse { name, input, .. } => {
+                        let args_json = serde_json::to_string(input).unwrap_or_default();
+                        content_parts.push(format!("[TOOL_USE: {} {}]", name, args_json));
+                    }
                 }
             }
 
+            let content = content_parts.join("");
+            let elapsed = start.elapsed();
+
             backend::Reply {
                 message: content.into_bytes(),
-                tokens: completion_tokens as i32,
-                prompt_tokens: prompt_tokens as i32,
-                timing_prompt_processing: 0.0,
-                timing_token_generation: elapsed_ms,
-                chat_deltas,
-                ..Default::default()
-            }
-        } else {
-            backend::Reply {
-                message: Vec::new(),
                 tokens: 0,
                 prompt_tokens: 0,
                 timing_prompt_processing: 0.0,
-                timing_token_generation: elapsed_ms,
+                timing_token_generation: elapsed.as_secs_f64() * 1000.0,
                 ..Default::default()
+            }
+        } else {
+            // OpenAI path (existing logic)
+            let chat_req = build_chat_request(&opts);
+            let response = match http_client.chat_completion(&chat_req).await {
+                Ok(resp) => resp,
+                Err(e) => {
+                    return Err(Status::internal(format!("HTTP request failed: {}", e)));
+                }
+            };
+
+            let elapsed = start.elapsed();
+            let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+
+            let prompt_tokens = response.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+            let completion_tokens = response
+                .usage
+                .as_ref()
+                .map(|u| u.completion_tokens)
+                .unwrap_or(0);
+            let mut metrics = self.metrics.lock().await;
+            metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
+            drop(metrics);
+
+            if let Some(choice) = response.choices.first() {
+                let content = &choice.message.content;
+                let mut chat_deltas = Vec::new();
+                if let Some(tool_calls) = &choice.message.tool_calls {
+                    for tc in tool_calls {
+                        chat_deltas.push(Self::tool_call_to_chat_delta(tc));
+                    }
+                }
+                backend::Reply {
+                    message: content.clone().into_bytes(),
+                    tokens: completion_tokens as i32,
+                    prompt_tokens: prompt_tokens as i32,
+                    timing_prompt_processing: 0.0,
+                    timing_token_generation: elapsed_ms,
+                    chat_deltas,
+                    ..Default::default()
+                }
+            } else {
+                backend::Reply {
+                    message: Vec::new(),
+                    tokens: 0,
+                    prompt_tokens: 0,
+                    timing_prompt_processing: 0.0,
+                    timing_token_generation: elapsed_ms,
+                    ..Default::default()
+                }
             }
         };
 
@@ -342,19 +441,11 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         // Get the HTTP client for the active server
         let http_client = manager.get_http_client().await?;
 
-        // Build the chat completion request
-        let chat_req = self.build_chat_request(&opts);
+        // Check if this is an Anthropic-format request
+        let is_anthropic = detect_anthropic_format(&opts.metadata);
 
         // Track request timing
         let start = std::time::Instant::now();
-
-        // Start the streaming HTTP request
-        let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
-            Ok(rx) => rx,
-            Err(e) => {
-                return Err(Status::internal(format!("HTTP request failed: {}", e)));
-            }
-        };
 
         // Release the manager lock before creating the stream
         drop(manager);
@@ -364,80 +455,220 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         tokio::spawn(async move {
             let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
-            let mut total_completion_tokens = 0i32;
-            let mut total_prompt_tokens = 0i32;
 
-            while let Some(chunk_result) = stream_rx.recv().await {
-                match chunk_result {
-                    Ok(chunk) => {
-                        // Track usage from final chunk
-                        if let Some(usage) = &chunk.usage {
-                            total_prompt_tokens = usage.prompt_tokens as i32;
-                            total_completion_tokens = usage.completion_tokens as i32;
+            if is_anthropic {
+                // Anthropic streaming path
+                let chat_req = build_chat_request(&opts);
+
+                let messages = chat_req.messages;
+                let system = messages
+                    .iter()
+                    .find(|m| m.role == "system")
+                    .map(|m| {
+                        if let serde_json::Value::String(s) = &m.content {
+                            s.clone()
+                        } else {
+                            m.content.to_string()
                         }
+                    });
 
-                        // Yield each delta as a Reply
-                        for choice in &chunk.choices {
-                            let delta = &choice.delta;
+                let anthropic_messages: Vec<crate::anthropic::AnthropicMessage> = messages
+                    .into_iter()
+                    .filter(|m| m.role != "system")
+                    .map(|m| crate::anthropic::AnthropicMessage {
+                        role: m.role,
+                        content: if let serde_json::Value::String(s) = &m.content {
+                            s.clone()
+                        } else {
+                            m.content.to_string()
+                        },
+                    })
+                    .collect();
 
-                            // Build chat deltas
-                            let mut chat_deltas: Vec<backend::ChatDelta> = Vec::new();
+                let tools = if let Some(tool_defs) = chat_req.tools {
+                    let anthropic_tools: Result<Vec<_>, crate::anthropic::AnthropicError> =
+                        tool_defs
+                            .into_iter()
+                            .map(|td| {
+                                Ok(crate::anthropic::AnthropicTool {
+                                    name: td.function.name,
+                                    description: td.function.description.unwrap_or_default(),
+                                    input_schema: td
+                                        .function
+                                        .parameters
+                                        .unwrap_or(serde_json::json!({})),
+                                })
+                            })
+                            .collect();
+                    anthropic_tools.ok()
+                } else {
+                    None
+                };
 
-                            // If there's content, emit a ChatDelta with just the content
-                            if !delta.content.as_ref().is_some_and(|c| c.is_empty()) {
-                                chat_deltas.push(backend::ChatDelta {
-                                    content: delta.content.clone().unwrap_or_default(),
-                                    reasoning_content: String::new(),
-                                    tool_calls: Vec::new(),
-                                });
-                            }
+                let max_tokens = chat_req.max_tokens.unwrap_or(256) as u32;
 
-                            // If there are tool calls, emit a ChatDelta for each
-                            if let Some(tool_calls) = &delta.tool_calls {
-                                for tc in tool_calls {
-                                    chat_deltas.push(backend::ChatDelta {
-                                        content: String::new(),
-                                        reasoning_content: String::new(),
-                                        tool_calls: vec![backend::ToolCallDelta {
-                                            index: 0,
-                                            id: tc.id.clone(),
-                                            name: tc.function.name.clone(),
-                                            arguments: tc.function.arguments.clone(),
-                                        }],
-                                    });
+                let anthropic_req = crate::anthropic::AnthropicRequest {
+                    model: chat_req.model,
+                    messages: anthropic_messages,
+                    max_tokens,
+                    system,
+                    tools,
+                    anthropic_version: "vertex-2023-10-16".to_string(),
+                };
+
+                let mut stream_rx =
+                    match http_client.anthropic_completion_stream(&anthropic_req).await {
+                        Ok(rx) => rx,
+                        Err(e) => {
+                            let _ = tx
+                                .send(Err(Status::internal(format!(
+                                    "Anthropic HTTP request failed: {}",
+                                    e
+                                ))))
+                                .await;
+                            return;
+                        }
+                    };
+
+                while let Some(chunk_result) = stream_rx.recv().await {
+                    match chunk_result {
+                        Ok(chunk) => match chunk {
+                            AnthropicStreamChunk::TextDelta { text } => {
+                                if !text.is_empty() {
+                                    let reply = backend::Reply {
+                                        message: text.into_bytes(),
+                                        tokens: 0,
+                                        prompt_tokens: 0,
+                                        timing_prompt_processing: prompt_processing_ms,
+                                        timing_token_generation: start.elapsed().as_secs_f64()
+                                            * 1000.0
+                                            - prompt_processing_ms,
+                                        ..Default::default()
+                                    };
+                                    if tx.send(Ok(reply)).await.is_err() {
+                                        break;
+                                    }
                                 }
                             }
-
-                            let content = delta.content.clone().unwrap_or_default();
-                            let token_generation_ms = if total_completion_tokens > 0 {
-                                (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
-                            } else {
-                                0.0
-                            };
-
-                            let reply = backend::Reply {
-                                message: content.into_bytes(),
-                                tokens: 1,
-                                timing_prompt_processing: prompt_processing_ms,
-                                timing_token_generation: token_generation_ms,
-                                chat_deltas,
-                                ..Default::default()
-                            };
-
-                            if tx.send(Ok(reply)).await.is_err() {
-                                break;
+                            AnthropicStreamChunk::ToolUseDelta { name, input } => {
+                                let args_json = serde_json::to_string(&input).unwrap_or_default();
+                                let content = format!("[TOOL_USE: {} {}]", name, args_json);
+                                let reply = backend::Reply {
+                                    message: content.into_bytes(),
+                                    tokens: 0,
+                                    prompt_tokens: 0,
+                                    timing_prompt_processing: prompt_processing_ms,
+                                    timing_token_generation: start.elapsed().as_secs_f64() * 1000.0
+                                        - prompt_processing_ms,
+                                    ..Default::default()
+                                };
+                                if tx.send(Ok(reply)).await.is_err() {
+                                    break;
+                                }
                             }
+                        },
+                        Err(e) => {
+                            let _ = tx
+                                .send(Err(Status::internal(format!(
+                                    "Anthropic stream error: {}",
+                                    e
+                                ))))
+                                .await;
+                            break;
                         }
                     }
+                }
+            } else {
+                // OpenAI streaming path (existing logic)
+                let chat_req = build_chat_request(&opts);
+
+                let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
+                    Ok(rx) => rx,
                     Err(e) => {
-                        let _ = tx.send(Err(Status::internal(format!("Stream error: {}", e)))).await;
-                        break;
+                        let _ = tx
+                            .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
+                            .await;
+                        return;
+                    }
+                };
+
+                let mut total_completion_tokens = 0i32;
+                let mut total_prompt_tokens = 0i32;
+
+                while let Some(chunk_result) = stream_rx.recv().await {
+                    match chunk_result {
+                        Ok(chunk) => {
+                            // Track usage from final chunk
+                            if let Some(usage) = &chunk.usage {
+                                total_prompt_tokens = usage.prompt_tokens as i32;
+                                total_completion_tokens = usage.completion_tokens as i32;
+                            }
+
+                            // Yield each delta as a Reply
+                            for choice in &chunk.choices {
+                                let delta = &choice.delta;
+
+                                // Build chat deltas
+                                let mut chat_deltas: Vec<backend::ChatDelta> = Vec::new();
+
+                                // If there's content, emit a ChatDelta with just the content
+                                if !delta.content.as_ref().is_some_and(|c| c.is_empty()) {
+                                    chat_deltas.push(backend::ChatDelta {
+                                        content: delta.content.clone().unwrap_or_default(),
+                                        reasoning_content: String::new(),
+                                        tool_calls: Vec::new(),
+                                    });
+                                }
+
+                                // If there are tool calls, emit a ChatDelta for each
+                                if let Some(tool_calls) = &delta.tool_calls {
+                                    for tc in tool_calls {
+                                        chat_deltas.push(backend::ChatDelta {
+                                            content: String::new(),
+                                            reasoning_content: String::new(),
+                                            tool_calls: vec![backend::ToolCallDelta {
+                                                index: 0,
+                                                id: tc.id.clone(),
+                                                name: tc.function.name.clone(),
+                                                arguments: tc.function.arguments.clone(),
+                                            }],
+                                        });
+                                    }
+                                }
+
+                                let content = delta.content.clone().unwrap_or_default();
+                                let token_generation_ms = if total_completion_tokens > 0 {
+                                    (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
+                                } else {
+                                    0.0
+                                };
+
+                                let reply = backend::Reply {
+                                    message: content.into_bytes(),
+                                    tokens: 1,
+                                    timing_prompt_processing: prompt_processing_ms,
+                                    timing_token_generation: token_generation_ms,
+                                    chat_deltas,
+                                    ..Default::default()
+                                };
+
+                                if tx.send(Ok(reply)).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx
+                                .send(Err(Status::internal(format!("Stream error: {}", e))))
+                                .await;
+                            break;
+                        }
                     }
                 }
-            }
 
-            // Record final metrics (service's shared collector handles this)
-            let _ = (total_prompt_tokens, total_completion_tokens, start.elapsed());
+                // Record final metrics (service's shared collector handles this)
+                let _ = (total_prompt_tokens, total_completion_tokens, start.elapsed());
+            }
         });
 
         let stream = ReceiverStream::new(rx);

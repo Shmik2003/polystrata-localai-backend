@@ -11,6 +11,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+use crate::anthropic::AnthropicResponse;
 use crate::error::BridgeError;
 
 /// A chat message in the OpenAI format.
@@ -345,6 +346,108 @@ impl PolyStrataHttpClient {
         Ok(rx)
     }
 
+    /// Anthropic-format chat completion (POST to /v1/messages).
+    pub async fn anthropic_completion(
+        &self,
+        req: &crate::anthropic::AnthropicRequest,
+    ) -> Result<AnthropicResponse, BridgeError> {
+        let url = format!("{}/v1/messages", self.base_url);
+        let resp = self.client.post(&url).json(req).send().await?;
+
+        let status = resp.status();
+        if status != 200 {
+            let body = resp.text().await?;
+            return Err(BridgeError::HttpError(status.as_u16(), body));
+        }
+
+        let body: AnthropicResponse = resp.json().await?;
+        Ok(body)
+    }
+
+    /// Anthropic-format streaming chat completion — returns a channel receiver for SSE chunks.
+    ///
+    /// Each chunk is an `AnthropicStreamChunk` which can be a text delta or a tool use delta.
+    pub async fn anthropic_completion_stream(
+        &self,
+        req: &crate::anthropic::AnthropicRequest,
+    ) -> Result<mpsc::Receiver<Result<AnthropicStreamChunk, BridgeError>>, BridgeError> {
+        let url = format!("{}/v1/messages", self.base_url);
+        let client = self.client.clone();
+        let req = req.clone();
+
+        let (tx, rx) = mpsc::channel(256);
+
+        tokio::spawn(async move {
+            let resp = match client
+                .post(&url)
+                .json(&req)
+                .header("anthropic-beta", "message-stream-2023-10-16")
+                .send()
+                .await
+            {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = tx.send(Err(BridgeError::from(e))).await;
+                    return;
+                }
+            };
+
+            let status = resp.status();
+            if status != 200 {
+                let body = match resp.text().await {
+                    Ok(b) => b,
+                    Err(e) => {
+                        let _ = tx
+                            .send(Err(BridgeError::SSEParseError(e.to_string())))
+                            .await;
+                        return;
+                    }
+                };
+                let _ = tx
+                    .send(Err(BridgeError::HttpError(status.as_u16(), body)))
+                    .await;
+                return;
+            }
+
+            let mut stream = resp.bytes_stream();
+
+            while let Some(chunk_result) = stream.next().await {
+                let chunk = match chunk_result {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let _ = tx.send(Err(BridgeError::from(e))).await;
+                        break;
+                    }
+                };
+
+                let buffer_str = String::from_utf8_lossy(&chunk);
+                for line in buffer_str.split('\n') {
+                    let line = line.trim();
+                    if line.is_empty() {
+                        continue;
+                    }
+
+                    if let Some(json_str) = line.strip_prefix("data: ") {
+                        if json_str == "[DONE]" {
+                            break;
+                        }
+
+                        // Try to parse as a SSE event
+                        if let Ok(event) = serde_json::from_str::<AnthropicSSEEvent>(json_str) {
+                            let chunk = event.to_stream_chunk();
+                            if let Some(chunk) = chunk {
+                                let _ = tx.send(Ok(chunk)).await;
+                            }
+                        }
+                        // If parsing fails, skip (non-data line or unknown event)
+                    }
+                }
+            }
+        });
+
+        Ok(rx)
+    }
+
     /// Get the health URL for this client.
     pub fn health_url(&self) -> String {
         format!("{}/health", self.base_url)
@@ -354,6 +457,99 @@ impl PolyStrataHttpClient {
     pub fn api_url(&self) -> String {
         format!("{}/v1/chat/completions", self.base_url)
     }
+}
+
+// ============================================================================
+// Anthropic streaming types
+// ============================================================================
+
+/// An SSE event from the Anthropic streaming API.
+#[derive(Debug, Clone, Deserialize)]
+struct AnthropicSSEEvent {
+    /// The event type (message_start, content_block_start, content_block_delta, content_block_stop, message_delta, message_stop).
+    #[serde(rename = "type")]
+    event_type: String,
+    /// The content block (for content_block_start / content_block_delta).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_block: Option<AnthropicSSEContentBlock>,
+    /// Delta data (for content_block_delta).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta: Option<AnthropicSSEDelta>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+struct AnthropicSSEContentBlock {
+    #[serde(rename = "type")]
+    event_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
+struct AnthropicSSEDelta {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<serde_json::Value>,
+    #[serde(rename = "type")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta_type: Option<String>,
+}
+
+impl AnthropicSSEEvent {
+    /// Convert this SSE event into a `AnthropicStreamChunk`, if applicable.
+    fn to_stream_chunk(&self) -> Option<AnthropicStreamChunk> {
+        match self.event_type.as_str() {
+            // content_block_delta with text → text delta
+            "content_block_delta" => {
+                if let Some(delta) = &self.delta {
+                    if let Some(text) = &delta.text {
+                        return Some(AnthropicStreamChunk::TextDelta {
+                            text: text.clone(),
+                        });
+                    }
+                    // Tool input delta
+                    if let Some(input) = &delta.input {
+                        if let Some(block) = &self.content_block {
+                            if block.event_type == "tool_use" {
+                                return Some(AnthropicStreamChunk::ToolUseDelta {
+                                    name: String::new(),
+                                    input: input.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
+                None
+            }
+            // content_block_start with tool_use → capture tool name
+            "content_block_start" => {
+                if let Some(block) = &self.content_block {
+                    if block.event_type == "tool_use" {
+                        // We won't have the name here; it comes in the delta
+                        // but for now we just note the start
+                        return None;
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A chunk from the Anthropic streaming API.
+#[derive(Debug, Clone)]
+pub enum AnthropicStreamChunk {
+    /// A text delta chunk.
+    TextDelta { text: String },
+    /// A tool use delta chunk.
+    ToolUseDelta {
+        name: String,
+        input: serde_json::Value,
+    },
 }
 
 #[cfg(test)]
