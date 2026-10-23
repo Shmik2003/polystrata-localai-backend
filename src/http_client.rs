@@ -217,7 +217,8 @@ pub struct ModelInfo {
 
 /// HTTP client for PolyStrata server communication.
 pub struct PolyStrataHttpClient {
-    client: Client,
+    /// The underlying reqwest HTTP client.
+    pub client: Client,
     base_url: String,
 }
 
@@ -456,6 +457,11 @@ impl PolyStrataHttpClient {
     /// Get the API URL for this client.
     pub fn api_url(&self) -> String {
         format!("{}/v1/chat/completions", self.base_url)
+    }
+
+    /// Get the base URL for this client (without path).
+    pub fn base_url(&self) -> String {
+        self.base_url.clone()
     }
 }
 
