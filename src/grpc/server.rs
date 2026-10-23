@@ -264,10 +264,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 success: true,
                 message: "Model unloaded successfully".to_string(),
             })),
-            Err(e) => Ok(Response::new(backend::Result {
-                success: false,
-                message: format!("Failed to unload model: {}", e),
-            })),
+            Err(e) => Err(Status::internal(format!("Failed to free model: {e}"))),
         }
     }
 
@@ -280,6 +277,21 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Get the HTTP client for the active server
         let http_client = manager.get_http_client().await?;
+
+        // Tool call limit check (NFR-4: max 8 tools)
+        const MAX_TOOL_CALLS: u32 = 8;
+        if !opts.tools.is_empty() {
+            if let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools) {
+                if let Some(tools_arr) = tools_val.as_array() {
+                    let tool_count = tools_arr.len() as u32;
+                    if tool_count > MAX_TOOL_CALLS {
+                        return Err(Status::invalid_argument(format!(
+                            "Tool call limit exceeded (max 8): {tool_count}"
+                        )));
+                    }
+                }
+            }
+        }
 
         // Check if this is an Anthropic-format request
         let is_anthropic = detect_anthropic_format(&opts.metadata);
@@ -448,6 +460,21 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Get the HTTP client for the active server
         let http_client = manager.get_http_client().await?;
+
+        // Tool call limit check (NFR-4: max 8 tools)
+        const MAX_TOOL_CALLS: u32 = 8;
+        if !opts.tools.is_empty() {
+            if let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools) {
+                if let Some(tools_arr) = tools_val.as_array() {
+                    let tool_count = tools_arr.len() as u32;
+                    if tool_count > MAX_TOOL_CALLS {
+                        return Err(Status::invalid_argument(format!(
+                            "Tool call limit exceeded (max 8): {tool_count}"
+                        )));
+                    }
+                }
+            }
+        }
 
         // Check if this is an Anthropic-format request
         let is_anthropic = detect_anthropic_format(&opts.metadata);
@@ -1097,14 +1124,24 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             };
 
             // Extract logprobs from response if available
-            let log_prob = if let Some(_choice) = resp.choices.first() {
-                // The PolyStrata server may not return logprobs in standard format
-                // Use a heuristic based on the response
-                if let Some(_tool_calls) = &_choice.message.tool_calls {
-                    // If tool_calls present, this was parsed differently
-                    -1.0
+            let log_prob = if let Some(choice) = resp.choices.first() {
+                // Try to extract log_prob from the message if present
+                if let Some(ref logprobs) = choice.message.logprobs {
+                    // If logprobs are available, use the first token's logprob
+                    if let Some(first_token) = logprobs.token_logprobs.first() {
+                        *first_token
+                    } else {
+                        // Fallback: use average of available logprobs
+                        if !logprobs.token_logprobs.is_empty() {
+                            let sum: f64 = logprobs.token_logprobs.iter().sum();
+                            sum / logprobs.token_logprobs.len() as f64
+                        } else {
+                            f64::NEG_INFINITY
+                        }
+                    }
                 } else {
-                    -0.5 // Default reasonable score
+                    // If no logprobs in response, return NEG_INFINITY
+                    f64::NEG_INFINITY
                 }
             } else {
                 f64::NEG_INFINITY
