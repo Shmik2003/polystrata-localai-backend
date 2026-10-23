@@ -37,6 +37,10 @@ pub enum BridgeError {
     #[error("Server crashed and failed to restart: {0}")]
     ServerCrashRecovery(String),
 
+    /// Health check response missing loaded=true.
+    #[error("Health check: server not loaded")]
+    HealthCheck(String),
+
     /// Generation timed out after {0}s.
     #[error("Generation timed out after {0}s")]
     GenerationTimeout(f64),
@@ -91,7 +95,8 @@ impl From<BridgeError> for tonic::Status {
                 tonic::Status::unavailable(err.to_string())
             }
             BridgeError::ServerCrashRecovery(_)
-            | BridgeError::AutoRestartHealthCheckFailed => {
+            | BridgeError::AutoRestartHealthCheckFailed
+            | BridgeError::HealthCheck(_) => {
                 tonic::Status::unavailable(err.to_string())
             }
             BridgeError::GenerationTimeout(_) => {

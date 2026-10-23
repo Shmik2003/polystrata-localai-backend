@@ -79,17 +79,22 @@ impl ServerHandle {
             match reqwest::get(&health_url).await {
                 Ok(resp) => {
                     if resp.status().is_success() {
-                        info!(
-                            "Server ready on {} after {:.2}s",
-                            api_url,
-                            start.elapsed().as_secs_f64()
-                        );
-                        return Ok(Self {
-                            process,
-                            health_url,
-                            api_url,
-                            config: config.clone(),
-                        });
+                        let body = resp.text().await.map_err(|e| {
+                            crate::error::BridgeError::HealthCheck(format!("Failed to read health body: {e}"))
+                        })?;
+                        if body.contains("\"loaded\"") && body.contains("true") {
+                            info!(
+                                "Server ready on {} after {:.2}s",
+                                api_url,
+                                start.elapsed().as_secs_f64()
+                            );
+                            return Ok(Self {
+                                process,
+                                health_url,
+                                api_url,
+                                config: config.clone(),
+                            });
+                        }
                     }
                 }
                 Err(_) => {

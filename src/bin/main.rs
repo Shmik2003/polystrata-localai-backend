@@ -107,7 +107,11 @@ async fn main() {
                 let health_url = handle.health_url.clone();
                 match reqwest::get(&health_url).await {
                     Ok(resp) if resp.status().is_success() => {
-                        tracing::debug!("Health check passed for {health_url}");
+                        let body = resp.text().await.unwrap_or_default();
+                        if body.contains("\"loaded\"") && body.contains("true") {
+                            tracing::debug!("Health check passed for {health_url}");
+                        }
+                        // If not loaded yet, keep polling (don't trigger restart)
                     }
                     Ok(_) => {
                         tracing::warn!("Health check failed, attempting restart...");
