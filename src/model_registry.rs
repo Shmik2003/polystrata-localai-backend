@@ -126,8 +126,8 @@ mod tests {
 
     fn make_discovery_dir() -> TempDir {
         let dir = TempDir::new().unwrap();
-        // Create a strata config file
-        let config_path = dir.path().join("strata-qwen3.8.json");
+        // Create a MultiModelConfig file matching the strata-*-models.json pattern
+        let config_path = dir.path().join("strata-qwen3.8-models.json");
         std::fs::write(
             &config_path,
             r#"{

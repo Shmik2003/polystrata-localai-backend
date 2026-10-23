@@ -5,7 +5,7 @@ use strata_localai_backend::model_registry::ModelRegistry;
 /// Helper: create a temp directory with a strata config file for testing.
 fn make_discovery_dir() -> tempfile::TempDir {
     let dir = tempfile::TempDir::new().unwrap();
-    let config_path = dir.path().join("strata-test-model.json");
+    let config_path = dir.path().join("strata-test-models.json");
     std::fs::write(
         &config_path,
         r#"{

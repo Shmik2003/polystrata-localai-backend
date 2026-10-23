@@ -28,6 +28,7 @@ pub struct BackendServiceImpl {
     /// Metrics collector.
     metrics: Arc<Mutex<MetricsCollector>>,
     /// Model registry for auto-discovery.
+    #[allow(dead_code)]
     registry: Arc<model_registry::ModelRegistry>,
 }
 
