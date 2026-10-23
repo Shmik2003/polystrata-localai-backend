@@ -9,6 +9,7 @@ use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {
     let configs: Vec<ServerConfig> = vec![ServerConfig {
+        model_name: "test-model".to_string(),
         python_exe: "/usr/bin/python3".to_string(),
         server_script: "serve/server.py".to_string(),
         model_config: "strata-test.json".to_string(),

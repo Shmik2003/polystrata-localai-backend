@@ -68,6 +68,12 @@ impl From<reqwest::Error> for BridgeError {
     }
 }
 
+impl From<std::io::Error> for BridgeError {
+    fn from(err: std::io::Error) -> Self {
+        BridgeError::ServerCrash(err.to_string())
+    }
+}
+
 impl From<BridgeError> for tonic::Status {
     fn from(err: BridgeError) -> Self {
         match err {

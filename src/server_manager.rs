@@ -17,8 +17,10 @@ use crate::error::BridgeError;
 pub struct ServerHandle {
     /// The child process.
     pub process: Child,
-    /// The base URL for HTTP communication.
-    pub base_url: String,
+    /// The health check URL.
+    pub health_url: String,
+    /// The API URL.
+    pub api_url: String,
     /// The server configuration.
     pub config: ServerConfig,
 }
@@ -56,8 +58,8 @@ impl ServerHandle {
             .spawn()
             .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {}", e)))?;
 
-        let base_url = config.base_url();
         let health_url = config.health_url();
+        let api_url = config.api_url();
 
         // Poll health endpoint until ready or timeout
         let start = std::time::Instant::now();
@@ -77,27 +79,17 @@ impl ServerHandle {
             match reqwest::get(&health_url).await {
                 Ok(resp) => {
                     if resp.status().is_success() {
-                        let health: crate::http_client::HealthResponse = match resp.json().await {
-                            Ok(h) => h,
-                            Err(_) => {
-                                // Server is up but health response not yet available, wait a bit
-                                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                                continue;
-                            }
-                        };
-
-                        if health.loaded {
-                            info!(
-                                "Server ready on {} after {:.2}s",
-                                base_url,
-                                start.elapsed().as_secs_f64()
-                            );
-                            return Ok(Self {
-                                process,
-                                base_url,
-                                config: config.clone(),
-                            });
-                        }
+                        info!(
+                            "Server ready on {} after {:.2}s",
+                            api_url,
+                            start.elapsed().as_secs_f64()
+                        );
+                        return Ok(Self {
+                            process,
+                            health_url,
+                            api_url,
+                            config: config.clone(),
+                        });
                     }
                 }
                 Err(_) => {
@@ -132,7 +124,7 @@ impl ServerHandle {
                         Ok(status) => {
                             info!(
                                 "Server terminated gracefully on {} with status: {:?}",
-                                self.base_url, status
+                                self.api_url, status
                             );
                             return Ok(());
                         }
@@ -151,7 +143,7 @@ impl ServerHandle {
         match self.process.kill().await {
             Ok(()) => {
                 let _ = self.process.wait().await;
-                info!("Server force-killed on {}", self.base_url);
+                info!("Server force-killed on {}", self.api_url);
                 Ok(())
             }
             Err(e) => Err(BridgeError::ServerCrash(format!(
@@ -166,8 +158,10 @@ impl ServerHandle {
 pub struct ServerManager {
     /// Available model configurations.
     models: HashMap<String, ServerConfig>,
-    /// Currently active server.
-    active_server: Option<(String, Arc<Mutex<ServerHandle>>)>,
+    /// Currently active server (model_name, handle).
+    active_server: Option<(String, Arc<ServerHandle>)>,
+    /// Lock for model switching operations.
+    switch_lock: Arc<Mutex<()>>,
 }
 
 impl ServerManager {
@@ -175,20 +169,33 @@ impl ServerManager {
     pub fn new(configs: Vec<ServerConfig>) -> Self {
         let models: HashMap<String, ServerConfig> = configs
             .into_iter()
-            .map(|config| (config.model_config.clone(), config))
+            .map(|config| (config.model_name.clone(), config))
             .collect();
 
         Self {
             models,
             active_server: None,
+            switch_lock: Arc::new(Mutex::new(())),
         }
     }
 
+    /// Drain the active server (wait for it to become unloaded).
+    pub async fn drain_active(&mut self, timeout: f64) -> Result<(), BridgeError> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
+        while std::time::Instant::now() < deadline {
+            if self.active_server.is_none() {
+                return Ok(());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
     /// Load a model by starting its server.
-    pub async fn load_model(&mut self, model_config: &str) -> Result<(), BridgeError> {
+    pub async fn load_model(&mut self, model_name: &str) -> Result<(), BridgeError> {
         // If different model is already loaded, unload it first
-        if let Some((current_config, _)) = &self.active_server {
-            if current_config != model_config {
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name != model_name {
                 self.unload_model().await?;
             } else {
                 // Already loaded
@@ -198,51 +205,60 @@ impl ServerManager {
 
         let config = self
             .models
-            .get(model_config)
-            .ok_or_else(|| BridgeError::ModelNotFound(model_config.to_string()))?;
+            .get(model_name)
+            .ok_or_else(|| BridgeError::ModelNotFound(model_name.to_string()))?;
 
         let handle = ServerHandle::spawn(config).await?;
-        self.active_server = Some((
-            model_config.to_string(),
-            Arc::new(Mutex::new(handle)),
-        ));
-
-        info!("Model '{}' loaded on {}", model_config, config.base_url());
+        self.active_server = Some((model_name.to_string(), Arc::new(handle)));
+        info!("Model '{}' loaded on {}", model_name, config.base_url());
         Ok(())
     }
 
     /// Unload the currently loaded model.
     pub async fn unload_model(&mut self) -> Result<(), BridgeError> {
-        if let Some((model_config, handle)) = self.active_server.take() {
-            let mut server = handle.lock().await;
-            server.terminate().await?;
-            info!("Model '{}' unloaded", model_config);
+        if let Some((model_name, handle)) = self.active_server.take() {
+            let mut handle = Arc::try_unwrap(handle)
+                .map_err(|_| BridgeError::ServerCrash("Failed to unwrap Arc".to_string()))?;
+            handle.process.kill().await?;
+            handle.process.wait().await?;
+            info!("Model '{}' unloaded", model_name);
         }
         Ok(())
     }
 
     /// Switch to a different model.
-    pub async fn switch_model(
-        &mut self,
-        model_config: &str,
-        timeout: f64,
-    ) -> Result<(), BridgeError> {
-        let _ = timeout; // For now, just unload then load
-
-        // Unload current model
+    pub async fn switch_model(&mut self, model_name: &str, timeout: f64) -> Result<(), BridgeError> {
+        let switch_lock = self.switch_lock.clone();
+        let _guard = switch_lock.lock().await;
+        self.drain_active(timeout).await?;
+        let old_model = self.active_server.as_ref().map(|(name, _)| name.clone());
         self.unload_model().await?;
+        match self.load_model(model_name).await {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                if let Some(old) = old_model {
+                    warn!("Switch to '{}' failed, rolling back to '{}'", model_name, old);
+                    let _ = self.load_model(&old).await;
+                }
+                Err(e)
+            }
+        }
+    }
 
-        // Load new model
-        self.load_model(model_config).await
+    /// Get the server handle for a specific model.
+    pub async fn get_server(&self, model_name: &str) -> Result<Arc<ServerHandle>, BridgeError> {
+        if let Some((name, handle)) = &self.active_server {
+            if name == model_name {
+                return Ok(handle.clone());
+            }
+        }
+        Err(BridgeError::ModelNotLoaded(model_name.to_string()))
     }
 
     /// Get the base URL of the currently active server.
     pub async fn get_server_url(&self) -> Result<String, BridgeError> {
         match &self.active_server {
-            Some((_, handle)) => {
-                let locked = handle.lock().await;
-                Ok(locked.base_url.clone())
-            }
+            Some((_, handle)) => Ok(handle.api_url.clone()),
             None => Err(BridgeError::ModelNotLoaded(
                 "No model is currently loaded".to_string(),
             )),
@@ -251,8 +267,14 @@ impl ServerManager {
 
     /// Get the HTTP client for the currently active server.
     pub async fn get_http_client(&self) -> Result<crate::http_client::PolyStrataHttpClient, BridgeError> {
-        let base_url = self.get_server_url().await?;
-        Ok(crate::http_client::PolyStrataHttpClient::new(base_url))
+        match &self.active_server {
+            Some((_, handle)) => {
+                Ok(crate::http_client::PolyStrataHttpClient::new(handle.api_url.clone()))
+            }
+            None => Err(BridgeError::ModelNotLoaded(
+                "No model is currently loaded".to_string(),
+            )),
+        }
     }
 
     /// List all available model names.
@@ -261,15 +283,15 @@ impl ServerManager {
     }
 
     /// Check if a model is configured.
-    pub fn has_model(&self, model_config: &str) -> bool {
-        self.models.contains_key(model_config)
+    pub fn has_model(&self, model_name: &str) -> bool {
+        self.models.contains_key(model_name)
     }
 
     /// Check if a model is currently loaded.
-    pub fn is_model_loaded(&self, model_config: &str) -> bool {
+    pub fn is_model_loaded(&self, model_name: &str) -> bool {
         self.active_server
             .as_ref()
-            .map(|(config, _)| config == model_config)
+            .map(|(name, _)| name == model_name)
             .unwrap_or(false)
     }
 }
@@ -281,6 +303,7 @@ mod tests {
     fn make_test_server_configs() -> Vec<ServerConfig> {
         vec![
             ServerConfig {
+                model_name: "qwen3.8-flash-next".to_string(),
                 python_exe: "/usr/bin/python3".to_string(),
                 server_script: "serve/server.py".to_string(),
                 model_config: "strata-qwen3.8.json".to_string(),
@@ -290,6 +313,7 @@ mod tests {
                 env: HashMap::new(),
             },
             ServerConfig {
+                model_name: "qwen3.6-35b-a3b".to_string(),
                 python_exe: "/usr/bin/python3".to_string(),
                 server_script: "serve/server.py".to_string(),
                 model_config: "strata-poly-qwen3.6.json".to_string(),
@@ -312,20 +336,22 @@ mod tests {
     fn manager_has_model() {
         let configs = make_test_server_configs();
         let manager = ServerManager::new(configs);
-        assert!(manager.has_model("strata-qwen3.8.json"));
-        assert!(!manager.has_model("nonexistent.json"));
+        assert!(manager.has_model("qwen3.8-flash-next"));
+        assert!(manager.has_model("qwen3.6-35b-a3b"));
+        assert!(!manager.has_model("nonexistent"));
     }
 
     #[test]
     fn manager_no_model_loaded() {
         let configs = make_test_server_configs();
         let manager = ServerManager::new(configs);
-        assert!(!manager.is_model_loaded("strata-qwen3.8.json"));
+        assert!(!manager.is_model_loaded("qwen3.8-flash-next"));
     }
 
     #[test]
     fn server_config_base_url() {
         let config = ServerConfig {
+            model_name: "test-model".to_string(),
             python_exe: "/usr/bin/python3".to_string(),
             server_script: "serve/server.py".to_string(),
             model_config: "strata.json".to_string(),

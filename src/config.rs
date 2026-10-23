@@ -40,6 +40,8 @@ fn default_ready_timeout() -> f64 {
 /// Configuration for the PolyStrata HTTP server process.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
+    /// Model name for HashMap keying.
+    pub model_name: String,
     /// Path to the Python executable.
     pub python_exe: String,
     /// Path to the server script.
@@ -67,6 +69,7 @@ impl ServerConfig {
     /// Create a ServerConfig from a ModelConfig.
     pub fn from_model_config(model: &ModelConfig) -> Self {
         Self {
+            model_name: model.model_name.clone(),
             python_exe: model.python_exe.clone(),
             server_script: model.server_script.clone(),
             model_config: model.config_file.clone(),
