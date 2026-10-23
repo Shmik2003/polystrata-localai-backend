@@ -1,0 +1,115 @@
+# Model listings for LocalAI gallery auto-installation
+# Generated from gallery/index.yaml
+
+models:
+  - name: qwen3.8-flash-next
+    description: "Qwen 3.8B Flash Next — fast, efficient reasoning model"
+    engine: strata
+    architecture: qwen3.8-flash-next
+    capabilities:
+      - vision
+      - tool_call
+      - thinking
+    context_length: 131072
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/qwen3.8-flash-next:latest
+    config_file: config/strata-qwen3.8.json
+
+  - name: qwen3.6-35b-a3b
+    description: "Qwen 3.6 35B A3B — high-capability MoE model"
+    engine: strata-poly
+    architecture: qwen3.6-35b-a3b
+    capabilities:
+      - vision
+      - tool_call
+      - thinking
+    context_length: 131072
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/qwen3.6-35b-a3b:latest
+    config_file: config/strata-poly-qwen3.6.json
+
+  - name: glm5.3-next
+    description: "GLM 5.3 Next — Zhipu's latest reasoning model"
+    engine: strata-poly
+    architecture: glm5-next
+    capabilities:
+      - vision
+      - tool_call
+      - thinking
+    context_length: 131072
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/glm5.3-next:latest
+    config_file: config/strata-poly-glm5.3.json
+
+  - name: gemma4-12b
+    description: "Google Gemma 4 12B — efficient open model"
+    engine: strata-poly
+    architecture: gemma4
+    capabilities:
+      - tool_call
+      - thinking
+    context_length: 8192
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/gemma4-12b:latest
+    config_file: config/strata-poly-gemma4.json
+
+  - name: deepseek4-300b-a22b
+    description: "DeepSeek 4 300B A22B — massive MoE model"
+    engine: strata-poly
+    architecture: deepseek4
+    capabilities:
+      - vision
+      - tool_call
+      - thinking
+    context_length: 131072
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/deepseek4-300b-a22b:latest
+    config_file: config/strata-poly-deepseek4.json
+
+  - name: lfm2.5-audio
+    description: "LFM 2.5 Audio — speech-to-speech model"
+    engine: strata-poly
+    architecture: lfm2.5
+    capabilities:
+      - audio
+      - tool_call
+    context_length: 4096
+    quantization: FP16
+    oci_image: ghcr.io/polystrata/lfm2.5-audio:latest
+    config_file: config/strata-poly-lfm2.5.json
+
+  - name: ornith1.5
+    description: "Ornith 1.5 — domain-specific reasoning model"
+    engine: strata-poly
+    architecture: ornith1.5
+    capabilities:
+      - tool_call
+      - thinking
+    context_length: 131072
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/ornith1.5:latest
+    config_file: config/strata-poly-ornith1.5.json
+
+  - name: tielcoder35
+    description: "TielCoder 3.5 — code-specialized model"
+    engine: strata-poly
+    architecture: tielcoder35
+    capabilities:
+      - tool_call
+      - thinking
+    context_length: 131072
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/tielcoder35:latest
+    config_file: config/strata-poly-tielcoder35.json
+
+  - name: minicpmv4.7
+    description: "MiniCPM-V 4.7 — multimodal vision-language model"
+    engine: strata-poly
+    architecture: minicpmv4.7
+    capabilities:
+      - vision
+      - tool_call
+    context_length: 4096
+    quantization: Q4_K_M
+    oci_image: ghcr.io/polystrata/minicpmv4.7:latest
+    config_file: config/strata-poly-minicpmv4.7.json
