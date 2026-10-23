@@ -18,6 +18,7 @@ use crate::http_client::{
     ToolDef,
 };
 use crate::metrics::MetricsCollector;
+use crate::model_registry;
 use crate::server_manager::ServerManager;
 
 /// Implements the LocalAI Backend gRPC service (v3 HTTP-based).
@@ -1389,7 +1390,9 @@ mod tests {
     use super::*;
     use crate::backend::backend_server::Backend;
     use crate::config::{ModelConfig, MultiModelConfig, ServerConfig};
+    use crate::model_registry;
     use std::collections::HashMap;
+    use std::sync::Arc;
 
     fn make_test_config() -> MultiModelConfig {
         MultiModelConfig {
@@ -1431,17 +1434,21 @@ mod tests {
         ServerManager::new(configs)
     }
 
+    fn make_registry() -> Arc<model_registry::ModelRegistry> {
+        Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()))
+    }
+
     #[test]
     fn service_creation() {
         let manager = make_server_manager();
-        let _service = BackendServiceImpl::new(manager);
+        let _service = BackendServiceImpl::new(manager, make_registry());
         // Should not panic
     }
 
     #[tokio::test]
     async fn health_returns_ok() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager);
+        let service = BackendServiceImpl::new(manager, make_registry());
 
         let request = Request::new(backend::HealthMessage {});
         let result = service.health(request).await;
@@ -1454,7 +1461,7 @@ mod tests {
     #[tokio::test]
     async fn load_model_requires_name() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager);
+        let service = BackendServiceImpl::new(manager, make_registry());
 
         // Empty model name should return error
         let request = Request::new(backend::ModelOptions {
@@ -1469,7 +1476,7 @@ mod tests {
     #[tokio::test]
     async fn load_model_nonexistent() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager);
+        let service = BackendServiceImpl::new(manager, make_registry());
 
         let request = Request::new(backend::ModelOptions {
             model: "nonexistent".to_string(),
@@ -1485,7 +1492,7 @@ mod tests {
     #[tokio::test]
     async fn predict_no_server() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager);
+        let service = BackendServiceImpl::new(manager, make_registry());
 
         // No model loaded - predict should fail
         let request = Request::new(backend::PredictOptions {
@@ -1500,7 +1507,7 @@ mod tests {
     #[tokio::test]
     async fn free_no_server() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager);
+        let service = BackendServiceImpl::new(manager, make_registry());
 
         // No model loaded - free should succeed (no-op)
         let request = Request::new(backend::HealthMessage {});
@@ -1514,7 +1521,7 @@ mod tests {
     #[tokio::test]
     async fn predict_stream_no_server() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager);
+        let service = BackendServiceImpl::new(manager, make_registry());
 
         // No model loaded - predict_stream should fail
         let request = Request::new(backend::PredictOptions {
