@@ -34,8 +34,10 @@ async fn main() {
         }
     };
 
-    // Initialize model registry
-    let _registry = model_registry::ModelRegistry::new(multi_config.clone());
+    // Initialize model registry with glob-based auto-discovery
+    let polystrata_dir = std::env::var("POLYSTRATA_DIR")
+        .unwrap_or_else(|_| ".".to_string());
+    let _registry = model_registry::ModelRegistry::new(&polystrata_dir);
 
     // Build ServerManager from model configs
     let server_configs: Vec<config::ServerConfig> = multi_config

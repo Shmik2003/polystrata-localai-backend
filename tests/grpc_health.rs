@@ -1,34 +1,38 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use strata_localai_backend::config::{ModelConfig, MultiModelConfig};
 use strata_localai_backend::model_registry::ModelRegistry;
 
-/// Helper: create an in-memory config for testing.
-fn make_test_config() -> MultiModelConfig {
-    MultiModelConfig {
-        models: vec![ModelConfig {
-            model_name: "test-model".to_string(),
-            engine: "strata".to_string(),
-            model_family: "qwen4exp".to_string(),
-            config_file: "strata-test.json".to_string(),
-            port: 8080,
-            python_exe: "/usr/bin/python3".to_string(),
-            server_script: "serve/server.py".to_string(),
-            ready_timeout_secs: 180.0,
-            env: HashMap::new(),
-        }],
-        default_model: Some("test-model".to_string()),
-        max_switch_timeout: 300.0,
-    }
+/// Helper: create a temp directory with a strata config file for testing.
+fn make_discovery_dir() -> tempfile::TempDir {
+    let dir = tempfile::TempDir::new().unwrap();
+    let config_path = dir.path().join("strata-test-model.json");
+    std::fs::write(
+        &config_path,
+        r#"{
+            "models": [
+                {
+                    "model_name": "test-model",
+                    "engine": "strata",
+                    "model_family": "qwen4exp",
+                    "config_file": "strata-test.json",
+                    "port": 8080,
+                    "python_exe": "/usr/bin/python3",
+                    "server_script": "serve/server.py"
+                }
+            ],
+            "default_model": "test-model"
+        }"#,
+    )
+    .unwrap();
+    dir
 }
 
 #[test]
 fn health_returns_ok() {
-    let config = make_test_config();
-    let registry = Arc::new(ModelRegistry::new(config));
+    let dir = make_discovery_dir();
+    let registry = Arc::new(ModelRegistry::new(dir.path().to_str().unwrap()));
 
     // Verify the registry was created successfully
     assert_eq!(registry.list_models().len(), 1);
-    assert!(registry.has_model("test-model"));
+    assert!(registry.get_by_name("test-model").is_some());
 }

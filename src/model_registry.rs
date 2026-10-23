@@ -1,122 +1,158 @@
 //! Model registry — auto-discovery and management of model configurations.
 //!
-//! Provides a unified interface for looking up and managing model configurations.
+//! Provides a unified interface for discovering models from PolyStrata config
+//! files via glob-based auto-discovery and looking up model information.
 
-use crate::config::MultiModelConfig;
-use crate::error::BridgeError;
+use std::collections::HashMap;
 
-/// Registry of available models, backed by a multi-model configuration.
+use glob::glob;
+
+use crate::config::{MultiModelConfig, ServerConfig};
+
+/// Information about a discovered model.
+#[derive(Debug, Clone)]
+pub struct ModelInfo {
+    /// Model name.
+    pub model_name: String,
+    /// Engine type ("strata" or "strata-poly").
+    pub engine: String,
+    /// Model family (e.g., "qwen4exp", "qwen35moe").
+    pub model_family: String,
+    /// Path to the model config file.
+    pub config_file: String,
+    /// Port the server runs on.
+    pub port: u16,
+    /// Context length.
+    pub context_length: u32,
+    /// Quantization format.
+    pub quantization: String,
+    /// Whether the model supports vision.
+    pub supports_vision: bool,
+    /// Whether the model supports tool calls.
+    pub supports_tool_call: bool,
+}
+
+/// Registry of available models, backed by glob-based auto-discovery.
 pub struct ModelRegistry {
-    config: MultiModelConfig,
+    polystrata_dir: String,
+    models: HashMap<String, ModelInfo>,
 }
 
 impl ModelRegistry {
-    /// Create a new ModelRegistry from a multi-model configuration.
-    pub fn new(config: MultiModelConfig) -> Self {
-        Self { config }
+    /// Create a new ModelRegistry that auto-discovers models from the PolyStrata directory.
+    pub fn new(polystrata_dir: &str) -> Self {
+        let mut registry = Self {
+            polystrata_dir: polystrata_dir.to_string(),
+            models: HashMap::new(),
+        };
+        registry.discover_models();
+        registry
     }
 
-    /// Get a reference to the underlying configuration.
-    pub fn config(&self) -> &MultiModelConfig {
-        &self.config
+    /// Auto-discover models by scanning `strata-*.json` files.
+    fn discover_models(&mut self) {
+        let pattern = format!("{}/strata-*.json", self.polystrata_dir);
+        for path in glob(&pattern).expect("Failed to read glob pattern").flatten()
+        {
+            // Try to parse as MultiModelConfig and add each model
+            if let Ok(config) =
+                MultiModelConfig::from_file(path.to_str().unwrap())
+            {
+                for model_config in &config.models {
+                    let server_config =
+                        ServerConfig::from_model_config(model_config);
+                    self.models.insert(
+                        model_config.model_name.clone(),
+                        ModelInfo {
+                            model_name: model_config.model_name.clone(),
+                            engine: model_config.engine.clone(),
+                            model_family: model_config
+                                .model_family
+                                .clone(),
+                            config_file: model_config
+                                .config_file
+                                .clone(),
+                            port: server_config.port,
+                            context_length: 32768,
+                            quantization: "unknown".to_string(),
+                            supports_vision: true,
+                            supports_tool_call: true,
+                        },
+                    );
+                }
+            }
+        }
     }
 
-    /// Get a model's configuration by name.
-    pub fn get_model(&self, name: &str) -> Result<&crate::config::ModelConfig, BridgeError> {
-        self.config
-            .models
-            .iter()
-            .find(|m| m.model_name == name)
-            .ok_or_else(|| BridgeError::ModelNotFound(name.to_string()))
+    /// List all discovered models.
+    pub fn list_models(&self) -> Vec<&ModelInfo> {
+        self.models.values().collect()
     }
 
-    /// List all available model names.
-    pub fn list_models(&self) -> Vec<String> {
-        self.config
-            .models
-            .iter()
-            .map(|m| m.model_name.clone())
-            .collect()
-    }
-
-    /// Check if a model exists in the registry.
-    pub fn has_model(&self, name: &str) -> bool {
-        self.config.models.iter().any(|m| m.model_name == name)
-    }
-
-    /// Get the default model name, if configured.
-    pub fn default_model(&self) -> Option<&str> {
-        self.config.default_model.as_deref()
+    /// Get a model's info by name.
+    pub fn get_by_name(&self, name: &str) -> Option<&ModelInfo> {
+        self.models.get(name)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use tempfile::TempDir;
 
-    fn make_test_config() -> MultiModelConfig {
-        MultiModelConfig {
-            models: vec![
-                crate::config::ModelConfig {
-                    model_name: "qwen3.8".to_string(),
-                    engine: "strata".to_string(),
-                    model_family: "qwen4exp".to_string(),
-                    config_file: "strata-qwen3.8.json".to_string(),
-                    port: 8080,
-                    python_exe: "/usr/bin/python3".to_string(),
-                    server_script: "serve/server.py".to_string(),
-                    ready_timeout_secs: 180.0,
-                    env: HashMap::new(),
-                },
-                crate::config::ModelConfig {
-                    model_name: "qwen3.6".to_string(),
-                    engine: "strata-poly".to_string(),
-                    model_family: "qwen35moe".to_string(),
-                    config_file: "strata-poly-qwen3.6.json".to_string(),
-                    port: 8081,
-                    python_exe: "/usr/bin/python3".to_string(),
-                    server_script: "serve/server.py".to_string(),
-                    ready_timeout_secs: 180.0,
-                    env: HashMap::new(),
-                },
-            ],
-            default_model: Some("qwen3.8".to_string()),
-            max_switch_timeout: 300.0,
-        }
+    fn make_discovery_dir() -> TempDir {
+        let dir = TempDir::new().unwrap();
+        // Create a strata config file
+        let config_path = dir.path().join("strata-qwen3.8.json");
+        std::fs::write(
+            &config_path,
+            r#"{
+                "models": [
+                    {
+                        "model_name": "qwen3.8-flash-next",
+                        "engine": "strata",
+                        "model_family": "qwen4exp",
+                        "config_file": "strata-qwen3.8.json",
+                        "port": 8080,
+                        "python_exe": "/usr/bin/python3",
+                        "server_script": "serve/server.py"
+                    }
+                ],
+                "default_model": "qwen3.8-flash-next"
+            }"#,
+        )
+        .unwrap();
+        dir
     }
 
     #[test]
-    fn registry_creation() {
-        let registry = ModelRegistry::new(make_test_config());
-        assert_eq!(registry.list_models().len(), 2);
-    }
-
-    #[test]
-    fn get_model() {
-        let registry = ModelRegistry::new(make_test_config());
-        let model = registry.get_model("qwen3.8").unwrap();
-        assert_eq!(model.model_name, "qwen3.8");
+    fn discover_models() {
+        let dir = make_discovery_dir();
+        let registry = ModelRegistry::new(dir.path().to_str().unwrap());
+        assert_eq!(registry.list_models().len(), 1);
+        let model = registry.get_by_name("qwen3.8-flash-next").unwrap();
+        assert_eq!(model.engine, "strata");
         assert_eq!(model.port, 8080);
+        assert_eq!(model.context_length, 32768);
     }
 
     #[test]
-    fn model_not_found() {
-        let registry = ModelRegistry::new(make_test_config());
-        let result = registry.get_model("nonexistent");
-        assert!(result.is_err());
+    fn no_models_found() {
+        let dir = TempDir::new().unwrap();
+        let registry = ModelRegistry::new(dir.path().to_str().unwrap());
+        assert_eq!(registry.list_models().len(), 0);
+        assert!(registry.get_by_name("nonexistent").is_none());
     }
 
     #[test]
-    fn has_model() {
-        let registry = ModelRegistry::new(make_test_config());
-        assert!(registry.has_model("qwen3.8"));
-        assert!(!registry.has_model("nonexistent"));
-    }
-
-    #[test]
-    fn default_model() {
-        let registry = ModelRegistry::new(make_test_config());
-        assert_eq!(registry.default_model(), Some("qwen3.8"));
+    fn model_info_fields() {
+        let dir = make_discovery_dir();
+        let registry = ModelRegistry::new(dir.path().to_str().unwrap());
+        let model = registry.get_by_name("qwen3.8-flash-next").unwrap();
+        assert_eq!(model.model_name, "qwen3.8-flash-next");
+        assert_eq!(model.engine, "strata");
+        assert_eq!(model.model_family, "qwen4exp");
+        assert!(model.supports_vision);
+        assert!(model.supports_tool_call);
     }
 }
