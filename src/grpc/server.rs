@@ -175,8 +175,20 @@ fn infer_model_family(config_file: &str) -> String {
         "qwen4exp".to_string()
     } else if config_file.contains("qwen35moe") || config_file.contains("qwen3.6") {
         "qwen35moe".to_string()
-    } else if config_file.contains("glm5") {
+    } else if config_file.contains("glm5") || config_file.contains("glm5-next") {
         "glm5-next".to_string()
+    } else if config_file.contains("gemma4") || config_file.contains("gemma") {
+        "gemma4".to_string()
+    } else if config_file.contains("deepseek4") || config_file.contains("deepseek") {
+        "deepseek4".to_string()
+    } else if config_file.contains("lfm2") || config_file.contains("lfm2moe") {
+        "lfm2moe".to_string()
+    } else if config_file.contains("ornith") || config_file.contains("ornith1") {
+        "ornith1.5".to_string()
+    } else if config_file.contains("tielcoder") || config_file.contains("tielcoder35") || config_file.contains("tiel") {
+        "tielcoder35".to_string()
+    } else if config_file.contains("minicpm") || config_file.contains("minicpmv") {
+        "minicpmv4.7".to_string()
     } else {
         "unknown".to_string()
     }
