@@ -31,9 +31,9 @@ pub struct GpuMetrics {
 /// Collects and stores the latest generation and GPU metrics.
 pub struct MetricsCollector {
     /// Most recent generation metrics, if any.
-    pub last_generation: Option<GenerationMetrics>,
+    last_generation: Option<GenerationMetrics>,
     /// Most recent GPU metrics, if any.
-    pub gpu_metrics: Option<GpuMetrics>,
+    gpu_metrics: Option<GpuMetrics>,
 }
 
 impl Default for MetricsCollector {
@@ -69,6 +69,11 @@ impl MetricsCollector {
     /// Get the most recent generation metrics, or None if no generations recorded.
     pub fn get_last_generation(&self) -> Option<&GenerationMetrics> {
         self.last_generation.as_ref()
+    }
+
+    /// Get the most recent GPU metrics, or None if not yet set.
+    pub fn get_gpu_metrics(&self) -> Option<&GpuMetrics> {
+        self.gpu_metrics.as_ref()
     }
 
     /// Set GPU metrics.
@@ -110,7 +115,7 @@ mod tests {
     #[test]
     fn gpu_metrics() {
         let mut collector = MetricsCollector::new();
-        assert!(collector.gpu_metrics.is_none());
+        assert!(collector.get_gpu_metrics().is_none());
 
         collector.set_gpu_metrics(GpuMetrics {
             utilization_percent: 75.0,
@@ -118,7 +123,7 @@ mod tests {
             memory_total_mb: 16384,
         });
 
-        let gpu = collector.gpu_metrics.as_ref().unwrap();
+        let gpu = collector.get_gpu_metrics().unwrap();
         assert!((gpu.utilization_percent - 75.0).abs() < f64::EPSILON);
         assert_eq!(gpu.memory_used_mb, 8192);
         assert_eq!(gpu.memory_total_mb, 16384);
