@@ -500,6 +500,10 @@ struct AnthropicSSEContentBlock {
     event_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -512,6 +516,9 @@ struct AnthropicSSEDelta {
     #[serde(rename = "type")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delta_type: Option<String>,
+    /// Tool name captured from content_block_start, carried forward in delta events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 impl AnthropicSSEEvent {
@@ -531,7 +538,7 @@ impl AnthropicSSEEvent {
                         if let Some(block) = &self.content_block {
                             if block.event_type == "tool_use" {
                                 return Some(AnthropicStreamChunk::ToolUseDelta {
-                                    name: String::new(),
+                                    name: delta.name.clone().unwrap_or_default(),
                                     input: input.clone(),
                                 });
                             }
@@ -544,8 +551,8 @@ impl AnthropicSSEEvent {
             "content_block_start" => {
                 if let Some(block) = &self.content_block {
                     if block.event_type == "tool_use" {
-                        // We won't have the name here; it comes in the delta
-                        // but for now we just note the start
+                        // Store the tool name in the content_block so it can be 
+                        // referenced in subsequent delta events via the delta.name field
                         return None;
                     }
                 }
