@@ -3,30 +3,12 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use strata_localai_backend::config;
 use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
-use strata_localai_backend::model_registry;
 use tokio::signal;
 use tracing::{info, warn};
 
 #[tokio::main]
 async fn main() {
-    // Parse configuration
-    let config_path = std::env::args()
-        .nth(1)
-        .or_else(|| std::env::var("CONFIG_PATH").ok())
-        .unwrap_or_else(|| "models.json".to_string());
-
-    info!("Loading configuration from: {config_path}");
-
-    let multi_config = match config::MultiModelConfig::from_file(&config_path) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("Failed to load config: {e}");
-            std::process::exit(1);
-        }
-    };
-
     // Set up file logging
     let log_file = std::env::var("LOG_FILE")
         .unwrap_or_else(|_| "server.log".to_string());
@@ -47,11 +29,6 @@ async fn main() {
 
     // Keep the guard alive for the lifetime of the process
     let _file_guard = _file_guard;
-
-    // Initialize model registry with glob-based auto-discovery
-    let polystrata_dir = std::env::var("POLYSTRATA_DIR")
-        .unwrap_or_else(|_| ".".to_string());
-    let registry = Arc::new(model_registry::ModelRegistry::new(&polystrata_dir));
 
     // Create an empty ServerManager — models registered on demand via register_and_load()
     let server_manager = ServerManager::new();
