@@ -1,6 +1,37 @@
 //! gRPC service implementation for the LocalAI Backend (v3 — HTTP-based).
 //!
 //! Implements the Backend service trait with HTTP communication to PolyStrata server.
+//!
+//! ## Design: Pure LLM Backend
+//!
+//! This backend is a **pure LLM inference bridge**. It delegates all inference to
+//! the PolyStrata HTTP server (`serve/server.py`), which only supports text generation
+//! (chat completions, tool calling, embeddings, scoring, reranking).
+//!
+//! Media-related RPCs — image generation, video generation, 3D, audio transcription,
+//! TTS, sound generation, face/voice analysis, depth estimation, detection, and all
+//! fine-tuning/quantization operations — return `UNIMPLEMENTED`. This is intentional:
+//! the PolyStrata stack has no media engines, and LocalAI routes those requests to
+//! backends that actually support them. Returning `UNIMPLEMENTED` is the correct
+//! gRPC contract; silently failing or returning garbage would be worse.
+//!
+//! The `backend.proto` file is a copy of LocalAI's full gRPC interface (~80 RPCs).
+//! This implementation covers the subset that PolyStrata can handle:
+//!
+//! | RPC | Status | Notes |
+//! |---|---|---|
+//! | `Health` | ✅ | Always returns ok |
+//! | `LoadModel` | ✅ | Starts PolyStrata server process |
+//! | `Predict` | ✅ | Non-streaming chat completion |
+//! | `PredictStream` | ✅ | SSE streaming chat completion |
+//! | `Free` | ✅ | Stops PolyStrata server process |
+//! | `ModelMetadata` | ✅ | Per-model tool format markers |
+//! | `GetMetrics` | ✅ | Generation metrics from last request |
+//! | `Score` | ✅ | Candidate log-probability scoring |
+//! | `Embedding` | ✅ | Text embeddings via `/v1/embeddings` |
+//! | `Rerank` | ✅ | Document relevance reranking |
+//! | All media RPCs | ⚠️ UNIMPLEMENTED | Intentional — no media engines |
+//! | Fine-tuning / Quantization | ⚠️ UNIMPLEMENTED | Not supported by PolyStrata |
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -840,149 +871,171 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         }
     }
 
+    // ==========================================================================
+    // Media RPCs — intentionally UNIMPLEMENTED
+    //
+    // This is a pure LLM backend. PolyStrata has no image/video/3D/audio engines.
+    // Returning UNIMPLEMENTED tells LocalAI to route these requests to other
+    // backends that actually support them.
+    // ==========================================================================
+
     async fn generate_image(
         &self,
         _request: Request<backend::GenerateImageRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("GenerateImage is not yet implemented"))
+        Err(Status::unimplemented("GenerateImage: pure LLM backend, no image generation engine"))
     }
 
     async fn upscale_image(
         &self,
         _request: Request<backend::UpscaleImageRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("UpscaleImage is not yet implemented"))
+        Err(Status::unimplemented("UpscaleImage: pure LLM backend, no image upscaling engine"))
     }
 
     async fn generate_video(
         &self,
         _request: Request<backend::GenerateVideoRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("GenerateVideo is not yet implemented"))
+        Err(Status::unimplemented("GenerateVideo: pure LLM backend, no video generation engine"))
     }
 
     async fn generate3_d(
         &self,
         _request: Request<backend::Generate3DRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("Generate3D is not yet implemented"))
+        Err(Status::unimplemented("Generate3D: pure LLM backend, no 3D generation engine"))
     }
 
     async fn animate3_d(
         &self,
         _request: Request<backend::Animate3DRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("Animate3D is not yet implemented"))
+        Err(Status::unimplemented("Animate3D: pure LLM backend, no 3D animation engine"))
     }
+
+    // ==========================================================================
+    // Audio / Speech RPCs — intentionally UNIMPLEMENTED
+    //
+    // This is a pure LLM backend. PolyStrata has no ASR, TTS, or audio engines.
+    // Returning UNIMPLEMENTED tells LocalAI to route these requests elsewhere.
+    // ==========================================================================
 
     async fn audio_transcription(
         &self,
         _request: Request<backend::TranscriptRequest>,
     ) -> Result<Response<backend::TranscriptResult>, Status> {
-        Err(Status::unimplemented("AudioTranscription is not yet implemented"))
+        Err(Status::unimplemented("AudioTranscription: pure LLM backend, no ASR engine"))
     }
 
     async fn audio_transcription_stream(
         &self,
         _request: Request<backend::TranscriptRequest>,
     ) -> Result<Response<Self::AudioTranscriptionStreamStream>, Status> {
-        Err(Status::unimplemented("AudioTranscriptionStream is not yet implemented"))
+        Err(Status::unimplemented("AudioTranscriptionStream: pure LLM backend, no ASR engine"))
     }
 
     async fn audio_transcription_live(
         &self,
         _request: Request<Streaming<backend::TranscriptLiveRequest>>,
     ) -> Result<Response<Self::AudioTranscriptionLiveStream>, Status> {
-        Err(Status::unimplemented("AudioTranscriptionLive is not yet implemented"))
+        Err(Status::unimplemented("AudioTranscriptionLive: pure LLM backend, no ASR engine"))
     }
 
     async fn tts(&self, _request: Request<backend::TtsRequest>) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("TTS is not yet implemented"))
+        Err(Status::unimplemented("TTS: pure LLM backend, no speech synthesis engine"))
     }
 
     async fn tts_stream(
         &self,
         _request: Request<backend::TtsRequest>,
     ) -> Result<Response<Self::TTSStreamStream>, Status> {
-        Err(Status::unimplemented("TTSStream is not yet implemented"))
+        Err(Status::unimplemented("TTSStream: pure LLM backend, no speech synthesis engine"))
     }
 
     async fn sound_generation(
         &self,
         _request: Request<backend::SoundGenerationRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("SoundGeneration is not yet implemented"))
+        Err(Status::unimplemented("SoundGeneration: pure LLM backend, no audio engine"))
     }
 
     async fn tokenize_string(
         &self,
         _request: Request<backend::PredictOptions>,
     ) -> Result<Response<backend::TokenizationResponse>, Status> {
-        Err(Status::unimplemented("TokenizeString is not yet implemented"))
+        Err(Status::unimplemented("TokenizeString: pure LLM backend, no tokenizer"))
     }
 
     async fn detokenize(
         &self,
         _request: Request<backend::DetokenizeRequest>,
     ) -> Result<Response<backend::DetokenizeResponse>, Status> {
-        Err(Status::unimplemented("Detokenize is not yet implemented"))
+        Err(Status::unimplemented("Detokenize: pure LLM backend, no tokenizer"))
     }
 
     async fn status(
         &self,
         _request: Request<backend::HealthMessage>,
     ) -> Result<Response<backend::StatusResponse>, Status> {
-        Err(Status::unimplemented("Status is not yet implemented"))
+        Err(Status::unimplemented("Status: use Health RPC instead"))
     }
 
+    // ==========================================================================
+    // Vision / Detection RPCs — intentionally UNIMPLEMENTED
+    //
+    // This is a pure LLM backend. PolyStrata has no vision/detection engines.
+    // Returning UNIMPLEMENTED tells LocalAI to route these requests elsewhere.
+    // ==========================================================================
+
     async fn detect(&self, _request: Request<backend::DetectOptions>) -> Result<Response<backend::DetectResponse>, Status> {
-        Err(Status::unimplemented("Detect is not yet implemented"))
+        Err(Status::unimplemented("Detect: pure LLM backend, no detection engine"))
     }
 
     async fn sound_detection(
         &self,
         _request: Request<backend::SoundDetectionRequest>,
     ) -> Result<Response<backend::SoundDetectionResponse>, Status> {
-        Err(Status::unimplemented("SoundDetection is not yet implemented"))
+        Err(Status::unimplemented("SoundDetection: pure LLM backend, no audio engine"))
     }
 
     async fn depth(&self, _request: Request<backend::DepthRequest>) -> Result<Response<backend::DepthResponse>, Status> {
-        Err(Status::unimplemented("Depth is not yet implemented"))
+        Err(Status::unimplemented("Depth: pure LLM backend, no depth estimation engine"))
     }
 
     async fn face_verify(
         &self,
         _request: Request<backend::FaceVerifyRequest>,
     ) -> Result<Response<backend::FaceVerifyResponse>, Status> {
-        Err(Status::unimplemented("FaceVerify is not yet implemented"))
+        Err(Status::unimplemented("FaceVerify: pure LLM backend, no face recognition engine"))
     }
 
     async fn face_analyze(
         &self,
         _request: Request<backend::FaceAnalyzeRequest>,
     ) -> Result<Response<backend::FaceAnalyzeResponse>, Status> {
-        Err(Status::unimplemented("FaceAnalyze is not yet implemented"))
+        Err(Status::unimplemented("FaceAnalyze: pure LLM backend, no face recognition engine"))
     }
 
     async fn voice_verify(
         &self,
         _request: Request<backend::VoiceVerifyRequest>,
     ) -> Result<Response<backend::VoiceVerifyResponse>, Status> {
-        Err(Status::unimplemented("VoiceVerify is not yet implemented"))
+        Err(Status::unimplemented("VoiceVerify: pure LLM backend, no speaker recognition engine"))
     }
 
     async fn voice_analyze(
         &self,
         _request: Request<backend::VoiceAnalyzeRequest>,
     ) -> Result<Response<backend::VoiceAnalyzeResponse>, Status> {
-        Err(Status::unimplemented("VoiceAnalyze is not yet implemented"))
+        Err(Status::unimplemented("VoiceAnalyze: pure LLM backend, no speaker recognition engine"))
     }
 
     async fn voice_embed(
         &self,
         _request: Request<backend::VoiceEmbedRequest>,
     ) -> Result<Response<backend::VoiceEmbedResponse>, Status> {
-        Err(Status::unimplemented("VoiceEmbed is not yet implemented"))
+        Err(Status::unimplemented("VoiceEmbed: pure LLM backend, no speaker recognition engine"))
     }
 
     async fn stores_set(
@@ -1089,13 +1142,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             }),
             results,
         }))
-    }
-
-    async fn token_classify(
-        &self,
-        _request: Request<backend::TokenClassifyRequest>,
-    ) -> Result<Response<backend::TokenClassifyResponse>, Status> {
-        Err(Status::unimplemented("TokenClassify is not yet implemented"))
     }
 
     async fn score(
@@ -1224,52 +1270,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         }
     }
 
-    async fn vad(&self, _request: Request<backend::VadRequest>) -> Result<Response<backend::VadResponse>, Status> {
-        Err(Status::unimplemented("VAD is not yet implemented"))
-    }
-
-    async fn diarize(
-        &self,
-        _request: Request<backend::DiarizeRequest>,
-    ) -> Result<Response<backend::DiarizeResponse>, Status> {
-        Err(Status::unimplemented("Diarize is not yet implemented"))
-    }
-
-    async fn audio_encode(
-        &self,
-        _request: Request<backend::AudioEncodeRequest>,
-    ) -> Result<Response<backend::AudioEncodeResult>, Status> {
-        Err(Status::unimplemented("AudioEncode is not yet implemented"))
-    }
-
-    async fn audio_decode(
-        &self,
-        _request: Request<backend::AudioDecodeRequest>,
-    ) -> Result<Response<backend::AudioDecodeResult>, Status> {
-        Err(Status::unimplemented("AudioDecode is not yet implemented"))
-    }
-
-    async fn audio_transform(
-        &self,
-        _request: Request<backend::AudioTransformRequest>,
-    ) -> Result<Response<backend::AudioTransformResult>, Status> {
-        Err(Status::unimplemented("AudioTransform is not yet implemented"))
-    }
-
-    async fn audio_transform_stream(
-        &self,
-        _request: Request<Streaming<backend::AudioTransformFrameRequest>>,
-    ) -> Result<Response<Self::AudioTransformStreamStream>, Status> {
-        Err(Status::unimplemented("AudioTransformStream is not yet implemented"))
-    }
-
-    async fn audio_to_audio_stream(
-        &self,
-        _request: Request<Streaming<backend::AudioToAudioRequest>>,
-    ) -> Result<Response<Self::AudioToAudioStreamStream>, Status> {
-        Err(Status::unimplemented("AudioToAudioStream is not yet implemented"))
-    }
-
     async fn model_metadata(
         &self,
         request: Request<backend::ModelOptions>,
@@ -1330,67 +1330,131 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         }))
     }
 
+    // ==========================================================================
+    // Remaining unimplemented RPCs — intentionally UNIMPLEMENTED
+    // ==========================================================================
+
+    async fn token_classify(
+        &self,
+        _request: Request<backend::TokenClassifyRequest>,
+    ) -> Result<Response<backend::TokenClassifyResponse>, Status> {
+        Err(Status::unimplemented("TokenClassify: pure LLM backend, no NER engine"))
+    }
+
+    async fn vad(&self, _request: Request<backend::VadRequest>) -> Result<Response<backend::VadResponse>, Status> {
+        Err(Status::unimplemented("VAD: pure LLM backend, no voice activity detection engine"))
+    }
+
+    async fn diarize(
+        &self,
+        _request: Request<backend::DiarizeRequest>,
+    ) -> Result<Response<backend::DiarizeResponse>, Status> {
+        Err(Status::unimplemented("Diarize: pure LLM backend, no speaker diarization engine"))
+    }
+
+    async fn audio_encode(
+        &self,
+        _request: Request<backend::AudioEncodeRequest>,
+    ) -> Result<Response<backend::AudioEncodeResult>, Status> {
+        Err(Status::unimplemented("AudioEncode: pure LLM backend, no audio codec"))
+    }
+
+    async fn audio_decode(
+        &self,
+        _request: Request<backend::AudioDecodeRequest>,
+    ) -> Result<Response<backend::AudioDecodeResult>, Status> {
+        Err(Status::unimplemented("AudioDecode: pure LLM backend, no audio codec"))
+    }
+
+    async fn audio_transform(
+        &self,
+        _request: Request<backend::AudioTransformRequest>,
+    ) -> Result<Response<backend::AudioTransformResult>, Status> {
+        Err(Status::unimplemented("AudioTransform: pure LLM backend, no audio processing engine"))
+    }
+
+    async fn audio_transform_stream(
+        &self,
+        _request: Request<Streaming<backend::AudioTransformFrameRequest>>,
+    ) -> Result<Response<Self::AudioTransformStreamStream>, Status> {
+        Err(Status::unimplemented("AudioTransformStream: pure LLM backend, no audio processing engine"))
+    }
+
+    async fn audio_to_audio_stream(
+        &self,
+        _request: Request<Streaming<backend::AudioToAudioRequest>>,
+    ) -> Result<Response<Self::AudioToAudioStreamStream>, Status> {
+        Err(Status::unimplemented("AudioToAudioStream: pure LLM backend, no speech-to-speech engine"))
+    }
+
+    // ==========================================================================
+    // Fine-tuning / Quantization RPCs — intentionally UNIMPLEMENTED
+    //
+    // PolyStrata is an inference-only engine. Model training and quantization
+    // are handled by separate tools (HuggingFace transformers, llama.cpp, etc.).
+    // ==========================================================================
+
     async fn start_fine_tune(
         &self,
         _request: Request<backend::FineTuneRequest>,
     ) -> Result<Response<backend::FineTuneJobResult>, Status> {
-        Err(Status::unimplemented("StartFineTune is not yet implemented"))
+        Err(Status::unimplemented("StartFineTune: pure LLM backend, no training engine"))
     }
 
     async fn fine_tune_progress(
         &self,
         _request: Request<backend::FineTuneProgressRequest>,
     ) -> Result<Response<Self::FineTuneProgressStream>, Status> {
-        Err(Status::unimplemented("FineTuneProgress is not yet implemented"))
+        Err(Status::unimplemented("FineTuneProgress: pure LLM backend, no training engine"))
     }
 
     async fn stop_fine_tune(
         &self,
         _request: Request<backend::FineTuneStopRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("StopFineTune is not yet implemented"))
+        Err(Status::unimplemented("StopFineTune: pure LLM backend, no training engine"))
     }
 
     async fn list_checkpoints(
         &self,
         _request: Request<backend::ListCheckpointsRequest>,
     ) -> Result<Response<backend::ListCheckpointsResponse>, Status> {
-        Err(Status::unimplemented("ListCheckpoints is not yet implemented"))
+        Err(Status::unimplemented("ListCheckpoints: pure LLM backend, no training engine"))
     }
 
     async fn export_model(
         &self,
         _request: Request<backend::ExportModelRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("ExportModel is not yet implemented"))
+        Err(Status::unimplemented("ExportModel: pure LLM backend, no model export"))
     }
 
     async fn start_quantization(
         &self,
         _request: Request<backend::QuantizationRequest>,
     ) -> Result<Response<backend::QuantizationJobResult>, Status> {
-        Err(Status::unimplemented("StartQuantization is not yet implemented"))
+        Err(Status::unimplemented("StartQuantization: pure LLM backend, no quantization engine"))
     }
 
     async fn quantization_progress(
         &self,
         _request: Request<backend::QuantizationProgressRequest>,
     ) -> Result<Response<Self::QuantizationProgressStream>, Status> {
-        Err(Status::unimplemented("QuantizationProgress is not yet implemented"))
+        Err(Status::unimplemented("QuantizationProgress: pure LLM backend, no quantization engine"))
     }
 
     async fn stop_quantization(
         &self,
         _request: Request<backend::QuantizationStopRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("StopQuantization is not yet implemented"))
+        Err(Status::unimplemented("StopQuantization: pure LLM backend, no quantization engine"))
     }
 
     async fn forward(
         &self,
         _request: Request<Streaming<backend::ForwardRequest>>,
     ) -> Result<Response<Self::ForwardStream>, Status> {
-        Err(Status::unimplemented("Forward is not yet implemented"))
+        Err(Status::unimplemented("Forward: pure LLM backend, not a cloud proxy"))
     }
 }
 
