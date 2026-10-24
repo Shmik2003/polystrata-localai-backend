@@ -97,8 +97,10 @@ impl From<BridgeError> for tonic::Status {
                 tonic::Status::not_found(err.to_string())
             }
             BridgeError::ServerSpawn(_)
-            | BridgeError::ServerTimeout(_)
-            | BridgeError::ServerCrash(_)
+            | BridgeError::ServerTimeout(_) => {
+                tonic::Status::internal(err.to_string())
+            }
+            BridgeError::ServerCrash(_)
             | BridgeError::HttpRequest(_) => {
                 tonic::Status::unavailable(err.to_string())
             }
@@ -200,10 +202,31 @@ mod tests {
 
         let err = BridgeError::ServerSpawn("test".to_string());
         let status: tonic::Status = err.into();
-        assert_eq!(status.code(), tonic::Code::Unavailable);
+        assert_eq!(status.code(), tonic::Code::Internal);
 
         let err = BridgeError::ConfigRead("test".to_string(), std::io::Error::new(std::io::ErrorKind::NotFound, "not found"));
         let status: tonic::Status = err.into();
         assert_eq!(status.code(), tonic::Code::Internal);
+    }
+
+    #[test]
+    fn server_spawn_maps_to_internal() {
+        let err = BridgeError::ServerSpawn("test error".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Internal);
+    }
+
+    #[test]
+    fn server_timeout_maps_to_internal() {
+        let err = BridgeError::ServerTimeout("timed out".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Internal);
+    }
+
+    #[test]
+    fn server_crash_maps_to_unavailable() {
+        let err = BridgeError::ServerCrash("crashed".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Unavailable);
     }
 }
