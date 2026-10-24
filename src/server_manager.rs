@@ -255,6 +255,10 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
     args.push("--threads".to_string());
     args.push(config.threads.to_string());
 
+    // Batch size
+    args.push("--batch".to_string());
+    args.push(config.batch_size.to_string());
+
     // Resolve CWD from engine path
     let cwd = resolve_engine_cwd(&config.engine);
 
@@ -1489,6 +1493,9 @@ mod tests {
         // args contain --threads
         assert!(args.contains(&"--threads"));
         assert!(args.contains(&"8"));
+        // args contain --batch from batch_size
+        assert!(args.contains(&"--batch"));
+        assert!(args.contains(&"512"));
         // vision is true
         assert_eq!(json["vision"], true);
         // cuda is present
@@ -1542,6 +1549,9 @@ mod tests {
         // args contain --tail-skip
         assert!(args.contains(&"--tail-skip"));
         assert!(args.contains(&"10"));
+        // args contain --batch from batch_size
+        assert!(args.contains(&"--batch"));
+        assert!(args.contains(&"256"));
         // vision is false
         assert_eq!(json["vision"], false);
         // no expert-profile for strata-poly
