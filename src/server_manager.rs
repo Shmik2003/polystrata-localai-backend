@@ -506,6 +506,14 @@ impl ServerHandle {
     }
 }
 
+impl Drop for ServerHandle {
+    fn drop(&mut self) {
+        // Drop the config file to delete the temp JSON config.
+        // If terminate() was already called, config_file is None (taken).
+        self.config_file.take();
+    }
+}
+
 /// Manager for PolyStrata server processes.
 pub struct ServerManager {
     /// Available model configurations.
@@ -1676,6 +1684,25 @@ mod tests {
 
         // File is deleted when tmpfile is dropped
         drop(tmpfile);
+        assert!(!std::path::Path::new(&path).exists());
+    }
+
+    // ========================================================================
+    // Drop impl for ServerHandle tests
+    // ========================================================================
+
+    #[test]
+    fn config_file_in_option_is_dropped() {
+        let config = serde_json::json!({"test": 1});
+        let (tmpfile, path) = write_config_to_temp(&config).unwrap();
+        assert!(std::path::Path::new(&path).exists());
+
+        // Simulate ServerHandle config_file being Some(tmpfile)
+        let mut opt: Option<tempfile::NamedTempFile> = Some(tmpfile);
+        assert!(std::path::Path::new(&path).exists());
+
+        // Drop the option (simulates Drop impl calling config_file.take())
+        opt.take();
         assert!(!std::path::Path::new(&path).exists());
     }
 
