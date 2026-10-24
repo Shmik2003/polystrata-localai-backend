@@ -192,6 +192,109 @@ fn resolve_engine_exe(engine: &str) -> Result<String, BridgeError> {
     }
 }
 
+/// Resolve the CWD (PolyStrata root) from an engine binary path.
+/// Strips the last two path components (engine dir + binary name).
+#[allow(dead_code)]
+pub(crate) fn resolve_engine_cwd(engine_exe: &str) -> String {
+    std::path::Path::new(engine_exe)
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| {
+            std::env::current_dir()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default()
+        })
+}
+
+/// Build a PolyStrata-compatible JSON config from ServerConfig.
+///
+/// Returns a serde_json::Value ready to be serialized and written to disk.
+/// The JSON format matches upstream PolyStrata's SETUP_KEYS:
+///   exe, args, cwd, tokenizer, model_name, log, lib_dirs,
+///   port, backend, env, gpu, gpus_asked, layer_split,
+///   host, api_key, draft_vocab, vision, display_name, cuda
+#[allow(dead_code)]
+pub(crate) fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
+    let mut args: Vec<String> = Vec::new();
+
+    // Determine engine type from the last path component (or the full string if no path)
+    let engine_type = std::path::Path::new(&config.engine)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| config.engine.clone());
+
+    // Engine-type-specific model argument
+    match engine_type.as_str() {
+        "strata" => {
+            args.push("--native".to_string());
+            args.push(config.model_path.clone());
+        }
+        _ => {
+            // strata-poly (default for any other engine name)
+            args.push("--pack".to_string());
+            args.push(config.model_path.clone());
+        }
+    }
+
+    // Common required args
+    args.push("--max-context".to_string());
+    args.push(config.context_length.to_string());
+    args.push("--prefill".to_string());
+    args.push("auto".to_string());
+
+    // strata-specific optional args
+    if engine_type.as_str() == "strata" {
+        if let Some(ref expert_profile) = config.expert_profile {
+            args.push("--expert-profile".to_string());
+            args.push(expert_profile.clone());
+        }
+    }
+
+    // strata-poly-specific optional args
+    if engine_type.as_str() != "strata" {
+        if let Some(mib) = config.conversation_cache_mib {
+            args.push("--conversation-cache-mib".to_string());
+            args.push(mib.to_string());
+        }
+        if let Some(skip) = config.tail_skip {
+            args.push("--tail-skip".to_string());
+            args.push(skip.to_string());
+        }
+    }
+
+    // Common optional args
+    args.push("--threads".to_string());
+    args.push(config.threads.to_string());
+
+    // Resolve CWD from engine path
+    let cwd = resolve_engine_cwd(&config.engine);
+
+    // Build vision field — boolean true when vision is enabled
+    let vision_value = if config.vision {
+        serde_json::Value::Bool(true)
+    } else {
+        serde_json::Value::Bool(false)
+    };
+
+    serde_json::json!({
+        "exe": config.engine.clone(),
+        "args": args,
+        "cwd": cwd,
+        "tokenizer": config.tokenizer.clone().unwrap_or_default(),
+        "model_name": config.model_name.clone(),
+        "display_name": config.model_name.clone(),
+        "log": config.log_path.clone().unwrap_or_default(),
+        "lib_dirs": config.lib_dirs.clone(),
+        "port": config.port,
+        "host": config.host.clone(),
+        "gpu": config.gpu_id,
+        "env": config.env.clone(),
+        "vision": vision_value,
+        "cuda": config.cuda_version,
+    })
+}
+
 /// Handle to a running PolyStrata server process.
 pub struct ServerHandle {
     /// The child process.
@@ -1421,5 +1524,139 @@ mod tests {
         assert_eq!(config.frequency_penalty, 0.0);
         assert_eq!(config.presence_penalty, 0.0);
         assert_eq!(config.min_p, 0.0);
+    }
+
+    // ========================================================================
+    // resolve_engine_cwd tests
+    // ========================================================================
+
+    #[test]
+    fn resolve_engine_cwd_strata() {
+        let cwd = resolve_engine_cwd("/home/user/Progs/PolyStrata/engine/strata");
+        assert_eq!(cwd, "/home/user/Progs/PolyStrata");
+    }
+
+    #[test]
+    fn resolve_engine_cwd_strata_poly() {
+        let cwd = resolve_engine_cwd("/home/user/Progs/PolyStrata/engine-poly/strata-poly");
+        assert_eq!(cwd, "/home/user/Progs/PolyStrata");
+    }
+
+    // ========================================================================
+    // build_polystrata_config tests
+    // ========================================================================
+
+    #[test]
+    fn build_polystrata_config_strata_engine() {
+        let config = ServerConfig {
+            model_name: "qwen3.8".to_string(),
+            model_path: "/models/qwen3.8.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+            context_length: 8192,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: Some("/models/expert-profile.bin".to_string()),
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: Some("/models/tokenizer".to_string()),
+            lib_dirs: vec!["/usr/lib".to_string()],
+            log_path: Some("/var/log/strata.log".to_string()),
+            cuda_version: Some(12),
+            vision: true,
+            default_sampling: SamplingConfig {
+                temperature: 0.7, top_p: 0.95, top_k: 20,
+                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
+            },
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+
+        let json = build_polystrata_config(&config);
+
+        // exe is the engine path
+        assert_eq!(json["exe"], "/home/user/Progs/PolyStrata/engine/strata");
+        // CWD resolves correctly
+        assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
+        // args contain --native for strata
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter().map(|v| v.as_str().unwrap()).collect();
+        assert!(args.contains(&"--native"));
+        assert!(args.contains(&"/models/qwen3.8.gguf"));
+        // args contain --max-context
+        assert!(args.contains(&"--max-context"));
+        assert!(args.contains(&"8192"));
+        // args contain --prefill auto
+        assert!(args.contains(&"--prefill"));
+        assert!(args.contains(&"auto"));
+        // args contain --expert-profile for strata
+        assert!(args.contains(&"--expert-profile"));
+        assert!(args.contains(&"/models/expert-profile.bin"));
+        // args contain --threads
+        assert!(args.contains(&"--threads"));
+        assert!(args.contains(&"8"));
+        // vision is true
+        assert_eq!(json["vision"], true);
+        // cuda is present
+        assert_eq!(json["cuda"], 12);
+    }
+
+    #[test]
+    fn build_polystrata_config_strata_poly_engine() {
+        let config = ServerConfig {
+            model_name: "glm5.3".to_string(),
+            model_path: "/models/glm5.3.pack".to_string(),
+            port: 8081,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
+            context_length: 32768,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 4,
+            batch_size: 256,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: Some(1024),
+            tail_skip: Some(10),
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            default_sampling: SamplingConfig {
+                temperature: 0.7, top_p: 0.95, top_k: 20,
+                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
+            },
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+
+        let json = build_polystrata_config(&config);
+
+        // CWD resolves correctly
+        assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
+        // args contain --pack for strata-poly
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter().map(|v| v.as_str().unwrap()).collect();
+        assert!(args.contains(&"--pack"));
+        assert!(args.contains(&"/models/glm5.3.pack"));
+        // args contain --conversation-cache-mib
+        assert!(args.contains(&"--conversation-cache-mib"));
+        assert!(args.contains(&"1024"));
+        // args contain --tail-skip
+        assert!(args.contains(&"--tail-skip"));
+        assert!(args.contains(&"10"));
+        // vision is false
+        assert_eq!(json["vision"], false);
+        // no expert-profile for strata-poly
+        assert!(!args.contains(&"--expert-profile"));
     }
 }
