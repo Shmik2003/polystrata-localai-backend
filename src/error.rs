@@ -45,6 +45,10 @@ pub enum BridgeError {
     #[error("Config build error: {0}")]
     ConfigBuild(String),
 
+    /// Engine binary path not in allowlist.
+    #[error("Config validation error: {0}")]
+    ConfigValidation(String),
+
     /// Generation timed out after {0}s.
     #[error("Generation timed out after {0}s")]
     GenerationTimeout(f64),
@@ -99,7 +103,8 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::AlreadyExists(_) => {
                 tonic::Status::already_exists(err.to_string())
             }
-            BridgeError::InvalidOptionsEntry(_) => {
+            BridgeError::InvalidOptionsEntry(_)
+            | BridgeError::ConfigValidation(_) => {
                 tonic::Status::invalid_argument(err.to_string())
             }
             BridgeError::ServerCrashRecovery(_)

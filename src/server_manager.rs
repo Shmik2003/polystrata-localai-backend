@@ -176,6 +176,25 @@ pub fn resolve_engine_cwd(engine_exe: &str) -> String {
         })
 }
 
+/// Resolve and validate an engine binary path against the allowlist.
+///
+/// Returns the path unchanged if the binary name (basename) is in the allowlist:
+/// `strata`, `strata-poly`. Returns `ConfigValidation` error otherwise.
+pub fn resolve_engine_exe(engine_path: &str) -> Result<String, BridgeError> {
+    let basename = std::path::Path::new(engine_path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| engine_path.to_string());
+
+    match basename.as_str() {
+        "strata" | "strata-poly" => Ok(engine_path.to_string()),
+        _ => Err(BridgeError::ConfigValidation(format!(
+            "unknown engine '{}': only 'strata' and 'strata-poly' are allowed",
+            basename
+        ))),
+    }
+}
+
 /// Build a PolyStrata-compatible JSON config from ServerConfig.
 ///
 /// Returns a serde_json::Value ready to be serialized and written to disk.
@@ -1549,5 +1568,49 @@ mod tests {
         // File is deleted when tmpfile is dropped
         drop(tmpfile);
         assert!(!std::path::Path::new(&path).exists());
+    }
+
+    // ========================================================================
+    // resolve_engine_exe tests
+    // ========================================================================
+
+    #[test]
+    fn resolve_engine_exe_strata_accepted() {
+        let result = resolve_engine_exe("/home/user/Progs/PolyStrata/engine/strata");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "/home/user/Progs/PolyStrata/engine/strata");
+    }
+
+    #[test]
+    fn resolve_engine_exe_strata_poly_accepted() {
+        let result = resolve_engine_exe("/home/user/Progs/PolyStrata/engine-poly/strata-poly");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "/home/user/Progs/PolyStrata/engine-poly/strata-poly");
+    }
+
+    #[test]
+    fn resolve_engine_exe_unknown_rejected() {
+        let result = resolve_engine_exe("/usr/bin/some-other-binary");
+        assert!(result.is_err());
+        match result {
+            Err(BridgeError::ConfigValidation(msg)) => {
+                assert!(msg.contains("unknown") || msg.contains("allowlist") || msg.contains("strata"));
+            }
+            Ok(_) => panic!("Expected ConfigValidation error, got Ok"),
+            Err(other) => panic!("Expected ConfigValidation, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn resolve_engine_exe_basename_only_strata() {
+        // A bare name "strata" should be accepted (allowlist check on basename)
+        let result = resolve_engine_exe("strata");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn resolve_engine_exe_basename_only_unknown() {
+        let result = resolve_engine_exe("llama-server");
+        assert!(result.is_err());
     }
 }
