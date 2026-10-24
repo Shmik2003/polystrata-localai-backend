@@ -135,16 +135,38 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
     Ok(options)
 }
 
+/// Allowed PolyStrata engine binary paths (allowlist for security).
+///
+/// Only binaries at these paths may be spawned by the bridge.
+/// Paths can be overridden via environment variables but must still
+/// resolve to an allowed path.
+const ALLOWED_ENGINES: &[&str] = &[
+    "/home/shirmik/Progs/PolyStrata/engine/strata",
+    "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly",
+];
+
 /// Resolve the PolyStrata engine binary path.
 ///
 /// Engine type comes from Options["engine"] ("strata" or "strata-poly").
 /// Path is determined by env var override, then fallback defaults.
-fn resolve_engine_exe(engine: &str) -> String {
-    match engine {
+/// The resolved path is validated against the allowlist.
+///
+/// Returns `Err` if the resolved path is not in the allowlist.
+fn resolve_engine_exe(engine: &str) -> Result<String, BridgeError> {
+    let path = match engine {
         "strata" => std::env::var("STRATA_ENGINE_PATH")
             .unwrap_or_else(|_| "/home/shirmik/Progs/PolyStrata/engine/strata".to_string()),
         _ => std::env::var("STRATA_POLY_ENGINE_PATH")
             .unwrap_or_else(|_| "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly".to_string()),
+    };
+
+    if ALLOWED_ENGINES.contains(&path.as_str()) {
+        Ok(path)
+    } else {
+        Err(BridgeError::ServerSpawn(format!(
+            "Engine path '{}' is not in the allowlist (allowed: {:?})",
+            path, ALLOWED_ENGINES
+        )))
     }
 }
 
@@ -163,7 +185,7 @@ pub struct ServerHandle {
 impl ServerHandle {
     /// Spawn a new PolyStrata server process and wait for it to become ready.
     pub async fn spawn(config: &ServerConfig) -> Result<Self, BridgeError> {
-        let exe = resolve_engine_exe(&config.engine);
+        let exe = resolve_engine_exe(&config.engine)?;
 
         let mut command = tokio::process::Command::new(&exe);
         let mut args: Vec<String> = Vec::new();
@@ -836,51 +858,60 @@ mod tests {
     // ========================================================================
 
     #[test]
-    fn resolve_engine_exe_strata_default() {
-        // Save and restore env var
+    fn resolve_engine_exe_allowed_strata_path() {
         let had_var = std::env::var("STRATA_ENGINE_PATH");
         let _ = std::env::remove_var("STRATA_ENGINE_PATH");
-        let path = resolve_engine_exe("strata");
-        assert_eq!(path, "/home/shirmik/Progs/PolyStrata/engine/strata");
+        let result = resolve_engine_exe("strata");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine/strata");
         if let Ok(old_val) = had_var {
             std::env::set_var("STRATA_ENGINE_PATH", old_val);
         }
     }
 
     #[test]
-    fn resolve_engine_exe_strata_env_override() {
-        std::env::set_var("STRATA_ENGINE_PATH", "/custom/strata");
-        let path = resolve_engine_exe("strata");
-        assert_eq!(path, "/custom/strata");
-        std::env::remove_var("STRATA_ENGINE_PATH");
-    }
-
-    #[test]
-    fn resolve_engine_exe_strata_poly_default() {
+    fn resolve_engine_exe_allowed_strata_poly_path() {
         let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
         let _ = std::env::remove_var("STRATA_POLY_ENGINE_PATH");
-        let path = resolve_engine_exe("strata-poly");
-        assert_eq!(path, "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
+        let result = resolve_engine_exe("strata-poly");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
         if let Ok(old_val) = had_var {
             std::env::set_var("STRATA_POLY_ENGINE_PATH", old_val);
         }
     }
 
     #[test]
-    fn resolve_engine_exe_strata_poly_env_override() {
-        std::env::set_var("STRATA_POLY_ENGINE_PATH", "/custom/strata-poly");
-        let path = resolve_engine_exe("strata-poly");
-        assert_eq!(path, "/custom/strata-poly");
-        std::env::remove_var("STRATA_POLY_ENGINE_PATH");
+    fn resolve_engine_exe_env_override_allowed() {
+        std::env::set_var("STRATA_ENGINE_PATH", "/home/shirmik/Progs/PolyStrata/engine/strata");
+        let result = resolve_engine_exe("strata");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine/strata");
+        std::env::remove_var("STRATA_ENGINE_PATH");
     }
 
     #[test]
-    fn resolve_engine_exe_unknown_falls_to_strata_poly() {
-        // Unknown engine type falls back to strata-poly default
+    fn resolve_engine_exe_env_override_blocked() {
+        std::env::set_var("STRATA_ENGINE_PATH", "/arbitrary/path/to/strata");
+        let result = resolve_engine_exe("strata");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::ServerSpawn(msg) => {
+                assert!(msg.contains("not in the allowlist"));
+                assert!(msg.contains("/arbitrary/path/to/strata"));
+            }
+            _ => panic!("Expected ServerSpawn error"),
+        }
+        std::env::remove_var("STRATA_ENGINE_PATH");
+    }
+
+    #[test]
+    fn resolve_engine_exe_unknown_engine_falls_to_poly() {
         let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
         let _ = std::env::remove_var("STRATA_POLY_ENGINE_PATH");
-        let path = resolve_engine_exe("unknown-engine");
-        assert_eq!(path, "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
+        let result = resolve_engine_exe("unknown-engine");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
         if let Ok(old_val) = had_var {
             std::env::set_var("STRATA_POLY_ENGINE_PATH", old_val);
         }
