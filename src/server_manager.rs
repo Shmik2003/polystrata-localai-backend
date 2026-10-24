@@ -623,6 +623,17 @@ impl ServerManager {
             .map(String::from)
             .unwrap_or_else(|| "serve/server.py".to_string());
 
+        // Strata-specific optional args
+        let mtp_layers = options.get("mtp_layers")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let spec_layers = options.get("spec_layers")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let spec_min_p = options.get("spec_min_p")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
+
         debug!(
             model = %model_name,
             port = port,
@@ -643,6 +654,9 @@ impl ServerManager {
             log_path = ?log_path,
             cuda_version = ?cuda_version,
             vision = vision,
+            mtp_layers = mtp_layers,
+            spec_layers = spec_layers,
+            spec_min_p = spec_min_p,
             "Parsed ServerConfig from ModelOptions"
         );
 
@@ -651,7 +665,7 @@ impl ServerManager {
             opts, &options, port, host, &engine, ready_timeout_secs,
             expert_profile, conversation_cache_mib, tail_skip, tokenizer,
             lib_dirs, log_path, cuda_version, vision,
-            0, 0, 0.0,
+            mtp_layers, spec_layers, spec_min_p,
             python_exe, server_script,
         );
 
@@ -1159,6 +1173,42 @@ mod tests {
             "serve/server.py".to_string(),
         );
         assert_eq!(config.gpu_id, 0);
+    }
+
+    #[test]
+    fn from_model_options_speculative_decoding_args() {
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            context_size: 8192,
+            ngpu_layers: -1,
+            threads: 4,
+            n_batch: 256,
+            seed: 0,
+            main_gpu: "0".to_string(),
+            options: vec![
+                "port:8080".to_string(),
+                "host:127.0.0.1".to_string(),
+                "mtp_layers:4".to_string(),
+                "spec_layers:2".to_string(),
+                "spec_min_p:0.5".to_string(),
+            ],
+            env_vars: HashMap::new(),
+            ..Default::default()
+        };
+        let options = parse_options(&opts.options).unwrap();
+        let mtp_layers = options.get("mtp_layers")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let spec_layers = options.get("spec_layers")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let spec_min_p = options.get("spec_min_p")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
+        assert_eq!(mtp_layers, 4);
+        assert_eq!(spec_layers, 2);
+        assert_eq!(spec_min_p, 0.5);
     }
 
     // ========================================================================
