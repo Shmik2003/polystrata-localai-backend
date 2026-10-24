@@ -10,8 +10,143 @@ use tokio::process::Child;
 use tokio::sync::Mutex;
 use tracing::{info, warn};
 
-use crate::config::ServerConfig;
 use crate::error::BridgeError;
+
+/// Sampling parameters for model inference.
+#[derive(Debug, Clone)]
+pub struct SamplingConfig {
+    pub temperature: f32,
+    pub top_p: f32,
+    pub top_k: u32,
+    pub frequency_penalty: f32,
+    pub presence_penalty: f32,
+    pub min_p: f32,
+}
+
+/// Server configuration built from gRPC ModelOptions.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    pub model_name: String,
+    pub model_path: String,
+    pub port: u16,
+    pub host: String,
+    pub ready_timeout_secs: f64,
+    pub env: HashMap<String, String>,
+    pub engine: String,
+    pub context_length: u32,
+    pub n_gpu_layers: i32,
+    pub gpu_id: u32,
+    pub threads: u32,
+    pub batch_size: u32,
+    pub seed: u32,
+    pub expert_profile: Option<String>,
+    pub conversation_cache_mib: Option<u32>,
+    pub tail_skip: Option<u32>,
+    pub tokenizer: Option<String>,
+    pub lib_dirs: Vec<String>,
+    pub log_path: Option<String>,
+    pub cuda_version: Option<u32>,
+    pub vision: bool,
+    pub default_sampling: SamplingConfig,
+}
+
+impl ServerConfig {
+    /// Get the base URL for this server.
+    pub fn base_url(&self) -> String {
+        format!("http://{}:{}", self.host, self.port)
+    }
+
+    /// Get the health check URL.
+    pub fn health_url(&self) -> String {
+        format!("{}/health", self.base_url())
+    }
+
+    /// Get the API URL.
+    pub fn api_url(&self) -> String {
+        format!("{}/v1/chat/completions", self.base_url())
+    }
+}
+
+impl ServerConfig {
+    /// Build ServerConfig from gRPC ModelOptions and parsed Options.
+    pub fn from_model_options(
+        opts: &crate::backend::ModelOptions,
+        options: &HashMap<String, String>,
+        port: u16,
+        host: &str,
+        engine: &str,
+        ready_timeout_secs: f64,
+        expert_profile: Option<String>,
+        conversation_cache_mib: Option<u32>,
+        tail_skip: Option<u32>,
+        tokenizer: Option<String>,
+        lib_dirs: Vec<String>,
+        log_path: Option<String>,
+        cuda_version: Option<u32>,
+        vision: bool,
+    ) -> Self {
+        Self {
+            model_name: opts.model.clone(),
+            model_path: opts.model_path.clone(),
+            port,
+            host: host.to_string(),
+            ready_timeout_secs,
+            env: opts.env_vars.clone(),
+            engine: engine.to_string(),
+            context_length: opts.context_size.max(1) as u32,
+            n_gpu_layers: opts.ngpu_layers,
+            gpu_id: opts.main_gpu.parse().unwrap_or(0),
+            threads: opts.threads.max(1) as u32,
+            batch_size: opts.n_batch.max(1) as u32,
+            seed: opts.seed as u32,
+            expert_profile,
+            conversation_cache_mib,
+            tail_skip,
+            tokenizer,
+            lib_dirs,
+            log_path,
+            cuda_version,
+            vision,
+            default_sampling: SamplingConfig {
+                temperature: 0.7,
+                top_p: 0.95,
+                top_k: 20,
+                frequency_penalty: 0.0,
+                presence_penalty: 0.0,
+                min_p: 0.0,
+            },
+        }
+    }
+}
+
+/// Parse Options key:value pairs from ModelOptions.
+///
+/// Each entry is split on the first colon (`:`) into key and value.
+/// Keys are case-sensitive. Values are trimmed. Unknown keys are logged as debug.
+/// Duplicate keys: last value wins.
+fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeError> {
+    let mut options = HashMap::new();
+    for entry in entries {
+        let (k, v) = entry.split_once(':').ok_or_else(|| {
+            BridgeError::InvalidOptionsEntry(format!("{entry} (expected key:value)"))
+        })?;
+        options.insert(k.to_string(), v.trim().to_string());
+    }
+    Ok(options)
+}
+
+/// Resolve the PolyStrata engine binary path.
+///
+/// Engine type comes from Options["engine"] ("strata" or "strata-poly").
+/// Path is determined by env var override, then fallback defaults.
+fn resolve_engine_exe(engine: &str) -> String {
+    match engine {
+        "strata" => std::env::var("STRATA_ENGINE_PATH")
+            .unwrap_or_else(|_| "/home/shirmik/Progs/PolyStrata/engine/strata".to_string()),
+        _ => std::env::var("STRATA_POLY_ENGINE_PATH")
+            .unwrap_or_else(|_| "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly".to_string()),
+    }
+}
 
 /// Handle to a running PolyStrata server process.
 pub struct ServerHandle {
@@ -351,25 +486,65 @@ mod tests {
         vec![
             ServerConfig {
                 model_name: "qwen3.8-flash-next".to_string(),
-                python_exe: "/usr/bin/python3".to_string(),
-                server_script: "serve/server.py".to_string(),
-                model_config: "strata-qwen3.8.json".to_string(),
+                model_path: "/models/qwen3.8.gguf".to_string(),
                 port: 8080,
                 host: "127.0.0.1".to_string(),
                 ready_timeout_secs: 180.0,
                 env: HashMap::new(),
                 engine: "strata".to_string(),
+                context_length: 131072,
+                n_gpu_layers: -1,
+                gpu_id: 0,
+                threads: 4,
+                batch_size: 512,
+                seed: 0,
+                expert_profile: None,
+                conversation_cache_mib: None,
+                tail_skip: None,
+                tokenizer: None,
+                lib_dirs: Vec::new(),
+                log_path: None,
+                cuda_version: None,
+                vision: false,
+                default_sampling: SamplingConfig {
+                    temperature: 0.7,
+                    top_p: 0.95,
+                    top_k: 20,
+                    frequency_penalty: 0.0,
+                    presence_penalty: 0.0,
+                    min_p: 0.0,
+                },
             },
             ServerConfig {
                 model_name: "qwen3.6-35b-a3b".to_string(),
-                python_exe: "/usr/bin/python3".to_string(),
-                server_script: "serve/server.py".to_string(),
-                model_config: "strata-poly-qwen3.6.json".to_string(),
+                model_path: "/models/qwen3.6.gguf".to_string(),
                 port: 8081,
                 host: "127.0.0.1".to_string(),
                 ready_timeout_secs: 180.0,
                 env: HashMap::new(),
                 engine: "strata-poly".to_string(),
+                context_length: 131072,
+                n_gpu_layers: -1,
+                gpu_id: 0,
+                threads: 4,
+                batch_size: 512,
+                seed: 0,
+                expert_profile: None,
+                conversation_cache_mib: None,
+                tail_skip: None,
+                tokenizer: None,
+                lib_dirs: Vec::new(),
+                log_path: None,
+                cuda_version: None,
+                vision: false,
+                default_sampling: SamplingConfig {
+                    temperature: 0.7,
+                    top_p: 0.95,
+                    top_k: 20,
+                    frequency_penalty: 0.0,
+                    presence_penalty: 0.0,
+                    min_p: 0.0,
+                },
             },
         ]
     }
@@ -401,14 +576,34 @@ mod tests {
     fn server_config_base_url() {
         let config = ServerConfig {
             model_name: "test-model".to_string(),
-            python_exe: "/usr/bin/python3".to_string(),
-            server_script: "serve/server.py".to_string(),
-            model_config: "strata.json".to_string(),
+            model_path: "/models/test.gguf".to_string(),
             port: 8080,
             host: "127.0.0.1".to_string(),
             ready_timeout_secs: 180.0,
             env: HashMap::new(),
             engine: "strata".to_string(),
+            context_length: 131072,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 4,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            default_sampling: SamplingConfig {
+                temperature: 0.7,
+                top_p: 0.95,
+                top_k: 20,
+                frequency_penalty: 0.0,
+                presence_penalty: 0.0,
+                min_p: 0.0,
+            },
         };
         assert_eq!(config.base_url(), "http://127.0.0.1:8080");
         assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
