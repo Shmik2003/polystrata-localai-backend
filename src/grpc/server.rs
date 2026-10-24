@@ -180,6 +180,7 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         stop,
         seed,
         presence_penalty,
+        min_p: None,
         frequency_penalty: None,
         logprobs: None,
         top_logprobs: None,
@@ -1111,6 +1112,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 stop: None,
                 seed: Some(0),
                 presence_penalty: None,
+                min_p: None,
                 frequency_penalty: None,
                 logprobs: None,
                 top_logprobs: None,
@@ -1223,6 +1225,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 stop: None,
                 seed: Some(0), // Deterministic scoring
                 presence_penalty: None,
+                min_p: None,
                 frequency_penalty: None,
                 logprobs: Some(1), // Request logprobs for the generated token
                 top_logprobs: Some(1), // Request top-1 logprob

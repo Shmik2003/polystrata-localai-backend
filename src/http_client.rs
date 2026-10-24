@@ -99,9 +99,18 @@ pub struct ChatCompletionRequest {
     /// Presence penalty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presence_penalty: Option<f32>,
+    /// Minimum probability sampling threshold.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_p: Option<f32>,
     /// Frequency penalty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frequency_penalty: Option<f32>,
+    /// Request log-probabilities for the completion.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logprobs: Option<i32>,
+    /// Request log-probabilities for the top N tokens at each position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_logprobs: Option<i32>,
 }
 
 /// Chat completion response in OpenAI format.
@@ -130,6 +139,44 @@ pub struct Choice {
     /// The reason the generation stopped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finish_reason: Option<String>,
+    /// Log-probabilities for the choice (when logprobs was requested).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logprobs: Option<ChoiceLogprobs>,
+}
+
+/// Log-probabilities for a choice in the completion response.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChoiceLogprobs {
+    /// Token-level logprob data, one entry per generated token.
+    pub content: Vec<TokenLogprob>,
+}
+
+/// Logprob data for a single token.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TokenLogprob {
+    /// The token string.
+    pub token: String,
+    /// The log probability for this token.
+    pub logprob: f64,
+    /// The top N most likely tokens at this position.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub top_logprobs: Vec<TopLogprobItem>,
+    /// Byte offset in the response for this token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub byte_offset: Option<i32>,
+}
+
+/// An alternative top token and its logprob.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TopLogprobItem {
+    /// The token string.
+    pub token: String,
+    /// The log probability for this token.
+    pub logprob: f64,
+    /// Byte offsets for each UTF-8 byte of the token.
+    #[serde(default)]
+    pub bytes: Vec<Vec<u8>>,
 }
 
 /// A message in the completion response.
@@ -142,12 +189,12 @@ pub struct Message {
     /// Tool calls in the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<ToolCall>>,
-    /// Log-probabilities for the message.
+    /// Log-probabilities for the message (kept for backwards compatibility).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logprobs: Option<MessageLogprobs>,
 }
 
-/// Log-probabilities for a message in the response.
+/// Log-probabilities for a message in the response (legacy / alternative format).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageLogprobs {
     /// Log-probabilities for each token.
@@ -596,13 +643,18 @@ mod tests {
             stop: None,
             seed: None,
             presence_penalty: None,
+            min_p: Some(0.1),
             frequency_penalty: None,
+            logprobs: None,
+            top_logprobs: None,
         };
 
         let json = serde_json::to_string(&req).unwrap();
         assert!(json.contains("test-model"));
         assert!(json.contains("user"));
         assert!(json.contains("Hello!"));
+        assert!(json.contains("min_p"));
+        assert!(json.contains("0.1"));
     }
 
     #[test]
