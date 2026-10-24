@@ -209,4 +209,11 @@ mod tests {
         let status: tonic::Status = err.into();
         assert_eq!(status.code(), tonic::Code::Unavailable);
     }
+
+    #[test]
+    fn config_validation_maps_to_invalid_argument() {
+        let err = BridgeError::ConfigValidation("bad engine".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::InvalidArgument);
+    }
 }
