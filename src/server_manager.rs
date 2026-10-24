@@ -295,6 +295,27 @@ pub(crate) fn build_polystrata_config(config: &ServerConfig) -> serde_json::Valu
     })
 }
 
+/// Write a JSON config to a named temp file and return the temp file handle
+/// along with the path as a string.
+///
+/// The temp file is located in the OS temp directory. It will be deleted
+/// when the NamedTempFile is dropped.
+#[allow(dead_code)]
+pub(crate) fn write_config_to_temp(config: &serde_json::Value) -> Result<(tempfile::NamedTempFile, String), BridgeError> {
+    let json_str = serde_json::to_string_pretty(config)
+        .map_err(|e| BridgeError::ConfigBuild(format!("Failed to serialize config: {e}")))?;
+
+    let tmpfile = tempfile::NamedTempFile::new()
+        .map_err(|e| BridgeError::ConfigBuild(format!("Failed to create temp file: {e}")))?;
+
+    let path = tmpfile.path().to_string_lossy().to_string();
+
+    std::fs::write(&path, &json_str)
+        .map_err(|e| BridgeError::ConfigBuild(format!("Failed to write config to temp file: {e}")))?;
+
+    Ok((tmpfile, path))
+}
+
 /// Handle to a running PolyStrata server process.
 pub struct ServerHandle {
     /// The child process.
@@ -1658,5 +1679,31 @@ mod tests {
         assert_eq!(json["vision"], false);
         // no expert-profile for strata-poly
         assert!(!args.contains(&"--expert-profile"));
+    }
+
+    // ========================================================================
+    // write_config_to_temp tests
+    // ========================================================================
+
+    #[test]
+    fn write_config_to_temp_creates_valid_json() {
+        let config = serde_json::json!({
+            "exe": "/test/engine",
+            "args": ["--native", "/test/model.gguf"],
+            "cwd": "/test/cwd",
+        });
+
+        let (tmpfile, path) = write_config_to_temp(&config).unwrap();
+
+        // File path is valid
+        assert!(std::path::Path::new(&path).exists());
+        // File contains valid JSON
+        let content = std::fs::read_to_string(&path).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&content).unwrap();
+        assert_eq!(parsed["exe"], "/test/engine");
+
+        // File is deleted when tmpfile is dropped
+        drop(tmpfile);
+        assert!(!std::path::Path::new(&path).exists());
     }
 }

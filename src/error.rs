@@ -41,6 +41,10 @@ pub enum BridgeError {
     #[error("Health check: server not loaded")]
     HealthCheck(String),
 
+    /// Failed to build PolyStrata JSON config.
+    #[error("Config build error: {0}")]
+    ConfigBuild(String),
+
     /// Generation timed out after {0}s.
     #[error("Generation timed out after {0}s")]
     GenerationTimeout(f64),
@@ -100,7 +104,8 @@ impl From<BridgeError> for tonic::Status {
             }
             BridgeError::ServerCrashRecovery(_)
             | BridgeError::AutoRestartHealthCheckFailed
-            | BridgeError::HealthCheck(_) => {
+            | BridgeError::HealthCheck(_)
+            | BridgeError::ConfigBuild(_) => {
                 tonic::Status::unavailable(err.to_string())
             }
             BridgeError::GenerationTimeout(_) => {
