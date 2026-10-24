@@ -131,7 +131,18 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
         let (k, v) = entry.split_once(':').ok_or_else(|| {
             BridgeError::InvalidOptionsEntry(format!("{entry} (expected key:value)"))
         })?;
-        options.insert(k.trim().to_string(), v.trim().to_string());
+        let key = k.trim().to_string();
+        let value = v.trim().to_string();
+        options.insert(key.clone(), value.clone());
+        // spec §2.3: log common LocalAI options and unknown keys at debug level
+        match key.as_str() {
+            "pooling" | "use_jinja" => {
+                debug!("Common LocalAI option: {}={}", key, value);
+            }
+            _ => {
+                debug!("Options key: {}={}", key, value);
+            }
+        }
     }
     Ok(options)
 }
@@ -873,6 +884,23 @@ mod tests {
         let result = parse_options(&entries);
         // First entry has no colon → error
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn parse_options_allows_all_known_and_unknown_keys() {
+        let entries = vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+            "pooling:none".to_string(),
+            "use_jinja:true".to_string(),
+            "custom_unknown:some_value".to_string(),
+        ];
+        let result = parse_options(&entries).unwrap();
+        assert_eq!(result.get("port").unwrap(), "8080");
+        assert_eq!(result.get("host").unwrap(), "127.0.0.1");
+        assert_eq!(result.get("pooling").unwrap(), "none");
+        assert_eq!(result.get("use_jinja").unwrap(), "true");
+        assert_eq!(result.get("custom_unknown").unwrap(), "some_value");
     }
 
     // ========================================================================
