@@ -221,7 +221,6 @@ pub fn validate_config(config: &ServerConfig) -> Result<(), BridgeError> {
 ///   exe, args, cwd, tokenizer, model_name, log, lib_dirs,
 ///   port, backend, env, gpu, gpus_asked, layer_split,
 ///   host, api_key, draft_vocab, vision, display_name, cuda
-#[allow(dead_code)]
 pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
     let mut args: Vec<String> = Vec::new();
 
