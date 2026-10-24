@@ -535,6 +535,10 @@ impl ServerManager {
             .map(String::from)
             .unwrap_or_else(|| "strata-poly".to_string());
 
+        // Validate engine against allowlist
+        let engine = resolve_engine_exe(&engine)
+            .map_err(|e| BridgeError::ConfigValidation(e.to_string()))?;
+
         let ready_timeout_secs: f64 = options.get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())
             .unwrap_or(180.0);
@@ -1568,6 +1572,34 @@ mod tests {
         // File is deleted when tmpfile is dropped
         drop(tmpfile);
         assert!(!std::path::Path::new(&path).exists());
+    }
+
+    // ========================================================================
+    // register_and_load engine validation tests
+    // ========================================================================
+
+    #[tokio::test]
+    async fn register_and_load_unknown_engine_rejected() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19999".to_string(),
+                "host:127.0.0.1".to_string(),
+                "engine:/usr/bin/unknown-engine".to_string(),
+            ],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result {
+            Err(BridgeError::ConfigValidation(msg)) => {
+                assert!(msg.contains("unknown engine") || msg.contains("allowlist"));
+            }
+            Err(other) => panic!("Expected ConfigValidation, got {:?}", other),
+            Ok(_) => panic!("Expected error, got Ok"),
+        }
     }
 
     // ========================================================================
