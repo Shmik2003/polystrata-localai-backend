@@ -95,10 +95,7 @@ impl BackendServiceImpl {
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
 /// and produce `None` in the request (relying on server-side defaults).
-fn build_chat_request(
-    opts: &backend::PredictOptions,
-    _model_config: Option<&crate::server_manager::ServerConfig>,
-) -> ChatCompletionRequest {
+fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
     let temp = || -> Option<f32> {
         if opts.temperature > 0.0 {
             Some(opts.temperature)
@@ -373,8 +370,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Get model config after async call — no clone needed since predict
         // does not spawn a task (unlike predict_stream which needs 'static).
-        let manager_guard = self.server_manager.lock().await;
-        let model_config = manager_guard.get_active_config();
 
         let http_client = match http_client {
             Ok(client) => client,
@@ -394,7 +389,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         let reply = if is_anthropic {
             // Anthropic path
-            let chat_req = build_chat_request(&opts, model_config);
+            let chat_req = build_chat_request(&opts);
             let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
 
             let anthropic_resp = match http_client.anthropic_completion(&anthropic_req).await {
@@ -434,7 +429,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             }
         } else {
             // OpenAI path (existing logic)
-            let chat_req = build_chat_request(&opts, model_config);
+            let chat_req = build_chat_request(&opts);
             let response = match http_client.chat_completion(&chat_req).await {
                 Ok(resp) => resp,
                 Err(e) => {
@@ -523,10 +518,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         // Track request timing
         let start = std::time::Instant::now();
 
-        // Capture model config (cloned) before releasing the manager lock.
-        // Cloning is needed because the spawned closure requires 'static.
-        let model_config = manager.get_active_config().cloned();
-
         // Release the manager lock before creating the stream
         drop(manager);
 
@@ -543,7 +534,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
             if is_anthropic {
                 // Anthropic streaming path
-                let chat_req = build_chat_request(&opts, model_config.as_ref());
+                let chat_req = build_chat_request(&opts);
                 let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
 
                 let mut stream_rx = match http_client
@@ -620,7 +611,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 }
             } else {
                 // OpenAI streaming path (existing logic)
-                let chat_req = build_chat_request(&opts, model_config.as_ref());
+                let chat_req = build_chat_request(&opts);
 
                 let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
                     Ok(rx) => rx,
@@ -1580,8 +1571,6 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use super::*;
     use crate::backend::backend_server::Backend;
 
@@ -1692,7 +1681,7 @@ mod tests {
             frequency_penalty: 0.5,
             ..Default::default()
         };
-        let req = build_chat_request(&opts, None);
+        let req = build_chat_request(&opts);
         assert_eq!(req.frequency_penalty, Some(0.5));
     }
 
@@ -1703,7 +1692,7 @@ mod tests {
             frequency_penalty: 0.0,
             ..Default::default()
         };
-        let req = build_chat_request(&opts, None);
+        let req = build_chat_request(&opts);
         assert_eq!(req.frequency_penalty, None);
     }
 
@@ -1714,7 +1703,7 @@ mod tests {
             min_p: 0.1,
             ..Default::default()
         };
-        let req = build_chat_request(&opts, None);
+        let req = build_chat_request(&opts);
         assert_eq!(req.min_p, Some(0.1));
     }
 
@@ -1725,7 +1714,7 @@ mod tests {
             min_p: 0.0,
             ..Default::default()
         };
-        let req = build_chat_request(&opts, None);
+        let req = build_chat_request(&opts);
         assert_eq!(req.min_p, None);
     }
 
@@ -1741,7 +1730,7 @@ mod tests {
             penalty: 0.1,
             ..Default::default()
         };
-        let req = build_chat_request(&opts, None);
+        let req = build_chat_request(&opts);
         assert_eq!(req.temperature, Some(0.8));
         assert_eq!(req.top_p, Some(0.9));
         assert_eq!(req.top_k, Some(50));
@@ -1752,35 +1741,6 @@ mod tests {
 
     #[test]
     fn build_chat_request_merges_sampling_from_model_config() {
-        use crate::server_manager::ServerConfig;
-
-        let model_config = ServerConfig {
-            model_name: "test".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            port: 8080,
-            host: "127.0.0.1".to_string(),
-            ready_timeout_secs: 180.0,
-            env: HashMap::new(),
-            engine: "strata-poly".to_string(),
-            context_length: 131072,
-            gpu_id: 0,
-            threads: 8,
-            batch_size: 512,
-            expert_profile: None,
-            conversation_cache_mib: None,
-            tail_skip: None,
-            tokenizer: None,
-            lib_dirs: Vec::new(),
-            log_path: None,
-            cuda_version: None,
-            vision: false,
-            mtp_layers: 0,
-            spec_layers: 0,
-            spec_min_p: 0.0,
-            python_exe: "python3".to_string(),
-            server_script: "serve/server.py".to_string(),
-        };
-
         // PredictOptions with zero-valued sampling params — without default_sampling,
         // these produce None (server-side defaults will apply)
         let opts = backend::PredictOptions {
@@ -1794,7 +1754,7 @@ mod tests {
             ..Default::default()
         };
 
-        let req = build_chat_request(&opts, Some(&model_config));
+        let req = build_chat_request(&opts);
 
         // All zero-valued params produce None (no model config defaults)
         assert_eq!(req.temperature, None);
@@ -1808,35 +1768,6 @@ mod tests {
 
     #[test]
     fn build_chat_request_overrides_sampling_from_predict_options() {
-        use crate::server_manager::ServerConfig;
-
-        let model_config = ServerConfig {
-            model_name: "test".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            port: 8080,
-            host: "127.0.0.1".to_string(),
-            ready_timeout_secs: 180.0,
-            env: HashMap::new(),
-            engine: "strata-poly".to_string(),
-            context_length: 131072,
-            gpu_id: 0,
-            threads: 8,
-            batch_size: 512,
-            expert_profile: None,
-            conversation_cache_mib: None,
-            tail_skip: None,
-            tokenizer: None,
-            lib_dirs: Vec::new(),
-            log_path: None,
-            cuda_version: None,
-            vision: false,
-            mtp_layers: 0,
-            spec_layers: 0,
-            spec_min_p: 0.0,
-            python_exe: "python3".to_string(),
-            server_script: "serve/server.py".to_string(),
-        };
-
         // PredictOptions with non-zero values — should produce Some(values)
         let opts = backend::PredictOptions {
             temperature: 1.2,
@@ -1849,7 +1780,7 @@ mod tests {
             ..Default::default()
         };
 
-        let req = build_chat_request(&opts, Some(&model_config));
+        let req = build_chat_request(&opts);
 
         // Non-zero values should be used directly
         assert_eq!(req.temperature, Some(1.2));
@@ -1871,7 +1802,7 @@ mod tests {
             ..Default::default()
         };
 
-        let req = build_chat_request(&opts, None);
+        let req = build_chat_request(&opts);
 
         // Zero values with no model config → None
         assert_eq!(req.temperature, None);
@@ -1881,35 +1812,6 @@ mod tests {
 
     #[test]
     fn build_chat_request_mixed_params_merge_correctly() {
-        use crate::server_manager::ServerConfig;
-
-        let model_config = ServerConfig {
-            model_name: "test".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            port: 8080,
-            host: "127.0.0.1".to_string(),
-            ready_timeout_secs: 180.0,
-            env: HashMap::new(),
-            engine: "strata-poly".to_string(),
-            context_length: 131072,
-            gpu_id: 0,
-            threads: 8,
-            batch_size: 512,
-            expert_profile: None,
-            conversation_cache_mib: None,
-            tail_skip: None,
-            tokenizer: None,
-            lib_dirs: Vec::new(),
-            log_path: None,
-            cuda_version: None,
-            vision: false,
-            mtp_layers: 0,
-            spec_layers: 0,
-            spec_min_p: 0.0,
-            python_exe: "python3".to_string(),
-            server_script: "serve/server.py".to_string(),
-        };
-
         // Mixed: some params zero (produce None), some non-zero (produce Some)
         let opts = backend::PredictOptions {
             temperature: 0.0,       // zero → None
@@ -1922,7 +1824,7 @@ mod tests {
             ..Default::default()
         };
 
-        let req = build_chat_request(&opts, Some(&model_config));
+        let req = build_chat_request(&opts);
 
         // Each field independently picks the correct source
         assert_eq!(req.temperature, None, "temperature should be None (zero)");
