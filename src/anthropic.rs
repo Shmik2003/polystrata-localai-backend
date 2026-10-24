@@ -349,6 +349,7 @@ mod tests {
                     logprobs: None,
                 },
                 finish_reason: Some("stop".to_string()),
+                logprobs: None,
             }],
             usage: None,
         };
@@ -389,6 +390,7 @@ mod tests {
                     logprobs: None,
                 },
                 finish_reason: Some("tool_calls".to_string()),
+                logprobs: None,
             }],
             usage: None,
         };

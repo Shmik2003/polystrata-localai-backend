@@ -1,8 +1,6 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use strata_localai_backend::backend::backend_server::Backend;
-use strata_localai_backend::config::ServerConfig;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::model_registry;
 use strata_localai_backend::server_manager::ServerManager;
@@ -10,20 +8,10 @@ use strata_localai_backend::backend;
 use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {
-    let configs: Vec<ServerConfig> = vec![ServerConfig {
-        model_name: "test-model".to_string(),
-        python_exe: "/usr/bin/python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        model_config: "strata-test.json".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "strata".to_string(),
-    }];
+    // Models are registered on demand via register_and_load()
     let registry =
         Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()));
-    BackendServiceImpl::new(ServerManager::new(configs), registry)
+    BackendServiceImpl::new(ServerManager::new(), registry)
 }
 
 #[tokio::test]

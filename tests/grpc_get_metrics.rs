@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use strata_localai_backend::backend::backend_server::Backend;
-use strata_localai_backend::config::{ModelConfig, MultiModelConfig, ServerConfig};
+use strata_localai_backend::config::{ModelConfig, MultiModelConfig};
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::model_registry;
 use strata_localai_backend::server_manager::ServerManager;
@@ -28,14 +28,10 @@ fn make_test_config() -> MultiModelConfig {
 }
 
 fn make_service() -> BackendServiceImpl {
-    let configs: Vec<ServerConfig> = make_test_config()
-        .models
-        .into_iter()
-        .map(|m| ServerConfig::from_model_config(&m))
-        .collect();
+    // Models are registered on demand via register_and_load()
     let registry =
         Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()));
-    BackendServiceImpl::new(ServerManager::new(configs), registry)
+    BackendServiceImpl::new(ServerManager::new(), registry)
 }
 
 #[tokio::test]

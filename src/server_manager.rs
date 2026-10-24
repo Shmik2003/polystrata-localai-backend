@@ -71,7 +71,7 @@ impl ServerConfig {
     /// Build ServerConfig from gRPC ModelOptions and parsed Options.
     pub fn from_model_options(
         opts: &crate::backend::ModelOptions,
-        options: &HashMap<String, String>,
+        _options: &HashMap<String, String>,
         port: u16,
         host: &str,
         engine: &str,
@@ -163,13 +163,13 @@ pub struct ServerHandle {
 impl ServerHandle {
     /// Spawn a new PolyStrata server process and wait for it to become ready.
     pub async fn spawn(config: &ServerConfig) -> Result<Self, BridgeError> {
-        let mut command = tokio::process::Command::new(&config.python_exe);
+        let engine_exe = resolve_engine_exe(&config.engine);
+        let mut command = tokio::process::Command::new(&engine_exe);
         command
-            .arg(&config.server_script)
             .arg("--engine")
             .arg(&config.engine)
             .arg("--config")
-            .arg(&config.model_config)
+            .arg(&config.model_path)
             .arg("--port")
             .arg(config.port.to_string())
             .arg("--host")
@@ -305,18 +305,110 @@ pub struct ServerManager {
 }
 
 impl ServerManager {
-    /// Create a new ServerManager from model configurations.
-    pub fn new(configs: Vec<ServerConfig>) -> Self {
-        let models: HashMap<String, ServerConfig> = configs
-            .into_iter()
-            .map(|config| (config.model_name.clone(), config))
-            .collect();
-
+    /// Create an empty ServerManager — models registered on demand via register_and_load().
+    pub fn new() -> Self {
         Self {
-            models,
+            models: HashMap::new(),
             active_server: None,
             switch_lock: Arc::new(Mutex::new(())),
         }
+    }
+
+    /// Register a model from ModelOptions and start its server.
+    ///
+    /// Returns Ok if the model was registered and started successfully.
+    /// Returns Err(ALREADY_EXISTS) if a model with the same name is already loaded.
+    /// Returns Err(InvalidArgument) if required fields are missing.
+    pub async fn register_and_load(
+        &mut self,
+        opts: &crate::backend::ModelOptions,
+    ) -> Result<(), BridgeError> {
+        let model_name = &opts.model;
+
+        // Validate required fields
+        if model_name.is_empty() {
+            return Err(BridgeError::InvalidOptionsEntry(
+                "Model name is required".to_string(),
+            ));
+        }
+        if opts.model_path.is_empty() {
+            return Err(BridgeError::InvalidOptionsEntry(
+                "ModelPath is required".to_string(),
+            ));
+        }
+
+        // Parse Options key:value pairs
+        let options = parse_options(&opts.options)?;
+
+        // Extract required fields from Options
+        let port: u16 = options.get("port")
+            .ok_or_else(|| BridgeError::InvalidOptionsEntry("port is required in Options".to_string()))?
+            .parse()
+            .map_err(|_| BridgeError::InvalidOptionsEntry("Invalid port value in Options".to_string()))?;
+
+        let host = options.get("host")
+            .ok_or_else(|| BridgeError::InvalidOptionsEntry("host is required in Options".to_string()))?;
+
+        // Extract optional fields
+        let engine = options.get("engine")
+            .map(String::from)
+            .unwrap_or_else(|| "strata-poly".to_string());
+
+        let ready_timeout_secs: f64 = options.get("ready_timeout_secs")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(180.0);
+
+        let expert_profile = options.get("expert_profile").cloned();
+        let conversation_cache_mib = options.get("conversation_cache_mib")
+            .and_then(|v| v.parse().ok());
+        let tail_skip = options.get("tail_skip")
+            .and_then(|v| v.parse().ok());
+        let tokenizer = options.get("tokenizer").cloned();
+
+        // lib_dirs is colon-separated (path components may contain colons on Windows)
+        let lib_dirs: Vec<String> = options.get("lib_dirs")
+            .map(|v| v.split(':').map(String::from).collect())
+            .unwrap_or_default();
+
+        let log_path = options.get("log").cloned();
+        let cuda_version = options.get("cuda")
+            .and_then(|v| v.parse().ok());
+
+        let vision = options.get("vision")
+            .map(|v| v == "true" || v == "1")
+            .unwrap_or(false);
+
+        // Build ServerConfig
+        let config = ServerConfig::from_model_options(
+            opts, &options, port, host, &engine, ready_timeout_secs,
+            expert_profile, conversation_cache_mib, tail_skip, tokenizer,
+            lib_dirs, log_path, cuda_version, vision,
+        );
+
+        // Check for duplicate (already loaded model with same name)
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name == model_name {
+                return Err(BridgeError::AlreadyExists(format!(
+                    "Model '{}' is already loaded", model_name
+                )));
+            }
+        }
+
+        // Register the model
+        self.models.insert(config.model_name.clone(), config.clone());
+
+        // If a different model is loaded, unload it first
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name != model_name {
+                self.unload_model().await?;
+            }
+        }
+
+        // Spawn the server
+        let handle = ServerHandle::spawn(&config).await?;
+        self.active_server = Some((config.model_name.clone(), Arc::new(handle)));
+        info!("Model '{}' loaded on {} (engine: {})", config.model_name, config.base_url(), engine);
+        Ok(())
     }
 
     /// Drain the active server (wait for it to become unloaded).
@@ -427,6 +519,11 @@ impl ServerManager {
         self.models.contains_key(model_name)
     }
 
+    /// Check if a model is registered.
+    pub fn is_model_registered(&self, model_name: &str) -> bool {
+        self.models.contains_key(model_name)
+    }
+
     /// Check if a model is currently loaded.
     pub fn is_model_loaded(&self, model_name: &str) -> bool {
         self.active_server
@@ -482,93 +579,23 @@ impl HealthMonitor {
 mod tests {
     use super::*;
 
-    fn make_test_server_configs() -> Vec<ServerConfig> {
-        vec![
-            ServerConfig {
-                model_name: "qwen3.8-flash-next".to_string(),
-                model_path: "/models/qwen3.8.gguf".to_string(),
-                port: 8080,
-                host: "127.0.0.1".to_string(),
-                ready_timeout_secs: 180.0,
-                env: HashMap::new(),
-                engine: "strata".to_string(),
-                context_length: 131072,
-                n_gpu_layers: -1,
-                gpu_id: 0,
-                threads: 4,
-                batch_size: 512,
-                seed: 0,
-                expert_profile: None,
-                conversation_cache_mib: None,
-                tail_skip: None,
-                tokenizer: None,
-                lib_dirs: Vec::new(),
-                log_path: None,
-                cuda_version: None,
-                vision: false,
-                default_sampling: SamplingConfig {
-                    temperature: 0.7,
-                    top_p: 0.95,
-                    top_k: 20,
-                    frequency_penalty: 0.0,
-                    presence_penalty: 0.0,
-                    min_p: 0.0,
-                },
-            },
-            ServerConfig {
-                model_name: "qwen3.6-35b-a3b".to_string(),
-                model_path: "/models/qwen3.6.gguf".to_string(),
-                port: 8081,
-                host: "127.0.0.1".to_string(),
-                ready_timeout_secs: 180.0,
-                env: HashMap::new(),
-                engine: "strata-poly".to_string(),
-                context_length: 131072,
-                n_gpu_layers: -1,
-                gpu_id: 0,
-                threads: 4,
-                batch_size: 512,
-                seed: 0,
-                expert_profile: None,
-                conversation_cache_mib: None,
-                tail_skip: None,
-                tokenizer: None,
-                lib_dirs: Vec::new(),
-                log_path: None,
-                cuda_version: None,
-                vision: false,
-                default_sampling: SamplingConfig {
-                    temperature: 0.7,
-                    top_p: 0.95,
-                    top_k: 20,
-                    frequency_penalty: 0.0,
-                    presence_penalty: 0.0,
-                    min_p: 0.0,
-                },
-            },
-        ]
-    }
-
     #[test]
     fn manager_creation() {
-        let configs = make_test_server_configs();
-        let manager = ServerManager::new(configs);
-        assert_eq!(manager.list_models().len(), 2);
+        let manager = ServerManager::new();
+        assert!(manager.list_models().is_empty());
     }
 
     #[test]
     fn manager_has_model() {
-        let configs = make_test_server_configs();
-        let manager = ServerManager::new(configs);
-        assert!(manager.has_model("qwen3.8-flash-next"));
-        assert!(manager.has_model("qwen3.6-35b-a3b"));
+        let manager = ServerManager::new();
+        // With empty manager, no models are pre-registered
+        assert!(!manager.has_model("qwen3.8-flash-next"));
         assert!(!manager.has_model("nonexistent"));
     }
 
     #[test]
     fn manager_no_model_loaded() {
-        let configs = make_test_server_configs();
-        let manager = ServerManager::new(configs);
+        let manager = ServerManager::new();
         assert!(!manager.is_model_loaded("qwen3.8-flash-next"));
     }
 
@@ -576,7 +603,7 @@ mod tests {
     fn server_config_base_url() {
         let config = ServerConfig {
             model_name: "test-model".to_string(),
-            model_path: "/models/test.gguf".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
             port: 8080,
             host: "127.0.0.1".to_string(),
             ready_timeout_secs: 180.0,
@@ -585,7 +612,7 @@ mod tests {
             context_length: 131072,
             n_gpu_layers: -1,
             gpu_id: 0,
-            threads: 4,
+            threads: 8,
             batch_size: 512,
             seed: 0,
             expert_profile: None,

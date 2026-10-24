@@ -53,13 +53,8 @@ async fn main() {
         .unwrap_or_else(|_| ".".to_string());
     let registry = Arc::new(model_registry::ModelRegistry::new(&polystrata_dir));
 
-    // Build ServerManager from model configs
-    let server_configs: Vec<config::ServerConfig> = multi_config
-        .models
-        .iter()
-        .map(config::ServerConfig::from_model_config)
-        .collect();
-    let server_manager = ServerManager::new(server_configs);
+    // Create an empty ServerManager — models registered on demand via register_and_load()
+    let server_manager = ServerManager::new();
 
     // Wrap in Arc<Mutex<>> for shared access between gRPC service and health monitor
     let shared_manager: Arc<tokio::sync::Mutex<ServerManager>> =

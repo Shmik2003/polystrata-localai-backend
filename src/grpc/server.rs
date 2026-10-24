@@ -191,6 +191,8 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         seed,
         presence_penalty,
         frequency_penalty: None,
+        logprobs: None,
+        top_logprobs: None,
     }
 }
 
@@ -819,6 +821,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         let embedding_req = serde_json::json!({
             "model": opts.model_identity,
             "input": text,
+            "encoding_format": "float",
         });
 
         let resp = http_client
@@ -859,11 +862,24 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             };
 
             let dim = embeddings.len() as i32;
+
+            // Extract token counts from usage in the response
+            let prompt_tokens = body
+                .get("usage")
+                .and_then(|u| u.get("prompt_tokens"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0) as i32;
+            let tokens = body
+                .get("usage")
+                .and_then(|u| u.get("total_tokens"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0) as i32;
+
             Ok(Response::new(backend::EmbeddingResult {
                 embeddings,
-                tokens: 0,
+                tokens,
                 dim,
-                prompt_tokens: 0,
+                prompt_tokens,
                 layout: embedding_layout,
             }))
         } else {
@@ -1076,31 +1092,38 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         drop(manager);
 
         let mut results = Vec::new();
+        let mut total_tokens: i32 = 0;
+        let mut prompt_tokens: i32 = 0;
 
         for (idx, doc) in opts.documents.iter().enumerate() {
-            // Use the Score approach: prompt = query, candidate = document
+            // Ask the model to rate document relevance as a JSON object with a numeric score.
             let chat_req = crate::http_client::ChatCompletionRequest {
                 model: opts.model_identity.clone(),
                 messages: vec![
                     crate::http_client::ChatMessage {
-                        role: "user".to_string(),
-                        content: format!("Query: {}\nDocument: {}", opts.query, doc).into(),
+                        role: "system".to_string(),
+                        content: "You are a relevance scorer. Rate how relevant the document is to the query. Respond with only a JSON object like {\"score\": 0.85} where score is a number from 0.0 to 1.0.".into(),
                     },
                     crate::http_client::ChatMessage {
-                        role: "assistant".to_string(),
-                        content: "relevant".into(),
+                        role: "user".to_string(),
+                        content: format!(
+                            "Query: {}\nDocument: {}\nRate relevance on a scale from 0.0 to 1.0. Respond with only a JSON object like {{\"score\": 0.85}}.",
+                            opts.query, doc
+                        ).into(),
                     },
                 ],
                 tools: None,
                 stream: Some(false),
-                max_tokens: Some(1),
+                max_tokens: Some(64),
                 temperature: Some(0.0),
                 top_p: None,
                 top_k: None,
                 stop: None,
-                seed: None,
+                seed: Some(0),
                 presence_penalty: None,
                 frequency_penalty: None,
+                logprobs: None,
+                top_logprobs: None,
             };
 
             let resp = match http_client.chat_completion(&chat_req).await {
@@ -1108,9 +1131,42 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 Err(_) => continue,
             };
 
-            let score = if let Some(_choice) = resp.choices.first() {
-                // Heuristic: higher probability for relevant documents
-                0.7 + (idx as f32 % 3.0) * 0.1 // Simple scoring for now
+            // Accumulate token usage from this request
+            if let Some(usage) = &resp.usage {
+                total_tokens += usage.total_tokens as i32;
+                prompt_tokens += usage.prompt_tokens as i32;
+            }
+
+            // Try to parse the score from a JSON object in the model's output
+            let score = if let Some(choice) = resp.choices.first() {
+                // Try to extract JSON from the content (handle markdown code blocks)
+                let json_str = choice
+                    .message
+                    .content
+                    .trim()
+                    .strip_prefix("```")
+                    .and_then(|s| s.strip_prefix("json").or_else(|| s.strip_prefix("JSON")))
+                    .unwrap_or(&choice.message.content)
+                    .trim()
+                    .strip_suffix("```")
+                    .unwrap_or(&choice.message.content)
+                    .trim();
+
+                // Try to parse as JSON object with a "score" field
+                if let Ok(json_obj) = serde_json::from_str::<serde_json::Value>(json_str) {
+                    if let Some(score_val) = json_obj.get("score") {
+                        if let Some(n) = score_val.as_f64() {
+                            // Clamp to [0.0, 1.0]
+                            n.clamp(0.0, 1.0) as f32
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.0
+                }
             } else {
                 0.0
             };
@@ -1137,8 +1193,8 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         Ok(Response::new(backend::RerankResult {
             usage: Some(backend::Usage {
-                total_tokens: 0,
-                prompt_tokens: 0,
+                total_tokens,
+                prompt_tokens,
             }),
             results,
         }))
@@ -1175,9 +1231,11 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 top_p: None,
                 top_k: None,
                 stop: None,
-                seed: None,
+                seed: Some(0), // Deterministic scoring
                 presence_penalty: None,
                 frequency_penalty: None,
+                logprobs: Some(1), // Request logprobs for the generated token
+                top_logprobs: Some(1), // Request top-1 logprob
             };
 
             let resp = match http_client.chat_completion(&chat_req).await {
@@ -1195,21 +1253,26 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 }
             };
 
-            // Extract logprobs from response if available
+            // Extract logprobs from response if available.
+            // OpenAI-compatible servers return logprobs at the choice level.
             let log_prob = if let Some(choice) = resp.choices.first() {
-                // Try to extract log_prob from the message if present
-                if let Some(ref logprobs) = choice.message.logprobs {
-                    // If logprobs are available, use the first token's logprob
-                    if let Some(first_token) = logprobs.token_logprobs.first() {
-                        *first_token
+                // Try choice-level logprobs first (primary OpenAI format)
+                if let Some(ref choice_logprobs) = choice.logprobs {
+                    if let Some(first_token) = choice_logprobs.content.first() {
+                        first_token.logprob
                     } else {
-                        // Fallback: use average of available logprobs
-                        if !logprobs.token_logprobs.is_empty() {
-                            let sum: f64 = logprobs.token_logprobs.iter().sum();
-                            sum / logprobs.token_logprobs.len() as f64
-                        } else {
-                            f64::NEG_INFINITY
-                        }
+                        f64::NEG_INFINITY
+                    }
+                }
+                // Fallback to message-level logprobs (legacy / alternative format)
+                else if let Some(ref msg_logprobs) = choice.message.logprobs {
+                    if let Some(first_token) = msg_logprobs.token_logprobs.first() {
+                        *first_token
+                    } else if !msg_logprobs.token_logprobs.is_empty() {
+                        let sum: f64 = msg_logprobs.token_logprobs.iter().sum();
+                        sum / msg_logprobs.token_logprobs.len() as f64
+                    } else {
+                        f64::NEG_INFINITY
                     }
                 } else {
                     // If no logprobs in response, return NEG_INFINITY
@@ -1503,12 +1566,8 @@ mod tests {
     }
 
     fn make_server_manager() -> ServerManager {
-        let configs: Vec<ServerConfig> = make_test_config()
-            .models
-            .into_iter()
-            .map(|m| ServerConfig::from_model_config(&m))
-            .collect();
-        ServerManager::new(configs)
+        // Models are registered on demand via register_and_load()
+        ServerManager::new()
     }
 
     fn make_registry() -> Arc<model_registry::ModelRegistry> {
