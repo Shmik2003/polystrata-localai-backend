@@ -163,35 +163,76 @@ pub struct ServerHandle {
 impl ServerHandle {
     /// Spawn a new PolyStrata server process and wait for it to become ready.
     pub async fn spawn(config: &ServerConfig) -> Result<Self, BridgeError> {
-        let engine_exe = resolve_engine_exe(&config.engine);
-        let mut command = tokio::process::Command::new(&engine_exe);
+        let exe = resolve_engine_exe(&config.engine);
+
+        let mut command = tokio::process::Command::new(&exe);
         command
-            .arg("--engine")
-            .arg(&config.engine)
-            .arg("--config")
+            .arg("--serve")
+            .arg("--model")
             .arg(&config.model_path)
+            .arg("--max-context")
+            .arg(config.context_length.to_string())
+            .arg("--n-gpu-layers")
+            .arg(config.n_gpu_layers.to_string())
+            .arg("--gpu")
+            .arg(config.gpu_id.to_string())
+            .arg("--threads")
+            .arg(config.threads.to_string())
+            .arg("--batch-size")
+            .arg(config.batch_size.to_string())
+            .arg("--seed")
+            .arg(config.seed.to_string())
             .arg("--port")
             .arg(config.port.to_string())
             .arg("--host")
-            .arg(&config.host)
+            .arg(&config.host);
+
+        // Add optional arguments
+        if let Some(ref expert_profile) = config.expert_profile {
+            command.arg("--expert-profile").arg(expert_profile);
+        }
+        if let Some(cache_mib) = config.conversation_cache_mib {
+            command.arg("--conversation-cache-mib").arg(cache_mib.to_string());
+        }
+        if let Some(ts) = config.tail_skip {
+            command.arg("--tail-skip").arg(ts.to_string());
+        }
+        if let Some(ref tokenizer) = config.tokenizer {
+            command.arg("--tokenizer").arg(tokenizer);
+        }
+        if let Some(ref log_path) = config.log_path {
+            command.arg("--log").arg(log_path);
+        }
+        if let Some(cuda) = config.cuda_version {
+            command.arg("--cuda").arg(cuda.to_string());
+        }
+        if config.vision {
+            command.arg("--vision");
+        }
+
+        command
             .current_dir(
                 std::env::current_dir().map_err(|e| BridgeError::ServerSpawn(e.to_string()))?,
-            );
+            )
+            .env("PYTHONUNBUFFERED", "1");
 
-        // Set environment variables
+        // Set LD_LIBRARY_PATH from lib_dirs
+        if !config.lib_dirs.is_empty() {
+            command.env("LD_LIBRARY_PATH", config.lib_dirs.join(":"));
+        }
+
+        // Pass all other environment variables
         for (key, value) in &config.env {
             command.env(key, value);
         }
 
-        // Also pass relevant environment variables from the model config
         command
-            .env("PYTHONUNBUFFERED", "1")
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
 
         let mut process = command
             .spawn()
-            .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {}", e)))?;
+            .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {e}")))?;
 
         let health_url = config.health_url();
         let api_url = config.api_url();
@@ -202,7 +243,6 @@ impl ServerHandle {
 
         loop {
             if start.elapsed() > timeout {
-                // Kill the process on timeout
                 let _ = process.kill().await;
                 return Err(BridgeError::ServerTimeout(format!(
                     "Server did not become ready within {}s",
@@ -210,7 +250,6 @@ impl ServerHandle {
                 )));
             }
 
-            // Try to connect to the health endpoint
             match reqwest::get(&health_url).await {
                 Ok(resp) => {
                     if resp.status().is_success() {
@@ -233,7 +272,6 @@ impl ServerHandle {
                     }
                 }
                 Err(_) => {
-                    // Server not ready yet, wait and retry
                     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                 }
             }
