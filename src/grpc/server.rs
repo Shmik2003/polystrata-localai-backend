@@ -93,11 +93,62 @@ impl BackendServiceImpl {
     }
 }
 
-/// Build a ChatCompletionRequest from PredictOptions.
-fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
+/// Build a ChatCompletionRequest from PredictOptions, merging with model config defaults.
+///
+/// Sampling parameters from `PredictOptions` override the model config's `default_sampling`.
+/// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set" and
+/// fall back to the model config defaults when available.
+fn build_chat_request(
+    opts: &backend::PredictOptions,
+    model_config: Option<&crate::server_manager::ServerConfig>,
+) -> ChatCompletionRequest {
+    let ds = model_config.map(|c| &c.default_sampling);
+
+    let temp = || -> Option<f32> {
+        if opts.temperature > 0.0 {
+            Some(opts.temperature)
+        } else {
+            ds.map(|d| d.temperature)
+        }
+    };
+    let top_p = || -> Option<f32> {
+        if opts.top_p > 0.0 {
+            Some(opts.top_p)
+        } else {
+            ds.map(|d| d.top_p)
+        }
+    };
+    let top_k = || -> Option<i32> {
+        if opts.top_k > 0 {
+            Some(opts.top_k as i32)
+        } else {
+            ds.map(|d| d.top_k as i32)
+        }
+    };
+    let min_p = || -> Option<f32> {
+        if opts.min_p != 0.0 {
+            Some(opts.min_p)
+        } else {
+            ds.map(|d| d.min_p)
+        }
+    };
+    let pres_pen = || -> Option<f32> {
+        if opts.penalty != 0.0 {
+            Some(opts.penalty)
+        } else {
+            ds.map(|d| d.presence_penalty)
+        }
+    };
+    let freq_pen = || -> Option<f32> {
+        if opts.frequency_penalty != 0.0 {
+            Some(opts.frequency_penalty)
+        } else {
+            ds.map(|d| d.frequency_penalty)
+        }
+    };
+
     let mut messages: Vec<ChatMessage> = Vec::new();
 
-    // Build messages from options
     if !opts.messages.is_empty() {
         for msg in &opts.messages {
             messages.push(ChatMessage {
@@ -112,72 +163,26 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         });
     }
 
-    // Parse tools from JSON
     let tools = if !opts.tools.is_empty() {
         serde_json::from_str::<Vec<ToolDef>>(&opts.tools).ok()
     } else {
         None
     };
 
-    // Determine max tokens
     let max_tokens = if opts.tokens > 0 {
         Some(opts.tokens)
     } else {
-        Some(256) // default
+        Some(256)
     };
 
-    // Build temperature
-    let temperature = if opts.temperature > 0.0 {
-        Some(opts.temperature)
-    } else {
-        None
-    };
-
-    // Build top_p
-    let top_p = if opts.top_p > 0.0 {
-        Some(opts.top_p)
-    } else {
-        None
-    };
-
-    // Build top_k
-    let top_k = if opts.top_k > 0 {
-        Some(opts.top_k)
-    } else {
-        None
-    };
-
-    // Build stop sequences
-    let stop = if !opts.stop_prompts.is_empty() {
-        Some(opts.stop_prompts.clone())
-    } else {
-        None
-    };
-
-    // Build seed
     let seed = if opts.seed > 0 {
         Some(opts.seed)
     } else {
         None
     };
 
-    // Build penalties
-    let presence_penalty = if opts.penalty != 0.0 {
-        Some(opts.penalty)
-    } else {
-        None
-    };
-
-    // Build frequency penalty
-    let frequency_penalty = if opts.frequency_penalty != 0.0 {
-        Some(opts.frequency_penalty)
-    } else {
-        None
-    };
-
-    // Build min_p
-    let min_p = if opts.min_p != 0.0 {
-        Some(opts.min_p)
+    let stop = if !opts.stop_prompts.is_empty() {
+        Some(opts.stop_prompts.clone())
     } else {
         None
     };
@@ -188,14 +193,14 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         tools,
         stream: None,
         max_tokens,
-        temperature,
-        top_p,
-        top_k,
+        temperature: temp(),
+        top_p: top_p(),
+        top_k: top_k(),
         stop,
         seed,
-        presence_penalty,
-        frequency_penalty,
-        min_p,
+        presence_penalty: pres_pen(),
+        frequency_penalty: freq_pen(),
+        min_p: min_p(),
         logprobs: None,
         top_logprobs: None,
     }
@@ -355,6 +360,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Check if a model is registered but not active (failed to spawn)
         let model_registered = !manager.list_models().is_empty();
+        let model_config = manager.get_active_config().cloned();
         let http_client = manager.get_http_client().await;
         drop(manager);
 
@@ -376,7 +382,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         let reply = if is_anthropic {
             // Anthropic path
-            let chat_req = build_chat_request(&opts);
+            let chat_req = build_chat_request(&opts, model_config.as_ref());
             let messages = chat_req.messages;
 
             // Extract system prompt if present
@@ -473,7 +479,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             }
         } else {
             // OpenAI path (existing logic)
-            let chat_req = build_chat_request(&opts);
+            let chat_req = build_chat_request(&opts, model_config.as_ref());
             let response = match http_client.chat_completion(&chat_req).await {
                 Ok(resp) => resp,
                 Err(e) => {
@@ -558,6 +564,10 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         // Track request timing
         let start = std::time::Instant::now();
 
+        // Capture model config (cloned) before releasing the manager lock.
+        // Cloning is needed because the spawned closure requires 'static.
+        let model_config = manager.get_active_config().cloned();
+
         // Release the manager lock before creating the stream
         drop(manager);
 
@@ -569,7 +579,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
             if is_anthropic {
                 // Anthropic streaming path
-                let chat_req = build_chat_request(&opts);
+                let chat_req = build_chat_request(&opts, model_config.as_ref());
 
                 let messages = chat_req.messages;
                 let system = messages
@@ -691,7 +701,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 }
             } else {
                 // OpenAI streaming path (existing logic)
-                let chat_req = build_chat_request(&opts);
+                let chat_req = build_chat_request(&opts, model_config.as_ref());
 
                 let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
                     Ok(rx) => rx,
@@ -1546,6 +1556,8 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
     use crate::backend::backend_server::Backend;
 
@@ -1656,7 +1668,7 @@ mod tests {
             frequency_penalty: 0.5,
             ..Default::default()
         };
-        let req = build_chat_request(&opts);
+        let req = build_chat_request(&opts, None);
         assert_eq!(req.frequency_penalty, Some(0.5));
     }
 
@@ -1667,7 +1679,7 @@ mod tests {
             frequency_penalty: 0.0,
             ..Default::default()
         };
-        let req = build_chat_request(&opts);
+        let req = build_chat_request(&opts, None);
         assert_eq!(req.frequency_penalty, None);
     }
 
@@ -1678,7 +1690,7 @@ mod tests {
             min_p: 0.1,
             ..Default::default()
         };
-        let req = build_chat_request(&opts);
+        let req = build_chat_request(&opts, None);
         assert_eq!(req.min_p, Some(0.1));
     }
 
@@ -1689,7 +1701,7 @@ mod tests {
             min_p: 0.0,
             ..Default::default()
         };
-        let req = build_chat_request(&opts);
+        let req = build_chat_request(&opts, None);
         assert_eq!(req.min_p, None);
     }
 
@@ -1705,12 +1717,150 @@ mod tests {
             penalty: 0.1,
             ..Default::default()
         };
-        let req = build_chat_request(&opts);
+        let req = build_chat_request(&opts, None);
         assert_eq!(req.temperature, Some(0.8));
         assert_eq!(req.top_p, Some(0.9));
         assert_eq!(req.top_k, Some(50));
         assert_eq!(req.frequency_penalty, Some(0.3));
         assert_eq!(req.min_p, Some(0.2));
         assert_eq!(req.presence_penalty, Some(0.1));
+    }
+
+    #[test]
+    fn build_chat_request_merges_sampling_from_model_config() {
+        use crate::server_manager::{ServerConfig, SamplingConfig};
+
+        let model_config = ServerConfig {
+            model_name: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "strata-poly".to_string(),
+            context_length: 131072,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            default_sampling: SamplingConfig {
+                temperature: 0.7,
+                top_p: 0.95,
+                top_k: 20,
+                frequency_penalty: 0.0,
+                presence_penalty: 0.0,
+                min_p: 0.0,
+            },
+        };
+
+        // PredictOptions with zero-valued sampling params — should use model defaults
+        let opts = backend::PredictOptions {
+            temperature: 0.0,
+            top_p: 0.0,
+            top_k: 0,
+            min_p: 0.0,
+            penalty: 0.0,
+            frequency_penalty: 0.0,
+            tokens: 0,
+            ..Default::default()
+        };
+
+        let req = build_chat_request(&opts, Some(&model_config));
+
+        // All zero-valued params should carry model config defaults
+        assert_eq!(req.temperature, Some(0.7));
+        assert_eq!(req.top_p, Some(0.95));
+        assert_eq!(req.top_k, Some(20));
+        assert_eq!(req.min_p, Some(0.0));
+        assert_eq!(req.frequency_penalty, Some(0.0));
+        assert_eq!(req.presence_penalty, Some(0.0));
+        assert_eq!(req.max_tokens, Some(256));
+    }
+
+    #[test]
+    fn build_chat_request_overrides_sampling_from_predict_options() {
+        use crate::server_manager::{ServerConfig, SamplingConfig};
+
+        let model_config = ServerConfig {
+            model_name: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "strata-poly".to_string(),
+            context_length: 131072,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            default_sampling: SamplingConfig {
+                temperature: 0.7,
+                top_p: 0.95,
+                top_k: 20,
+                frequency_penalty: 0.0,
+                presence_penalty: 0.0,
+                min_p: 0.0,
+            },
+        };
+
+        // PredictOptions with non-zero values — should override model defaults
+        let opts = backend::PredictOptions {
+            temperature: 1.2,
+            top_p: 0.8,
+            top_k: 10,
+            min_p: 0.1,
+            penalty: 0.5,
+            frequency_penalty: 0.3,
+            tokens: 128,
+            ..Default::default()
+        };
+
+        let req = build_chat_request(&opts, Some(&model_config));
+
+        // Non-zero values should be used directly
+        assert_eq!(req.temperature, Some(1.2));
+        assert_eq!(req.top_p, Some(0.8));
+        assert_eq!(req.top_k, Some(10));
+        assert_eq!(req.min_p, Some(0.1));
+        assert_eq!(req.frequency_penalty, Some(0.3));
+        assert_eq!(req.presence_penalty, Some(0.5));
+        assert_eq!(req.max_tokens, Some(128));
+    }
+
+    #[test]
+    fn build_chat_request_without_model_config_uses_none() {
+        // When model_config is None, zero values should produce None (server defaults)
+        let opts = backend::PredictOptions {
+            temperature: 0.0,
+            top_p: 0.0,
+            top_k: 0,
+            ..Default::default()
+        };
+
+        let req = build_chat_request(&opts, None);
+
+        // Zero values with no model config → None
+        assert_eq!(req.temperature, None);
+        assert_eq!(req.top_p, None);
+        assert_eq!(req.top_k, None);
     }
 }

@@ -693,6 +693,11 @@ impl ServerManager {
     pub fn active_server(&self) -> Option<&(String, Arc<ServerHandle>)> {
         self.active_server.as_ref()
     }
+
+    /// Get a reference to the active server's config, if any.
+    pub fn get_active_config(&self) -> Option<&ServerConfig> {
+        self.active_server.as_ref().map(|(_, handle)| &handle.config)
+    }
 }
 
 impl Default for ServerManager {
