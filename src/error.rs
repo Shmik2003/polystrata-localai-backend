@@ -37,6 +37,14 @@ pub enum BridgeError {
     #[error("Server crashed and failed to restart: {0}")]
     ServerCrashRecovery(String),
 
+    /// Model is already loaded.
+    #[error("Model already loaded: {0}")]
+    AlreadyExists(String),
+
+    /// Options entry has invalid format (expected key:value).
+    #[error("Invalid Options entry: {0}")]
+    InvalidOptionsEntry(String),
+
     /// Health check response missing loaded=true.
     #[error("Health check: server not loaded")]
     HealthCheck(String),
@@ -93,6 +101,12 @@ impl From<BridgeError> for tonic::Status {
             | BridgeError::ServerCrash(_)
             | BridgeError::HttpRequest(_) => {
                 tonic::Status::unavailable(err.to_string())
+            }
+            BridgeError::AlreadyExists(_) => {
+                tonic::Status::already_exists(err.to_string())
+            }
+            BridgeError::InvalidOptionsEntry(_) => {
+                tonic::Status::invalid_argument(err.to_string())
             }
             BridgeError::ServerCrashRecovery(_)
             | BridgeError::AutoRestartHealthCheckFailed
