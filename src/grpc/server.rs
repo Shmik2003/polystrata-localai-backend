@@ -168,6 +168,20 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         None
     };
 
+    // Build frequency penalty
+    let frequency_penalty = if opts.frequency_penalty != 0.0 {
+        Some(opts.frequency_penalty)
+    } else {
+        None
+    };
+
+    // Build min_p
+    let min_p = if opts.min_p != 0.0 {
+        Some(opts.min_p)
+    } else {
+        None
+    };
+
     ChatCompletionRequest {
         model: opts.model_identity.clone(),
         messages,
@@ -180,10 +194,10 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         stop,
         seed,
         presence_penalty,
-        min_p: None,
-        frequency_penalty: None,
+        frequency_penalty,
         logprobs: None,
         top_logprobs: None,
+        min_p,
     }
 }
 
