@@ -99,12 +99,12 @@ pub struct ChatCompletionRequest {
     /// Presence penalty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presence_penalty: Option<f32>,
-    /// Minimum probability sampling threshold.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min_p: Option<f32>,
     /// Frequency penalty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frequency_penalty: Option<f32>,
+    /// Minimum probability sampling threshold.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_p: Option<f32>,
     /// Request log-probabilities for the completion.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logprobs: Option<i32>,

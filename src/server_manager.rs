@@ -141,10 +141,14 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
 /// Only binaries at these paths may be spawned by the bridge.
 /// Paths can be overridden via environment variables but must still
 /// resolve to an allowed path.
-const ALLOWED_ENGINES: &[&str] = &[
-    "/home/shirmik/Progs/PolyStrata/engine/strata",
-    "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly",
-];
+///
+/// Defaults use `$HOME/Progs/PolyStrata/…` so the same config works
+/// on any machine where the engines are installed under the user's
+/// home directory.
+const DEFAULT_STRATA_ENGINE: &str = concat!(env!("HOME"), "/Progs/PolyStrata/engine/strata");
+const DEFAULT_POLY_ENGINE: &str = concat!(env!("HOME"), "/Progs/PolyStrata/engine-poly/strata-poly");
+
+const ALLOWED_ENGINES: &[&str] = &[DEFAULT_STRATA_ENGINE, DEFAULT_POLY_ENGINE];
 
 /// Resolve the PolyStrata engine binary path.
 ///
@@ -156,9 +160,9 @@ const ALLOWED_ENGINES: &[&str] = &[
 fn resolve_engine_exe(engine: &str) -> Result<String, BridgeError> {
     let path = match engine {
         "strata" => std::env::var("STRATA_ENGINE_PATH")
-            .unwrap_or_else(|_| "/home/shirmik/Progs/PolyStrata/engine/strata".to_string()),
+            .unwrap_or_else(|_| DEFAULT_STRATA_ENGINE.to_string()),
         _ => std::env::var("STRATA_POLY_ENGINE_PATH")
-            .unwrap_or_else(|_| "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly".to_string()),
+            .unwrap_or_else(|_| DEFAULT_POLY_ENGINE.to_string()),
     };
 
     if ALLOWED_ENGINES.contains(&path.as_str()) {

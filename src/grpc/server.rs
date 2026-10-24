@@ -195,9 +195,9 @@ fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
         seed,
         presence_penalty,
         frequency_penalty,
+        min_p,
         logprobs: None,
         top_logprobs: None,
-        min_p,
     }
 }
 
@@ -1647,5 +1647,70 @@ mod tests {
         let result = service.predict_stream(request).await;
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn build_chat_request_forwards_frequency_penalty() {
+        let opts = backend::PredictOptions {
+            prompt: "test".to_string(),
+            frequency_penalty: 0.5,
+            ..Default::default()
+        };
+        let req = build_chat_request(&opts);
+        assert_eq!(req.frequency_penalty, Some(0.5));
+    }
+
+    #[test]
+    fn build_chat_request_zero_frequency_penalty_is_none() {
+        let opts = backend::PredictOptions {
+            prompt: "test".to_string(),
+            frequency_penalty: 0.0,
+            ..Default::default()
+        };
+        let req = build_chat_request(&opts);
+        assert_eq!(req.frequency_penalty, None);
+    }
+
+    #[test]
+    fn build_chat_request_forwards_min_p() {
+        let opts = backend::PredictOptions {
+            prompt: "test".to_string(),
+            min_p: 0.1,
+            ..Default::default()
+        };
+        let req = build_chat_request(&opts);
+        assert_eq!(req.min_p, Some(0.1));
+    }
+
+    #[test]
+    fn build_chat_request_zero_min_p_is_none() {
+        let opts = backend::PredictOptions {
+            prompt: "test".to_string(),
+            min_p: 0.0,
+            ..Default::default()
+        };
+        let req = build_chat_request(&opts);
+        assert_eq!(req.min_p, None);
+    }
+
+    #[test]
+    fn build_chat_request_forwards_all_sampling_params() {
+        let opts = backend::PredictOptions {
+            prompt: "test".to_string(),
+            temperature: 0.8,
+            top_p: 0.9,
+            top_k: 50,
+            frequency_penalty: 0.3,
+            min_p: 0.2,
+            penalty: 0.1,
+            ..Default::default()
+        };
+        let req = build_chat_request(&opts);
+        assert_eq!(req.temperature, Some(0.8));
+        assert_eq!(req.top_p, Some(0.9));
+        assert_eq!(req.top_k, Some(50));
+        assert_eq!(req.frequency_penalty, Some(0.3));
+        assert_eq!(req.min_p, Some(0.2));
+        assert_eq!(req.presence_penalty, Some(0.1));
     }
 }
