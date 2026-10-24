@@ -47,6 +47,8 @@ pub struct ServerConfig {
     pub log_path: Option<String>,
     pub cuda_version: Option<u32>,
     pub vision: bool,
+    pub python_exe: String,
+    pub server_script: String,
     pub default_sampling: SamplingConfig,
 }
 
@@ -85,6 +87,8 @@ impl ServerConfig {
         log_path: Option<String>,
         cuda_version: Option<u32>,
         vision: bool,
+        python_exe: String,
+        server_script: String,
     ) -> Self {
         Self {
             model_name: opts.model.clone(),
@@ -108,6 +112,8 @@ impl ServerConfig {
             log_path,
             cuda_version,
             vision,
+            python_exe,
+            server_script,
             default_sampling: SamplingConfig {
                 temperature: 0.7,
                 top_p: 0.95,
@@ -501,6 +507,14 @@ impl ServerManager {
             .map(|v| v == "true" || v == "1")
             .unwrap_or(false);
 
+        let python_exe = options.get("python_exe")
+            .map(String::from)
+            .unwrap_or_else(|| "python3".to_string());
+
+        let server_script = options.get("server_script")
+            .map(String::from)
+            .unwrap_or_else(|| "serve/server.py".to_string());
+
         debug!(
             model = %model_name,
             port = port,
@@ -529,6 +543,7 @@ impl ServerManager {
             opts, &options, port, host, &engine, ready_timeout_secs,
             expert_profile, conversation_cache_mib, tail_skip, tokenizer,
             lib_dirs, log_path, cuda_version, vision,
+            python_exe, server_script,
         );
 
         // Check for duplicate (already loaded model with same name)
@@ -786,6 +801,8 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
                 temperature: 0.7,
                 top_p: 0.95,
@@ -1007,6 +1024,8 @@ mod tests {
             None,
             None,
             false,
+            "python3".to_string(),
+            "serve/server.py".to_string(),
         );
 
         assert_eq!(config.model_name, "test-model");
@@ -1054,6 +1073,8 @@ mod tests {
             None,
             None,
             false,
+            "python3".to_string(),
+            "serve/server.py".to_string(),
         );
 
         assert_eq!(config.context_length, 1); // max(1, 0) = 1
@@ -1072,6 +1093,8 @@ mod tests {
         let config = ServerConfig::from_model_options(
             &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
             None, None, None, None, Vec::new(), None, None, false,
+            "python3".to_string(),
+            "serve/server.py".to_string(),
         );
 
         assert_eq!(config.default_sampling.temperature, 0.7);
@@ -1096,6 +1119,8 @@ mod tests {
         let config = ServerConfig::from_model_options(
             &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
             None, None, None, None, Vec::new(), None, None, false,
+            "python3".to_string(),
+            "serve/server.py".to_string(),
         );
         assert_eq!(config.gpu_id, 1);
     }
@@ -1114,6 +1139,8 @@ mod tests {
         let config = ServerConfig::from_model_options(
             &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
             None, None, None, None, Vec::new(), None, None, false,
+            "python3".to_string(),
+            "serve/server.py".to_string(),
         );
         assert_eq!(config.gpu_id, 0);
     }

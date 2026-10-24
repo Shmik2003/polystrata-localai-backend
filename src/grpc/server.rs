@@ -1756,6 +1756,8 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
                 temperature: 0.7,
                 top_p: 0.95,
@@ -1816,6 +1818,8 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
                 temperature: 0.7,
                 top_p: 0.95,
@@ -1894,6 +1898,8 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
                 temperature: 0.7,
                 top_p: 0.95,
