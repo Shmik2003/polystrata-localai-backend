@@ -217,6 +217,76 @@ pub fn validate_config(config: &ServerConfig) -> Result<(), BridgeError> {
     Ok(())
 }
 
+/// Build command-line arguments specific to the 'strata' engine.
+fn build_strata_args(config: &ServerConfig) -> Vec<String> {
+    let mut args = vec![
+        "--native".to_string(),
+        config.model_path.clone(),
+        "--max-context".to_string(),
+        config.context_length.to_string(),
+        "--prefill".to_string(),
+        "auto".to_string(),
+    ];
+
+    if let Some(ref expert_profile) = config.expert_profile {
+        args.push("--expert-profile".to_string());
+        args.push(expert_profile.clone());
+    }
+
+    if config.mtp_layers > 0 {
+        args.push("--mtp".to_string());
+        args.push(config.mtp_layers.to_string());
+    }
+    args.push("--expert-cache".to_string());
+    args.push("auto".to_string());
+
+    if config.spec_layers > 0 {
+        args.push("--spec".to_string());
+        args.push(config.spec_layers.to_string());
+    }
+    if config.spec_min_p > 0.0 && config.spec_min_p <= 1.0 {
+        args.push("--spec-min-p".to_string());
+        args.push(format!("{:.1}", config.spec_min_p));
+    }
+
+    args.push("--threads".to_string());
+    args.push(config.threads.to_string());
+
+    args.push("--batch".to_string());
+    args.push(config.batch_size.to_string());
+
+    args
+}
+
+/// Build command-line arguments specific to the 'strata-poly' engine.
+fn build_strata_poly_args(config: &ServerConfig) -> Vec<String> {
+    let mut args = vec![
+        "--pack".to_string(),
+        config.model_path.clone(),
+        "--max-context".to_string(),
+        config.context_length.to_string(),
+        "--prefill".to_string(),
+        "auto".to_string(),
+    ];
+
+    if let Some(mib) = config.conversation_cache_mib {
+        args.push("--conversation-cache-mib".to_string());
+        args.push(mib.to_string());
+    }
+    if let Some(skip) = config.tail_skip {
+        args.push("--tail-skip".to_string());
+        args.push(skip.to_string());
+    }
+
+    args.push("--threads".to_string());
+    args.push(config.threads.to_string());
+
+    args.push("--batch".to_string());
+    args.push(config.batch_size.to_string());
+
+    args
+}
+
 /// Build a PolyStrata-compatible JSON config from ServerConfig.
 ///
 /// Returns a serde_json::Value ready to be serialized and written to disk.
@@ -225,83 +295,20 @@ pub fn validate_config(config: &ServerConfig) -> Result<(), BridgeError> {
 ///   port, backend, env, gpu, gpus_asked, layer_split,
 ///   host, api_key, draft_vocab, vision, display_name, cuda
 pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
-    let mut args: Vec<String> = Vec::new();
-
     // Determine engine type from the last path component (or the full string if no path)
     let engine_type = std::path::Path::new(&config.engine)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| config.engine.clone());
 
-    // Engine-type-specific model argument
-    match engine_type.as_str() {
-        "strata" => {
-            args.push("--native".to_string());
-            args.push(config.model_path.clone());
-        }
-        _ => {
-            // strata-poly (default for any other engine name)
-            args.push("--pack".to_string());
-            args.push(config.model_path.clone());
-        }
-    }
+    let args = if engine_type == "strata" {
+        build_strata_args(config)
+    } else {
+        build_strata_poly_args(config)
+    };
 
-    // Common required args
-    args.push("--max-context".to_string());
-    args.push(config.context_length.to_string());
-    args.push("--prefill".to_string());
-    args.push("auto".to_string());
-
-    // strata-specific optional args
-    if engine_type.as_str() == "strata" {
-        if let Some(ref expert_profile) = config.expert_profile {
-            args.push("--expert-profile".to_string());
-            args.push(expert_profile.clone());
-        }
-    }
-
-    // strata-specific optional args (continued)
-    if engine_type.as_str() == "strata" {
-        if config.mtp_layers > 0 {
-            args.push("--mtp".to_string());
-            args.push(config.mtp_layers.to_string());
-        }
-        args.push("--expert-cache".to_string());
-        args.push("auto".to_string());
-        if config.spec_layers > 0 {
-            args.push("--spec".to_string());
-            args.push(config.spec_layers.to_string());
-        }
-        if config.spec_min_p > 0.0 && config.spec_min_p <= 1.0 {
-            args.push("--spec-min-p".to_string());
-            args.push(format!("{:.1}", config.spec_min_p));
-        }
-    }
-
-    // strata-poly-specific optional args
-    if engine_type.as_str() != "strata" {
-        if let Some(mib) = config.conversation_cache_mib {
-            args.push("--conversation-cache-mib".to_string());
-            args.push(mib.to_string());
-        }
-        if let Some(skip) = config.tail_skip {
-            args.push("--tail-skip".to_string());
-            args.push(skip.to_string());
-        }
-    }
-
-    // Common optional args
-    args.push("--threads".to_string());
-    args.push(config.threads.to_string());
-
-    // Batch size
-    args.push("--batch".to_string());
-    args.push(config.batch_size.to_string());
-
-    // Resolve CWD from engine path
     let cwd = resolve_engine_cwd(&config.engine);
 
-    // Build vision field — boolean true when vision is enabled
     let vision_value = if config.vision {
         serde_json::Value::Bool(true)
     } else {
