@@ -27,6 +27,9 @@ fn make_strata_config() -> ServerConfig {
         log_path: Some("/var/log/strata.log".to_string()),
         cuda_version: Some(12),
         vision: true,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
         default_sampling: SamplingConfig {
             temperature: 0.7,
             top_p: 0.95,

@@ -47,6 +47,9 @@ pub struct ServerConfig {
     pub log_path: Option<String>,
     pub cuda_version: Option<u32>,
     pub vision: bool,
+    pub mtp_layers: u32,
+    pub spec_layers: u32,
+    pub spec_min_p: f32,
     pub python_exe: String,
     pub server_script: String,
     pub default_sampling: SamplingConfig,
@@ -93,6 +96,9 @@ impl ServerConfig {
         log_path: Option<String>,
         cuda_version: Option<u32>,
         vision: bool,
+        mtp_layers: u32,
+        spec_layers: u32,
+        spec_min_p: f32,
         python_exe: String,
         server_script: String,
     ) -> Self {
@@ -118,6 +124,9 @@ impl ServerConfig {
             log_path,
             cuda_version,
             vision,
+            mtp_layers,
+            spec_layers,
+            spec_min_p,
             python_exe,
             server_script,
             default_sampling: SamplingConfig {
@@ -236,6 +245,24 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
         if let Some(ref expert_profile) = config.expert_profile {
             args.push("--expert-profile".to_string());
             args.push(expert_profile.clone());
+        }
+    }
+
+    // strata-specific optional args (continued)
+    if engine_type.as_str() == "strata" {
+        if config.mtp_layers > 0 {
+            args.push("--mtp".to_string());
+            args.push(config.mtp_layers.to_string());
+        }
+        args.push("--expert-cache".to_string());
+        args.push("auto".to_string());
+        if config.spec_layers > 0 {
+            args.push("--spec".to_string());
+            args.push(config.spec_layers.to_string());
+        }
+        if config.spec_min_p > 0.0 && config.spec_min_p <= 1.0 {
+            args.push("--spec-min-p".to_string());
+            args.push(format!("{:.1}", config.spec_min_p));
         }
     }
 
@@ -603,6 +630,7 @@ impl ServerManager {
             opts, &options, port, host, &engine, ready_timeout_secs,
             expert_profile, conversation_cache_mib, tail_skip, tokenizer,
             lib_dirs, log_path, cuda_version, vision,
+            0, 0, 0.0,
             python_exe, server_script,
         );
 
@@ -861,6 +889,9 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
@@ -1015,6 +1046,9 @@ mod tests {
             None,
             None,
             false,
+            0,
+            0,
+            0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1064,6 +1098,9 @@ mod tests {
             None,
             None,
             false,
+            0,
+            0,
+            0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1084,6 +1121,7 @@ mod tests {
         let config = ServerConfig::from_model_options(
             &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
             None, None, None, None, Vec::new(), None, None, false,
+            0, 0, 0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1110,6 +1148,7 @@ mod tests {
         let config = ServerConfig::from_model_options(
             &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
             None, None, None, None, Vec::new(), None, None, false,
+            0, 0, 0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1130,6 +1169,7 @@ mod tests {
         let config = ServerConfig::from_model_options(
             &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
             None, None, None, None, Vec::new(), None, None, false,
+            0, 0, 0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1462,12 +1502,15 @@ mod tests {
             log_path: Some("/var/log/strata.log".to_string()),
             cuda_version: Some(12),
             vision: true,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
                 temperature: 0.7, top_p: 0.95, top_k: 20,
                 frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
             },
-            python_exe: "python3".to_string(),
-            server_script: "serve/server.py".to_string(),
         };
 
         let json = build_polystrata_config(&config);
@@ -1526,12 +1569,15 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
                 temperature: 0.7, top_p: 0.95, top_k: 20,
                 frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
             },
-            python_exe: "python3".to_string(),
-            server_script: "serve/server.py".to_string(),
         };
 
         let json = build_polystrata_config(&config);
@@ -1556,6 +1602,55 @@ mod tests {
         assert_eq!(json["vision"], false);
         // no expert-profile for strata-poly
         assert!(!args.contains(&"--expert-profile"));
+    }
+
+    #[test]
+    fn build_polystrata_config_strata_with_speculative_decoding() {
+        let config = ServerConfig {
+            model_name: "qwen3.8".to_string(),
+            model_path: "/models/qwen3.8.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+            context_length: 8192,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: Some("/models/expert-profile.bin".to_string()),
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: Some(12),
+            vision: false,
+            mtp_layers: 4,
+            spec_layers: 4,
+            spec_min_p: 0.5,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            default_sampling: SamplingConfig {
+                temperature: 0.7, top_p: 0.95, top_k: 20,
+                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
+            },
+        };
+
+        let json = build_polystrata_config(&config);
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter().map(|v| v.as_str().unwrap()).collect();
+
+        assert!(args.contains(&"--mtp"));
+        assert!(args.contains(&"4"));
+        assert!(args.contains(&"--expert-cache"));
+        assert!(args.contains(&"auto"));
+        assert!(args.contains(&"--spec"));
+        assert!(args.contains(&"4"));
+        assert!(args.contains(&"--spec-min-p"));
+        assert!(args.contains(&"0.5"));
     }
 
     // ========================================================================

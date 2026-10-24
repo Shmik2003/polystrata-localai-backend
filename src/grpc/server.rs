@@ -1756,6 +1756,9 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
@@ -1818,6 +1821,9 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
@@ -1898,6 +1904,9 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             default_sampling: SamplingConfig {
