@@ -7,6 +7,12 @@ use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
 use tokio::signal;
 use tracing::{info, warn};
 
+/// Response from the PolyStrata server health endpoint.
+#[derive(Debug, serde::Deserialize)]
+struct HealthResponse {
+    loaded: bool,
+}
+
 #[tokio::main]
 async fn main() {
     // Set up file logging
@@ -75,8 +81,11 @@ async fn main() {
                 let health_url = handle.health_url.clone();
                 match health_client.get(&health_url).send().await {
                     Ok(resp) if resp.status().is_success() => {
-                        let body = resp.text().await.unwrap_or_default();
-                        if body.contains("\"loaded\"") && body.contains("true") {
+                        let body: HealthResponse = resp.json().await.unwrap_or_else(|e| {
+                            tracing::warn!("Failed to parse health response: {e}");
+                            HealthResponse { loaded: false }
+                        });
+                        if body.loaded {
                             tracing::debug!("Health check passed for {health_url}");
                         }
                         // If not loaded yet, keep polling (don't trigger restart)

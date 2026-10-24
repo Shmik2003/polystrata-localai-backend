@@ -12,6 +12,12 @@ use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
 
+/// Response from the PolyStrata server health endpoint.
+#[derive(Debug, serde::Deserialize)]
+struct HealthResponse {
+    loaded: bool,
+}
+
 /// Server configuration built from gRPC ModelOptions.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -439,12 +445,12 @@ impl ServerHandle {
             match health_client.get(&health_url).send().await {
                 Ok(resp) => {
                     if resp.status().is_success() {
-                        let body = resp.text().await.map_err(|e| {
+                        let body: HealthResponse = resp.json().await.map_err(|e| {
                             crate::error::BridgeError::HealthCheck(format!(
-                                "Failed to read health body: {e}"
+                                "Failed to parse health response: {e}"
                             ))
                         })?;
-                        if body.contains("\"loaded\"") && body.contains("true") {
+                        if body.loaded {
                             info!(
                                 "Server ready on {} after {:.2}s",
                                 api_url,
