@@ -395,57 +395,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         let reply = if is_anthropic {
             // Anthropic path
             let chat_req = build_chat_request(&opts, model_config);
-            let messages = chat_req.messages;
-
-            // Extract system prompt if present
-            let system = messages.iter().find(|m| m.role == "system").map(|m| {
-                if let serde_json::Value::String(s) = &m.content {
-                    s.clone()
-                } else {
-                    m.content.to_string()
-                }
-            });
-
-            let anthropic_messages: Vec<crate::anthropic::AnthropicMessage> = messages
-                .into_iter()
-                .filter(|m| m.role != "system")
-                .map(|m| crate::anthropic::AnthropicMessage {
-                    role: m.role,
-                    content: if let serde_json::Value::String(s) = &m.content {
-                        s.clone()
-                    } else {
-                        m.content.to_string()
-                    },
-                })
-                .collect();
-
-            // Parse tools
-            let tools = if let Some(tool_defs) = chat_req.tools {
-                let anthropic_tools: Result<Vec<_>, crate::anthropic::AnthropicError> = tool_defs
-                    .into_iter()
-                    .map(|td| {
-                        Ok(crate::anthropic::AnthropicTool {
-                            name: td.function.name,
-                            description: td.function.description.unwrap_or_default(),
-                            input_schema: td.function.parameters.unwrap_or(serde_json::json!({})),
-                        })
-                    })
-                    .collect();
-                anthropic_tools.ok()
-            } else {
-                None
-            };
-
-            let max_tokens = chat_req.max_tokens.unwrap_or(256) as u32;
-
-            let anthropic_req = crate::anthropic::AnthropicRequest {
-                model: chat_req.model,
-                messages: anthropic_messages,
-                max_tokens,
-                system,
-                tools,
-                anthropic_version: "vertex-2023-10-16".to_string(),
-            };
+            let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
 
             let anthropic_resp = match http_client.anthropic_completion(&anthropic_req).await {
                 Ok(r) => r,
@@ -589,59 +539,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             if is_anthropic {
                 // Anthropic streaming path
                 let chat_req = build_chat_request(&opts, model_config.as_ref());
-
-                let messages = chat_req.messages;
-                let system = messages.iter().find(|m| m.role == "system").map(|m| {
-                    if let serde_json::Value::String(s) = &m.content {
-                        s.clone()
-                    } else {
-                        m.content.to_string()
-                    }
-                });
-
-                let anthropic_messages: Vec<crate::anthropic::AnthropicMessage> = messages
-                    .into_iter()
-                    .filter(|m| m.role != "system")
-                    .map(|m| crate::anthropic::AnthropicMessage {
-                        role: m.role,
-                        content: if let serde_json::Value::String(s) = &m.content {
-                            s.clone()
-                        } else {
-                            m.content.to_string()
-                        },
-                    })
-                    .collect();
-
-                let tools = if let Some(tool_defs) = chat_req.tools {
-                    let anthropic_tools: Result<Vec<_>, crate::anthropic::AnthropicError> =
-                        tool_defs
-                            .into_iter()
-                            .map(|td| {
-                                Ok(crate::anthropic::AnthropicTool {
-                                    name: td.function.name,
-                                    description: td.function.description.unwrap_or_default(),
-                                    input_schema: td
-                                        .function
-                                        .parameters
-                                        .unwrap_or(serde_json::json!({})),
-                                })
-                            })
-                            .collect();
-                    anthropic_tools.ok()
-                } else {
-                    None
-                };
-
-                let max_tokens = chat_req.max_tokens.unwrap_or(256) as u32;
-
-                let anthropic_req = crate::anthropic::AnthropicRequest {
-                    model: chat_req.model,
-                    messages: anthropic_messages,
-                    max_tokens,
-                    system,
-                    tools,
-                    anthropic_version: "vertex-2023-10-16".to_string(),
-                };
+                let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
 
                 let mut stream_rx = match http_client
                     .anthropic_completion_stream(&anthropic_req)

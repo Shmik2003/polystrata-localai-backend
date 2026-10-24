@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use crate::http_client::{ChatCompletionResponse, ChatMessage, FunctionDef, ToolDef};
+use crate::http_client::{
+    ChatCompletionRequest, ChatCompletionResponse, ChatMessage, FunctionDef, ToolDef,
+};
 
 /// An Anthropic API request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -220,6 +222,64 @@ pub fn openai_response_to_anthropic(response: &ChatCompletionResponse) -> Anthro
 /// Returns `true` if `metadata["format"]` equals `"anthropic"`.
 pub fn detect_anthropic_format(metadata: &HashMap<String, String>) -> bool {
     metadata.get("format").map(|s| s.as_str()) == Some("anthropic")
+}
+
+/// Build an AnthropicRequest from a ChatCompletionRequest.
+///
+/// Extracts the system prompt, filters non-system messages, converts tools,
+/// and sets the default max_tokens to 256 if not specified.
+pub fn build_anthropic_request(chat_req: &ChatCompletionRequest) -> AnthropicRequest {
+    let messages = chat_req.messages.clone();
+
+    // Extract system prompt
+    let system = messages.iter().find(|m| m.role == "system").map(|m| {
+        if let serde_json::Value::String(s) = &m.content {
+            s.clone()
+        } else {
+            m.content.to_string()
+        }
+    });
+
+    // Filter out system messages and convert to Anthropic format
+    let anthropic_messages: Vec<AnthropicMessage> = messages
+        .into_iter()
+        .filter(|m| m.role != "system")
+        .map(|m| AnthropicMessage {
+            role: m.role,
+            content: if let serde_json::Value::String(s) = &m.content {
+                s.clone()
+            } else {
+                m.content.to_string()
+            },
+        })
+        .collect();
+
+    // Convert tools
+    let tools = chat_req.tools.as_ref().map(|tool_defs| {
+        tool_defs
+            .iter()
+            .map(|td| AnthropicTool {
+                name: td.function.name.clone(),
+                description: td.function.description.clone().unwrap_or_default(),
+                input_schema: td
+                    .function
+                    .parameters
+                    .clone()
+                    .unwrap_or(serde_json::json!({})),
+            })
+            .collect()
+    });
+
+    let max_tokens = chat_req.max_tokens.unwrap_or(256) as u32;
+
+    AnthropicRequest {
+        model: chat_req.model.clone(),
+        messages: anthropic_messages,
+        max_tokens,
+        system,
+        tools,
+        anthropic_version: "vertex-2023-10-16".to_string(),
+    }
 }
 
 #[cfg(test)]
