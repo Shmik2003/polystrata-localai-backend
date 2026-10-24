@@ -530,8 +530,13 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         // Release the manager lock before creating the stream
         drop(manager);
 
-        // Create a stream that yields each chunk as a Reply
+        // Create a stream that yields each chunk as a Reply.
+        // tx_guard is a clone moved into the spawned task for sending and
+        // cancellation detection. tx is kept in the outer scope and dropped
+        // after creating the ReceiverStream — this signals the spawned task
+        // via tx_guard.closed() to stop making HTTP requests.
         let (tx, rx) = mpsc::channel(256);
+        let tx_guard = tx.clone();
 
         tokio::spawn(async move {
             let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
@@ -547,7 +552,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 {
                     Ok(rx) => rx,
                     Err(e) => {
-                        let _ = tx
+                        let _ = tx_guard
                             .send(Err(Status::internal(format!(
                                 "Anthropic HTTP request failed: {}",
                                 e
@@ -557,9 +562,16 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                     }
                 };
 
-                while let Some(chunk_result) = stream_rx.recv().await {
+                loop {
+                    let chunk_result = tokio::select! {
+                        chunk = stream_rx.recv() => chunk,
+                        _ = tx_guard.closed() => {
+                            tracing::debug!("Anthropic stream cancelled by client");
+                            break;
+                        }
+                    };
                     match chunk_result {
-                        Ok(chunk) => match chunk {
+                        Some(Ok(chunk)) => match chunk {
                             AnthropicStreamChunk::TextDelta { text } => {
                                 if !text.is_empty() {
                                     let reply = backend::Reply {
@@ -572,7 +584,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                                             - prompt_processing_ms,
                                         ..Default::default()
                                     };
-                                    if tx.send(Ok(reply)).await.is_err() {
+                                    if tx_guard.send(Ok(reply)).await.is_err() {
                                         break;
                                     }
                                 }
@@ -589,13 +601,13 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                                         - prompt_processing_ms,
                                     ..Default::default()
                                 };
-                                if tx.send(Ok(reply)).await.is_err() {
+                                if tx_guard.send(Ok(reply)).await.is_err() {
                                     break;
                                 }
                             }
                         },
-                        Err(e) => {
-                            let _ = tx
+                        Some(Err(e)) => {
+                            let _ = tx_guard
                                 .send(Err(Status::internal(format!(
                                     "Anthropic stream error: {}",
                                     e
@@ -603,6 +615,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                                 .await;
                             break;
                         }
+                        None => break,
                     }
                 }
             } else {
@@ -612,7 +625,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
                     Ok(rx) => rx,
                     Err(e) => {
-                        let _ = tx
+                        let _ = tx_guard
                             .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
                             .await;
                         return;
@@ -622,9 +635,16 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 let mut total_completion_tokens = 0i32;
                 let mut total_prompt_tokens = 0i32;
 
-                while let Some(chunk_result) = stream_rx.recv().await {
+                loop {
+                    let chunk_result = tokio::select! {
+                        chunk = stream_rx.recv() => chunk,
+                        _ = tx_guard.closed() => {
+                            tracing::debug!("OpenAI stream cancelled by client");
+                            break;
+                        }
+                    };
                     match chunk_result {
-                        Ok(chunk) => {
+                        Some(Ok(chunk)) => {
                             // Track usage from final chunk
                             if let Some(usage) = &chunk.usage {
                                 total_prompt_tokens = usage.prompt_tokens as i32;
@@ -679,17 +699,18 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                                     ..Default::default()
                                 };
 
-                                if tx.send(Ok(reply)).await.is_err() {
+                                if tx_guard.send(Ok(reply)).await.is_err() {
                                     break;
                                 }
                             }
                         }
-                        Err(e) => {
-                            let _ = tx
+                        Some(Err(e)) => {
+                            let _ = tx_guard
                                 .send(Err(Status::internal(format!("Stream error: {}", e))))
                                 .await;
                             break;
                         }
+                        None => break,
                     }
                 }
 
@@ -703,6 +724,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         });
 
         let stream = ReceiverStream::new(rx);
+        drop(tx);
         Ok(Response::new(Box::pin(stream)))
     }
 
