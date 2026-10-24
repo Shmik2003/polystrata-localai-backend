@@ -162,7 +162,9 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
 /// Resolve the CWD (PolyStrata root) from an engine binary path.
 /// Strips the last two path components (engine dir + binary name).
 #[allow(dead_code)]
-pub(crate) fn resolve_engine_cwd(engine_exe: &str) -> String {
+/// Resolve the CWD (PolyStrata root) from an engine binary path.
+/// Strips the last two path components (engine dir + binary name).
+pub fn resolve_engine_cwd(engine_exe: &str) -> String {
     std::path::Path::new(engine_exe)
         .parent()
         .and_then(|p| p.parent())
@@ -182,7 +184,7 @@ pub(crate) fn resolve_engine_cwd(engine_exe: &str) -> String {
 ///   port, backend, env, gpu, gpus_asked, layer_split,
 ///   host, api_key, draft_vocab, vision, display_name, cuda
 #[allow(dead_code)]
-pub(crate) fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
+pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
     let mut args: Vec<String> = Vec::new();
 
     // Determine engine type from the last path component (or the full string if no path)
@@ -268,7 +270,7 @@ pub(crate) fn build_polystrata_config(config: &ServerConfig) -> serde_json::Valu
 /// The temp file is located in the OS temp directory. It will be deleted
 /// when the NamedTempFile is dropped.
 #[allow(dead_code)]
-pub(crate) fn write_config_to_temp(config: &serde_json::Value) -> Result<(tempfile::NamedTempFile, String), BridgeError> {
+pub fn write_config_to_temp(config: &serde_json::Value) -> Result<(tempfile::NamedTempFile, String), BridgeError> {
     let json_str = serde_json::to_string_pretty(config)
         .map_err(|e| BridgeError::ConfigBuild(format!("Failed to serialize config: {e}")))?;
 
