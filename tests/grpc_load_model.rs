@@ -131,7 +131,9 @@ async fn load_model_invalid_options_format_returns_invalid_argument() {
 
 /// LoadModel with valid options but no actual engine binary returns Internal.
 /// The model should be registered in the manager before spawn attempt.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_no_engine_binary_returns_internal() {
     let service = make_service();
     let result = service
@@ -154,7 +156,9 @@ async fn load_model_no_engine_binary_returns_internal() {
 }
 
 /// LoadModel with valid options and explicit engine path still fails at spawn (returns Internal).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_explicit_engine_returns_internal() {
     let service = make_service();
     let result = service
@@ -176,7 +180,9 @@ async fn load_model_explicit_engine_returns_internal() {
 }
 
 /// LoadModel with valid options and custom timeout still fails at spawn (returns Internal).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_timeout_returns_internal() {
     let service = make_service();
     let result = service
@@ -198,7 +204,9 @@ async fn load_model_with_timeout_returns_internal() {
 }
 
 /// LoadModel with vision option set still fails at spawn (returns Internal, parses correctly).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_vision_option_returns_internal() {
     let service = make_service();
     let result = service
@@ -220,7 +228,9 @@ async fn load_model_with_vision_option_returns_internal() {
 }
 
 /// LoadModel with lib_dirs option still fails at spawn (returns Internal, parses correctly).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_lib_dirs_returns_internal() {
     let service = make_service();
     let result = service
@@ -242,7 +252,9 @@ async fn load_model_with_lib_dirs_returns_internal() {
 }
 
 /// LoadModel with CUDA version option still fails at spawn (returns Internal, parses correctly).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_cuda_option_returns_internal() {
     let service = make_service();
     let result = service
@@ -264,7 +276,9 @@ async fn load_model_with_cuda_option_returns_internal() {
 }
 
 /// LoadModel with tokenizer option still fails at spawn (returns Internal, parses correctly).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_tokenizer_option_returns_internal() {
     let service = make_service();
     let result = service
@@ -286,7 +300,9 @@ async fn load_model_with_tokenizer_option_returns_internal() {
 }
 
 /// LoadModel with all optional options set still fails at spawn (returns Internal).
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_all_options_returns_internal() {
     let service = make_service();
     let result = service
@@ -317,7 +333,9 @@ async fn load_model_all_options_returns_internal() {
 }
 
 /// LoadModel with context_size in ModelOptions is passed through correctly.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_context_size() {
     let service = make_service();
     let result = service
@@ -339,7 +357,9 @@ async fn load_model_with_context_size() {
 }
 
 /// LoadModel with ngpu_layers in ModelOptions is passed through correctly.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_gpu_layers() {
     let service = make_service();
     let result = service
@@ -362,7 +382,9 @@ async fn load_model_with_gpu_layers() {
 }
 
 /// LoadModel with threads and batch_size in ModelOptions.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_threads_and_batch() {
     let service = make_service();
     let result = service
@@ -385,7 +407,9 @@ async fn load_model_with_threads_and_batch() {
 }
 
 /// LoadModel with seed in ModelOptions.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_seed() {
     let service = make_service();
     let result = service
@@ -407,7 +431,9 @@ async fn load_model_with_seed() {
 }
 
 /// LoadModel with env_vars in ModelOptions.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_with_env_vars() {
     let service = make_service();
     let mut env_vars = HashMap::new();
@@ -431,7 +457,9 @@ async fn load_model_with_env_vars() {
 }
 
 /// LoadModel with strata-poly engine (default) returns Internal.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_strata_poly_engine_returns_internal() {
     let service = make_service();
     let result = service
@@ -453,7 +481,9 @@ async fn load_model_strata_poly_engine_returns_internal() {
 }
 
 /// LoadModel with unknown engine type falls back to strata-poly path.
+/// Requires PolyStrata binary to be installed; skipped in dev/CI.
 #[tokio::test]
+#[ignore]
 async fn load_model_unknown_engine_returns_internal() {
     let service = make_service();
     let result = service

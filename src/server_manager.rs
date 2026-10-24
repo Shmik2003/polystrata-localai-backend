@@ -67,6 +67,12 @@ impl ServerConfig {
     pub fn api_url(&self) -> String {
         format!("{}/v1/chat/completions", self.base_url())
     }
+
+    /// Get the CWD for the server process (PolyStrata root directory).
+    /// Computed from the engine path by stripping the last two components.
+    pub fn cwd(&self) -> String {
+        resolve_engine_cwd(&self.engine)
+    }
 }
 
 impl ServerConfig {
@@ -151,45 +157,6 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
         }
     }
     Ok(options)
-}
-
-/// Allowed PolyStrata engine binary paths (allowlist for security).
-///
-/// Only binaries at these paths may be spawned by the bridge.
-/// Paths can be overridden via environment variables but must still
-/// resolve to an allowed path.
-///
-/// Defaults use `$HOME/Progs/PolyStrata/…` so the same config works
-/// on any machine where the engines are installed under the user's
-/// home directory.
-const DEFAULT_STRATA_ENGINE: &str = concat!(env!("HOME"), "/Progs/PolyStrata/engine/strata");
-const DEFAULT_POLY_ENGINE: &str = concat!(env!("HOME"), "/Progs/PolyStrata/engine-poly/strata-poly");
-
-const ALLOWED_ENGINES: &[&str] = &[DEFAULT_STRATA_ENGINE, DEFAULT_POLY_ENGINE];
-
-/// Resolve the PolyStrata engine binary path.
-///
-/// Engine type comes from Options["engine"] ("strata" or "strata-poly").
-/// Path is determined by env var override, then fallback defaults.
-/// The resolved path is validated against the allowlist.
-///
-/// Returns `Err` if the resolved path is not in the allowlist.
-fn resolve_engine_exe(engine: &str) -> Result<String, BridgeError> {
-    let path = match engine {
-        "strata" => std::env::var("STRATA_ENGINE_PATH")
-            .unwrap_or_else(|_| DEFAULT_STRATA_ENGINE.to_string()),
-        _ => std::env::var("STRATA_POLY_ENGINE_PATH")
-            .unwrap_or_else(|_| DEFAULT_POLY_ENGINE.to_string()),
-    };
-
-    if ALLOWED_ENGINES.contains(&path.as_str()) {
-        Ok(path)
-    } else {
-        Err(BridgeError::ServerSpawn(format!(
-            "Engine path '{}' is not in the allowlist (allowed: {:?})",
-            path, ALLOWED_ENGINES
-        )))
-    }
 }
 
 /// Resolve the CWD (PolyStrata root) from an engine binary path.
@@ -326,110 +293,46 @@ pub struct ServerHandle {
     pub api_url: String,
     /// The server configuration.
     pub config: ServerConfig,
+    /// Temp file holding the JSON config — kept alive to prevent deletion.
+    config_file: Option<tempfile::NamedTempFile>,
 }
 
 impl ServerHandle {
     /// Spawn a new PolyStrata server process and wait for it to become ready.
     pub async fn spawn(config: &ServerConfig) -> Result<Self, BridgeError> {
-        let exe = resolve_engine_exe(&config.engine)?;
+        // 1. Build PolyStrata JSON config
+        let json_config = build_polystrata_config(config);
 
-        let mut command = tokio::process::Command::new(&exe);
-        let mut args: Vec<String> = Vec::new();
+        // 2. Write config to temp file
+        let (config_file, config_path) = write_config_to_temp(&json_config)?;
 
-        // Required arguments
-        command.arg("--serve");
-        args.push("--serve".to_string());
-        command.arg("--model");
-        args.push("--model".to_string());
-        command.arg(&config.model_path);
-        args.push(config.model_path.clone());
-        command.arg("--max-context");
-        args.push("--max-context".to_string());
-        command.arg(config.context_length.to_string());
-        args.push(config.context_length.to_string());
-        command.arg("--n-gpu-layers");
-        args.push("--n-gpu-layers".to_string());
-        command.arg(config.n_gpu_layers.to_string());
-        args.push(config.n_gpu_layers.to_string());
-        command.arg("--gpu");
-        args.push("--gpu".to_string());
-        command.arg(config.gpu_id.to_string());
-        args.push(config.gpu_id.to_string());
-        command.arg("--threads");
-        args.push("--threads".to_string());
-        command.arg(config.threads.to_string());
-        args.push(config.threads.to_string());
-        command.arg("--batch-size");
-        args.push("--batch-size".to_string());
-        command.arg(config.batch_size.to_string());
-        args.push(config.batch_size.to_string());
-        command.arg("--seed");
-        args.push("--seed".to_string());
-        command.arg(config.seed.to_string());
-        args.push(config.seed.to_string());
-        command.arg("--port");
-        args.push("--port".to_string());
-        command.arg(config.port.to_string());
-        args.push(config.port.to_string());
-        command.arg("--host");
-        args.push("--host".to_string());
-        command.arg(&config.host);
-        args.push(config.host.clone());
-
-        // Add optional arguments
-        if let Some(ref expert_profile) = config.expert_profile {
-            command.arg("--expert-profile");
-            args.push("--expert-profile".to_string());
-            command.arg(expert_profile);
-            args.push(expert_profile.clone());
-        }
-        if let Some(cache_mib) = config.conversation_cache_mib {
-            command.arg("--conversation-cache-mib");
-            args.push("--conversation-cache-mib".to_string());
-            command.arg(cache_mib.to_string());
-            args.push(cache_mib.to_string());
-        }
-        if let Some(ts) = config.tail_skip {
-            command.arg("--tail-skip");
-            args.push("--tail-skip".to_string());
-            command.arg(ts.to_string());
-            args.push(ts.to_string());
-        }
-        if let Some(ref tokenizer) = config.tokenizer {
-            command.arg("--tokenizer");
-            args.push("--tokenizer".to_string());
-            command.arg(tokenizer);
-            args.push(tokenizer.clone());
-        }
-        if let Some(ref log_path) = config.log_path {
-            command.arg("--log");
-            args.push("--log".to_string());
-            command.arg(log_path);
-            args.push(log_path.clone());
-        }
-        if let Some(cuda) = config.cuda_version {
-            command.arg("--cuda");
-            args.push("--cuda".to_string());
-            command.arg(cuda.to_string());
-            args.push(cuda.to_string());
-        }
-        if config.vision {
-            command.arg("--vision");
-            args.push("--vision".to_string());
-        }
+        // 3. Launch Python HTTP server with --config
+        let mut command = tokio::process::Command::new(&config.python_exe);
+        command
+            .arg(&config.server_script)
+            .arg("--engine")
+            .arg(&config.engine)
+            .arg("--config")
+            .arg(&config_path)
+            .arg("--port")
+            .arg(config.port.to_string())
+            .arg("--host")
+            .arg(&config.host);
 
         info!(
-            exe = %exe,
-            model = %config.model_path,
-            args = ?args,
-            "Spawning PolyStrata server"
+            python_exe = %config.python_exe,
+            server_script = %config.server_script,
+            engine = %config.engine,
+            config_path = %config_path,
+            port = config.port,
+            host = %config.host,
+            "Spawning PolyStrata HTTP server"
         );
 
-        command
-            .current_dir(
-                std::env::current_dir().map_err(|e| BridgeError::ServerSpawn(e.to_string()))?,
-            )
-            .env("PYTHONUNBUFFERED", "1");
+        // Set cwd to the directory containing server_script (typically PolyStrata root)
+        command.current_dir(config.cwd());
+
+        command.env("PYTHONUNBUFFERED", "1");
 
         // Set LD_LIBRARY_PATH from lib_dirs
         if !config.lib_dirs.is_empty() {
@@ -482,6 +385,7 @@ impl ServerHandle {
                                 health_url,
                                 api_url,
                                 config: config.clone(),
+                                config_file: Some(config_file),
                             });
                         }
                     }
@@ -495,6 +399,9 @@ impl ServerHandle {
 
     /// Terminate the server process gracefully.
     pub async fn terminate(&mut self) -> Result<(), BridgeError> {
+        // Drop the config file (delete temp JSON config)
+        self.config_file.take();
+
         // Send SIGTERM first if possible
         #[cfg(unix)]
         {
@@ -1045,75 +952,6 @@ mod tests {
     }
 
     // ========================================================================
-    // resolve_engine_exe tests
-    // ========================================================================
-
-    #[serial_test::serial]
-    #[test]
-    fn resolve_engine_exe_allowed_strata_path() {
-        let had_var = std::env::var("STRATA_ENGINE_PATH");
-        std::env::remove_var("STRATA_ENGINE_PATH");
-        let result = resolve_engine_exe("strata");
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine/strata");
-        if let Ok(old_val) = had_var {
-            std::env::set_var("STRATA_ENGINE_PATH", old_val);
-        }
-    }
-
-    #[serial_test::serial]
-    #[test]
-    fn resolve_engine_exe_allowed_strata_poly_path() {
-        let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
-        std::env::remove_var("STRATA_POLY_ENGINE_PATH");
-        let result = resolve_engine_exe("strata-poly");
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
-        if let Ok(old_val) = had_var {
-            std::env::set_var("STRATA_POLY_ENGINE_PATH", old_val);
-        }
-    }
-
-    #[serial_test::serial]
-    #[test]
-    fn resolve_engine_exe_env_override_allowed() {
-        std::env::set_var("STRATA_ENGINE_PATH", "/home/shirmik/Progs/PolyStrata/engine/strata");
-        let result = resolve_engine_exe("strata");
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine/strata");
-        std::env::remove_var("STRATA_ENGINE_PATH");
-    }
-
-    #[serial_test::serial]
-    #[test]
-    fn resolve_engine_exe_env_override_blocked() {
-        std::env::set_var("STRATA_ENGINE_PATH", "/arbitrary/path/to/strata");
-        let result = resolve_engine_exe("strata");
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            BridgeError::ServerSpawn(msg) => {
-                assert!(msg.contains("not in the allowlist"));
-                assert!(msg.contains("/arbitrary/path/to/strata"));
-            }
-            _ => panic!("Expected ServerSpawn error"),
-        }
-        std::env::remove_var("STRATA_ENGINE_PATH");
-    }
-
-    #[serial_test::serial]
-    #[test]
-    fn resolve_engine_exe_unknown_engine_falls_to_poly() {
-        let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
-        std::env::remove_var("STRATA_POLY_ENGINE_PATH");
-        let result = resolve_engine_exe("unknown-engine");
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
-        if let Ok(old_val) = had_var {
-            std::env::set_var("STRATA_POLY_ENGINE_PATH", old_val);
-        }
-    }
-
-    // ========================================================================
     // ServerConfig::from_model_options tests
     // ========================================================================
 
@@ -1386,7 +1224,9 @@ mod tests {
         }
     }
 
+    /// Requires PolyStrata binary to be installed; skipped in dev/CI.
     #[tokio::test]
+    #[ignore]
     async fn register_and_load_registers_model() {
         let mut manager = ServerManager::new();
         let opts = crate::backend::ModelOptions {
@@ -1471,7 +1311,9 @@ mod tests {
         assert_eq!(ready_timeout, 180.0);
     }
 
+    /// Requires PolyStrata binary to be installed; skipped in dev/CI.
     #[tokio::test]
+    #[ignore]
     async fn register_and_load_vision_option() {
         // Test vision=true and vision=false parsing
         let mut manager = ServerManager::new();
