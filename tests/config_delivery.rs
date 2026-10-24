@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use strata_localai_backend::server_manager::{
-    ServerConfig, build_polystrata_config, write_config_to_temp,
+    build_polystrata_config, write_config_to_temp, ServerConfig,
 };
 
 fn make_strata_config() -> ServerConfig {
@@ -50,8 +50,12 @@ fn config_delivery_strata_produces_valid_json() {
     assert!(json.get("vision").is_some());
 
     // Validate args contain required entries
-    let args: Vec<&str> = json["args"].as_array().unwrap()
-        .iter().map(|v| v.as_str().unwrap()).collect();
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
     assert!(args.contains(&"--native"));
     assert!(args.contains(&"/models/qwen3.8-flash-next-Q2_0-00001-of-00004.gguf"));
     assert!(args.contains(&"--max-context"));
@@ -74,8 +78,12 @@ fn config_delivery_strata_poly_produces_valid_json() {
 
     let json = build_polystrata_config(&config);
 
-    let args: Vec<&str> = json["args"].as_array().unwrap()
-        .iter().map(|v| v.as_str().unwrap()).collect();
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
     assert!(args.contains(&"--pack"));
     assert!(args.contains(&"--conversation-cache-mib"));
     assert!(args.contains(&"1024"));
@@ -139,8 +147,12 @@ fn config_delivery_strata_full_spec_compliance() {
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
 
     // Verify all args
-    let args: Vec<&str> = json["args"].as_array().unwrap()
-        .iter().map(|v| v.as_str().unwrap()).collect();
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
 
     // Required strata args
     assert!(args.contains(&"--native"));
@@ -208,8 +220,12 @@ fn config_delivery_strata_poly_full_spec_compliance() {
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
 
     // Verify args
-    let args: Vec<&str> = json["args"].as_array().unwrap()
-        .iter().map(|v| v.as_str().unwrap()).collect();
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
 
     // Required strata-poly args
     assert!(args.contains(&"--pack"));

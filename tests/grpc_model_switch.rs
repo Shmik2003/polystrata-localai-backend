@@ -1,7 +1,7 @@
+use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
-use strata_localai_backend::backend;
 use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {
@@ -18,10 +18,7 @@ async fn load_model_registers_before_spawn() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19999".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19999".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -41,10 +38,7 @@ async fn duplicate_load_model_returns_already_exists() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19998".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19998".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -57,10 +51,7 @@ async fn duplicate_load_model_returns_already_exists() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test2.gguf".to_string(),
-            options: vec![
-                "port:19997".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19997".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -83,10 +74,7 @@ async fn different_model_load_attempts_spawn() {
         .load_model(Request::new(backend::ModelOptions {
             model: "model-a".to_string(),
             model_path: "/tmp/model-a.gguf".to_string(),
-            options: vec![
-                "port:19996".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19996".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -97,10 +85,7 @@ async fn different_model_load_attempts_spawn() {
         .load_model(Request::new(backend::ModelOptions {
             model: "model-b".to_string(),
             model_path: "/tmp/model-b.gguf".to_string(),
-            options: vec![
-                "port:19995".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19995".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -123,10 +108,7 @@ async fn free_after_failed_load_does_not_panic() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19994".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19994".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;

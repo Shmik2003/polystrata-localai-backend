@@ -1,7 +1,7 @@
+use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
-use strata_localai_backend::backend;
 use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {
@@ -38,10 +38,7 @@ async fn predict_with_frequency_penalty_parses() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19993".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19993".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -72,10 +69,7 @@ async fn predict_with_min_p_parses() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19992".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19992".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -104,10 +98,7 @@ async fn predict_with_all_sampling_params_parses() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19991".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19991".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -143,10 +134,7 @@ async fn predict_with_empty_prompt_uses_default() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19990".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19990".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -174,10 +162,7 @@ async fn predict_with_messages_no_prompt() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19989".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19989".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;

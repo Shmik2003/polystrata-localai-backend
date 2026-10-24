@@ -69,9 +69,7 @@ impl BackendServiceImpl {
     }
 
     /// Create a new BackendServiceImpl with a shared manager Arc.
-    pub fn new_with_shared_manager(
-        server_manager: Arc<Mutex<ServerManager>>,
-    ) -> Self {
+    pub fn new_with_shared_manager(server_manager: Arc<Mutex<ServerManager>>) -> Self {
         Self {
             server_manager,
             metrics: Arc::new(Mutex::new(MetricsCollector::new())),
@@ -172,11 +170,7 @@ fn build_chat_request(
         Some(256)
     };
 
-    let seed = if opts.seed > 0 {
-        Some(opts.seed)
-    } else {
-        None
-    };
+    let seed = if opts.seed > 0 { Some(opts.seed) } else { None };
 
     let stop = if !opts.stop_prompts.is_empty() {
         Some(opts.stop_prompts.clone())
@@ -226,7 +220,10 @@ fn infer_model_family(config_file: &str) -> String {
         "lfm2moe".to_string()
     } else if config_file.contains("ornith") || config_file.contains("ornith1") {
         "ornith1.5".to_string()
-    } else if config_file.contains("tielcoder") || config_file.contains("tielcoder35") || config_file.contains("tiel") {
+    } else if config_file.contains("tielcoder")
+        || config_file.contains("tielcoder35")
+        || config_file.contains("tiel")
+    {
         "tielcoder35".to_string()
     } else if config_file.contains("minicpm") || config_file.contains("minicpmv") {
         "minicpmv4.7".to_string()
@@ -284,13 +281,25 @@ macro_rules! stub_stream {
 use std::task::{Context, Poll};
 
 stub_stream!(PredictStreamStream, backend::Reply);
-stub_stream!(AudioTranscriptionStreamStream, backend::TranscriptStreamResponse);
-stub_stream!(AudioTranscriptionLiveStream, backend::TranscriptLiveResponse);
+stub_stream!(
+    AudioTranscriptionStreamStream,
+    backend::TranscriptStreamResponse
+);
+stub_stream!(
+    AudioTranscriptionLiveStream,
+    backend::TranscriptLiveResponse
+);
 stub_stream!(TTSStreamStream, backend::Reply);
-stub_stream!(AudioTransformStreamStream, backend::AudioTransformFrameResponse);
+stub_stream!(
+    AudioTransformStreamStream,
+    backend::AudioTransformFrameResponse
+);
 stub_stream!(AudioToAudioStreamStream, backend::AudioToAudioResponse);
 stub_stream!(FineTuneProgressStream, backend::FineTuneProgressUpdate);
-stub_stream!(QuantizationProgressStream, backend::QuantizationProgressUpdate);
+stub_stream!(
+    QuantizationProgressStream,
+    backend::QuantizationProgressUpdate
+);
 stub_stream!(ForwardStream, backend::ForwardReply);
 
 // ============================================================================
@@ -299,8 +308,7 @@ stub_stream!(ForwardStream, backend::ForwardReply);
 
 #[tonic::async_trait]
 impl backend::backend_server::Backend for BackendServiceImpl {
-    type PredictStreamStream =
-        Pin<Box<dyn Stream<Item = Result<backend::Reply, Status>> + Send>>;
+    type PredictStreamStream = Pin<Box<dyn Stream<Item = Result<backend::Reply, Status>> + Send>>;
     type AudioTranscriptionStreamStream = AudioTranscriptionStreamStream;
     type AudioTranscriptionLiveStream = AudioTranscriptionLiveStream;
     type TTSStreamStream = TTSStreamStream;
@@ -320,7 +328,10 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         }))
     }
 
-    async fn free(&self, _request: Request<backend::HealthMessage>) -> Result<Response<backend::Result>, Status> {
+    async fn free(
+        &self,
+        _request: Request<backend::HealthMessage>,
+    ) -> Result<Response<backend::Result>, Status> {
         let mut manager = self.server_manager.lock().await;
 
         match manager.unload_model().await {
@@ -387,16 +398,13 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             let messages = chat_req.messages;
 
             // Extract system prompt if present
-            let system = messages
-                .iter()
-                .find(|m| m.role == "system")
-                .map(|m| {
-                    if let serde_json::Value::String(s) = &m.content {
-                        s.clone()
-                    } else {
-                        m.content.to_string()
-                    }
-                });
+            let system = messages.iter().find(|m| m.role == "system").map(|m| {
+                if let serde_json::Value::String(s) = &m.content {
+                    s.clone()
+                } else {
+                    m.content.to_string()
+                }
+            });
 
             let anthropic_messages: Vec<crate::anthropic::AnthropicMessage> = messages
                 .into_iter()
@@ -413,20 +421,16 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
             // Parse tools
             let tools = if let Some(tool_defs) = chat_req.tools {
-                let anthropic_tools: Result<Vec<_>, crate::anthropic::AnthropicError> =
-                    tool_defs
-                        .into_iter()
-                        .map(|td| {
-                            Ok(crate::anthropic::AnthropicTool {
-                                name: td.function.name,
-                                description: td.function.description.unwrap_or_default(),
-                                input_schema: td
-                                    .function
-                                    .parameters
-                                    .unwrap_or(serde_json::json!({})),
-                            })
+                let anthropic_tools: Result<Vec<_>, crate::anthropic::AnthropicError> = tool_defs
+                    .into_iter()
+                    .map(|td| {
+                        Ok(crate::anthropic::AnthropicTool {
+                            name: td.function.name,
+                            description: td.function.description.unwrap_or_default(),
+                            input_schema: td.function.parameters.unwrap_or(serde_json::json!({})),
                         })
-                        .collect();
+                    })
+                    .collect();
                 anthropic_tools.ok()
             } else {
                 None
@@ -491,7 +495,11 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             let elapsed = start.elapsed();
             let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
 
-            let prompt_tokens = response.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+            let prompt_tokens = response
+                .usage
+                .as_ref()
+                .map(|u| u.prompt_tokens)
+                .unwrap_or(0);
             let completion_tokens = response
                 .usage
                 .as_ref()
@@ -583,16 +591,13 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 let chat_req = build_chat_request(&opts, model_config.as_ref());
 
                 let messages = chat_req.messages;
-                let system = messages
-                    .iter()
-                    .find(|m| m.role == "system")
-                    .map(|m| {
-                        if let serde_json::Value::String(s) = &m.content {
-                            s.clone()
-                        } else {
-                            m.content.to_string()
-                        }
-                    });
+                let system = messages.iter().find(|m| m.role == "system").map(|m| {
+                    if let serde_json::Value::String(s) = &m.content {
+                        s.clone()
+                    } else {
+                        m.content.to_string()
+                    }
+                });
 
                 let anthropic_messages: Vec<crate::anthropic::AnthropicMessage> = messages
                     .into_iter()
@@ -638,19 +643,21 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                     anthropic_version: "vertex-2023-10-16".to_string(),
                 };
 
-                let mut stream_rx =
-                    match http_client.anthropic_completion_stream(&anthropic_req).await {
-                        Ok(rx) => rx,
-                        Err(e) => {
-                            let _ = tx
-                                .send(Err(Status::internal(format!(
-                                    "Anthropic HTTP request failed: {}",
-                                    e
-                                ))))
-                                .await;
-                            return;
-                        }
-                    };
+                let mut stream_rx = match http_client
+                    .anthropic_completion_stream(&anthropic_req)
+                    .await
+                {
+                    Ok(rx) => rx,
+                    Err(e) => {
+                        let _ = tx
+                            .send(Err(Status::internal(format!(
+                                "Anthropic HTTP request failed: {}",
+                                e
+                            ))))
+                            .await;
+                        return;
+                    }
+                };
 
                 while let Some(chunk_result) = stream_rx.recv().await {
                     match chunk_result {
@@ -789,7 +796,11 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 }
 
                 // Record final metrics (service's shared collector handles this)
-                let _ = (total_prompt_tokens, total_completion_tokens, start.elapsed());
+                let _ = (
+                    total_prompt_tokens,
+                    total_completion_tokens,
+                    start.elapsed(),
+                );
             }
         });
 
@@ -805,10 +816,14 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Validate required fields
         if opts.model.is_empty() {
-            return Err(Status::invalid_argument("Model name is required".to_string()));
+            return Err(Status::invalid_argument(
+                "Model name is required".to_string(),
+            ));
         }
         if opts.model_path.is_empty() {
-            return Err(Status::invalid_argument("ModelPath is required".to_string()));
+            return Err(Status::invalid_argument(
+                "ModelPath is required".to_string(),
+            ));
         }
 
         let mut manager = self.server_manager.lock().await;
@@ -911,7 +926,9 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 layout: embedding_layout,
             }))
         } else {
-            Err(Status::internal("No embedding data in response".to_string()))
+            Err(Status::internal(
+                "No embedding data in response".to_string(),
+            ))
         }
     }
 
@@ -927,35 +944,45 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         &self,
         _request: Request<backend::GenerateImageRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("GenerateImage: pure LLM backend, no image generation engine"))
+        Err(Status::unimplemented(
+            "GenerateImage: pure LLM backend, no image generation engine",
+        ))
     }
 
     async fn upscale_image(
         &self,
         _request: Request<backend::UpscaleImageRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("UpscaleImage: pure LLM backend, no image upscaling engine"))
+        Err(Status::unimplemented(
+            "UpscaleImage: pure LLM backend, no image upscaling engine",
+        ))
     }
 
     async fn generate_video(
         &self,
         _request: Request<backend::GenerateVideoRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("GenerateVideo: pure LLM backend, no video generation engine"))
+        Err(Status::unimplemented(
+            "GenerateVideo: pure LLM backend, no video generation engine",
+        ))
     }
 
     async fn generate3_d(
         &self,
         _request: Request<backend::Generate3DRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("Generate3D: pure LLM backend, no 3D generation engine"))
+        Err(Status::unimplemented(
+            "Generate3D: pure LLM backend, no 3D generation engine",
+        ))
     }
 
     async fn animate3_d(
         &self,
         _request: Request<backend::Animate3DRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("Animate3D: pure LLM backend, no 3D animation engine"))
+        Err(Status::unimplemented(
+            "Animate3D: pure LLM backend, no 3D animation engine",
+        ))
     }
 
     // ==========================================================================
@@ -969,53 +996,72 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         &self,
         _request: Request<backend::TranscriptRequest>,
     ) -> Result<Response<backend::TranscriptResult>, Status> {
-        Err(Status::unimplemented("AudioTranscription: pure LLM backend, no ASR engine"))
+        Err(Status::unimplemented(
+            "AudioTranscription: pure LLM backend, no ASR engine",
+        ))
     }
 
     async fn audio_transcription_stream(
         &self,
         _request: Request<backend::TranscriptRequest>,
     ) -> Result<Response<Self::AudioTranscriptionStreamStream>, Status> {
-        Err(Status::unimplemented("AudioTranscriptionStream: pure LLM backend, no ASR engine"))
+        Err(Status::unimplemented(
+            "AudioTranscriptionStream: pure LLM backend, no ASR engine",
+        ))
     }
 
     async fn audio_transcription_live(
         &self,
         _request: Request<Streaming<backend::TranscriptLiveRequest>>,
     ) -> Result<Response<Self::AudioTranscriptionLiveStream>, Status> {
-        Err(Status::unimplemented("AudioTranscriptionLive: pure LLM backend, no ASR engine"))
+        Err(Status::unimplemented(
+            "AudioTranscriptionLive: pure LLM backend, no ASR engine",
+        ))
     }
 
-    async fn tts(&self, _request: Request<backend::TtsRequest>) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("TTS: pure LLM backend, no speech synthesis engine"))
+    async fn tts(
+        &self,
+        _request: Request<backend::TtsRequest>,
+    ) -> Result<Response<backend::Result>, Status> {
+        Err(Status::unimplemented(
+            "TTS: pure LLM backend, no speech synthesis engine",
+        ))
     }
 
     async fn tts_stream(
         &self,
         _request: Request<backend::TtsRequest>,
     ) -> Result<Response<Self::TTSStreamStream>, Status> {
-        Err(Status::unimplemented("TTSStream: pure LLM backend, no speech synthesis engine"))
+        Err(Status::unimplemented(
+            "TTSStream: pure LLM backend, no speech synthesis engine",
+        ))
     }
 
     async fn sound_generation(
         &self,
         _request: Request<backend::SoundGenerationRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("SoundGeneration: pure LLM backend, no audio engine"))
+        Err(Status::unimplemented(
+            "SoundGeneration: pure LLM backend, no audio engine",
+        ))
     }
 
     async fn tokenize_string(
         &self,
         _request: Request<backend::PredictOptions>,
     ) -> Result<Response<backend::TokenizationResponse>, Status> {
-        Err(Status::unimplemented("TokenizeString: pure LLM backend, no tokenizer"))
+        Err(Status::unimplemented(
+            "TokenizeString: pure LLM backend, no tokenizer",
+        ))
     }
 
     async fn detokenize(
         &self,
         _request: Request<backend::DetokenizeRequest>,
     ) -> Result<Response<backend::DetokenizeResponse>, Status> {
-        Err(Status::unimplemented("Detokenize: pure LLM backend, no tokenizer"))
+        Err(Status::unimplemented(
+            "Detokenize: pure LLM backend, no tokenizer",
+        ))
     }
 
     async fn status(
@@ -1032,54 +1078,76 @@ impl backend::backend_server::Backend for BackendServiceImpl {
     // Returning UNIMPLEMENTED tells LocalAI to route these requests elsewhere.
     // ==========================================================================
 
-    async fn detect(&self, _request: Request<backend::DetectOptions>) -> Result<Response<backend::DetectResponse>, Status> {
-        Err(Status::unimplemented("Detect: pure LLM backend, no detection engine"))
+    async fn detect(
+        &self,
+        _request: Request<backend::DetectOptions>,
+    ) -> Result<Response<backend::DetectResponse>, Status> {
+        Err(Status::unimplemented(
+            "Detect: pure LLM backend, no detection engine",
+        ))
     }
 
     async fn sound_detection(
         &self,
         _request: Request<backend::SoundDetectionRequest>,
     ) -> Result<Response<backend::SoundDetectionResponse>, Status> {
-        Err(Status::unimplemented("SoundDetection: pure LLM backend, no audio engine"))
+        Err(Status::unimplemented(
+            "SoundDetection: pure LLM backend, no audio engine",
+        ))
     }
 
-    async fn depth(&self, _request: Request<backend::DepthRequest>) -> Result<Response<backend::DepthResponse>, Status> {
-        Err(Status::unimplemented("Depth: pure LLM backend, no depth estimation engine"))
+    async fn depth(
+        &self,
+        _request: Request<backend::DepthRequest>,
+    ) -> Result<Response<backend::DepthResponse>, Status> {
+        Err(Status::unimplemented(
+            "Depth: pure LLM backend, no depth estimation engine",
+        ))
     }
 
     async fn face_verify(
         &self,
         _request: Request<backend::FaceVerifyRequest>,
     ) -> Result<Response<backend::FaceVerifyResponse>, Status> {
-        Err(Status::unimplemented("FaceVerify: pure LLM backend, no face recognition engine"))
+        Err(Status::unimplemented(
+            "FaceVerify: pure LLM backend, no face recognition engine",
+        ))
     }
 
     async fn face_analyze(
         &self,
         _request: Request<backend::FaceAnalyzeRequest>,
     ) -> Result<Response<backend::FaceAnalyzeResponse>, Status> {
-        Err(Status::unimplemented("FaceAnalyze: pure LLM backend, no face recognition engine"))
+        Err(Status::unimplemented(
+            "FaceAnalyze: pure LLM backend, no face recognition engine",
+        ))
     }
 
     async fn voice_verify(
         &self,
         _request: Request<backend::VoiceVerifyRequest>,
     ) -> Result<Response<backend::VoiceVerifyResponse>, Status> {
-        Err(Status::unimplemented("VoiceVerify: pure LLM backend, no speaker recognition engine"))
+        Err(Status::unimplemented(
+            "VoiceVerify: pure LLM backend, no speaker recognition engine",
+        ))
     }
 
     async fn voice_analyze(
         &self,
         _request: Request<backend::VoiceAnalyzeRequest>,
     ) -> Result<Response<backend::VoiceAnalyzeResponse>, Status> {
-        Err(Status::unimplemented("VoiceAnalyze: pure LLM backend, no speaker recognition engine"))
+        Err(Status::unimplemented(
+            "VoiceAnalyze: pure LLM backend, no speaker recognition engine",
+        ))
     }
 
     async fn voice_embed(
         &self,
         _request: Request<backend::VoiceEmbedRequest>,
     ) -> Result<Response<backend::VoiceEmbedResponse>, Status> {
-        Err(Status::unimplemented("VoiceEmbed: pure LLM backend, no speaker recognition engine"))
+        Err(Status::unimplemented(
+            "VoiceEmbed: pure LLM backend, no speaker recognition engine",
+        ))
     }
 
     async fn stores_set(
@@ -1264,7 +1332,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 presence_penalty: None,
                 min_p: None,
                 frequency_penalty: None,
-                logprobs: Some(1), // Request logprobs for the generated token
+                logprobs: Some(1),     // Request logprobs for the generated token
                 top_logprobs: Some(1), // Request top-1 logprob
             };
 
@@ -1404,9 +1472,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
                 "<|tool_call_begin|>",
                 "<|tool_call_end|>",
             ),
-            "glm5-next" => {
-                create_tool_format("json_native", "[TOOL_CALLS]", "", "", "")
-            }
+            "glm5-next" => create_tool_format("json_native", "[TOOL_CALLS]", "", "", ""),
             _ => create_tool_format("json_native", "<tool_call>", "</tool_call>", "", ""),
         };
 
@@ -1431,53 +1497,72 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         &self,
         _request: Request<backend::TokenClassifyRequest>,
     ) -> Result<Response<backend::TokenClassifyResponse>, Status> {
-        Err(Status::unimplemented("TokenClassify: pure LLM backend, no NER engine"))
+        Err(Status::unimplemented(
+            "TokenClassify: pure LLM backend, no NER engine",
+        ))
     }
 
-    async fn vad(&self, _request: Request<backend::VadRequest>) -> Result<Response<backend::VadResponse>, Status> {
-        Err(Status::unimplemented("VAD: pure LLM backend, no voice activity detection engine"))
+    async fn vad(
+        &self,
+        _request: Request<backend::VadRequest>,
+    ) -> Result<Response<backend::VadResponse>, Status> {
+        Err(Status::unimplemented(
+            "VAD: pure LLM backend, no voice activity detection engine",
+        ))
     }
 
     async fn diarize(
         &self,
         _request: Request<backend::DiarizeRequest>,
     ) -> Result<Response<backend::DiarizeResponse>, Status> {
-        Err(Status::unimplemented("Diarize: pure LLM backend, no speaker diarization engine"))
+        Err(Status::unimplemented(
+            "Diarize: pure LLM backend, no speaker diarization engine",
+        ))
     }
 
     async fn audio_encode(
         &self,
         _request: Request<backend::AudioEncodeRequest>,
     ) -> Result<Response<backend::AudioEncodeResult>, Status> {
-        Err(Status::unimplemented("AudioEncode: pure LLM backend, no audio codec"))
+        Err(Status::unimplemented(
+            "AudioEncode: pure LLM backend, no audio codec",
+        ))
     }
 
     async fn audio_decode(
         &self,
         _request: Request<backend::AudioDecodeRequest>,
     ) -> Result<Response<backend::AudioDecodeResult>, Status> {
-        Err(Status::unimplemented("AudioDecode: pure LLM backend, no audio codec"))
+        Err(Status::unimplemented(
+            "AudioDecode: pure LLM backend, no audio codec",
+        ))
     }
 
     async fn audio_transform(
         &self,
         _request: Request<backend::AudioTransformRequest>,
     ) -> Result<Response<backend::AudioTransformResult>, Status> {
-        Err(Status::unimplemented("AudioTransform: pure LLM backend, no audio processing engine"))
+        Err(Status::unimplemented(
+            "AudioTransform: pure LLM backend, no audio processing engine",
+        ))
     }
 
     async fn audio_transform_stream(
         &self,
         _request: Request<Streaming<backend::AudioTransformFrameRequest>>,
     ) -> Result<Response<Self::AudioTransformStreamStream>, Status> {
-        Err(Status::unimplemented("AudioTransformStream: pure LLM backend, no audio processing engine"))
+        Err(Status::unimplemented(
+            "AudioTransformStream: pure LLM backend, no audio processing engine",
+        ))
     }
 
     async fn audio_to_audio_stream(
         &self,
         _request: Request<Streaming<backend::AudioToAudioRequest>>,
     ) -> Result<Response<Self::AudioToAudioStreamStream>, Status> {
-        Err(Status::unimplemented("AudioToAudioStream: pure LLM backend, no speech-to-speech engine"))
+        Err(Status::unimplemented(
+            "AudioToAudioStream: pure LLM backend, no speech-to-speech engine",
+        ))
     }
 
     // ==========================================================================
@@ -1491,63 +1576,81 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         &self,
         _request: Request<backend::FineTuneRequest>,
     ) -> Result<Response<backend::FineTuneJobResult>, Status> {
-        Err(Status::unimplemented("StartFineTune: pure LLM backend, no training engine"))
+        Err(Status::unimplemented(
+            "StartFineTune: pure LLM backend, no training engine",
+        ))
     }
 
     async fn fine_tune_progress(
         &self,
         _request: Request<backend::FineTuneProgressRequest>,
     ) -> Result<Response<Self::FineTuneProgressStream>, Status> {
-        Err(Status::unimplemented("FineTuneProgress: pure LLM backend, no training engine"))
+        Err(Status::unimplemented(
+            "FineTuneProgress: pure LLM backend, no training engine",
+        ))
     }
 
     async fn stop_fine_tune(
         &self,
         _request: Request<backend::FineTuneStopRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("StopFineTune: pure LLM backend, no training engine"))
+        Err(Status::unimplemented(
+            "StopFineTune: pure LLM backend, no training engine",
+        ))
     }
 
     async fn list_checkpoints(
         &self,
         _request: Request<backend::ListCheckpointsRequest>,
     ) -> Result<Response<backend::ListCheckpointsResponse>, Status> {
-        Err(Status::unimplemented("ListCheckpoints: pure LLM backend, no training engine"))
+        Err(Status::unimplemented(
+            "ListCheckpoints: pure LLM backend, no training engine",
+        ))
     }
 
     async fn export_model(
         &self,
         _request: Request<backend::ExportModelRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("ExportModel: pure LLM backend, no model export"))
+        Err(Status::unimplemented(
+            "ExportModel: pure LLM backend, no model export",
+        ))
     }
 
     async fn start_quantization(
         &self,
         _request: Request<backend::QuantizationRequest>,
     ) -> Result<Response<backend::QuantizationJobResult>, Status> {
-        Err(Status::unimplemented("StartQuantization: pure LLM backend, no quantization engine"))
+        Err(Status::unimplemented(
+            "StartQuantization: pure LLM backend, no quantization engine",
+        ))
     }
 
     async fn quantization_progress(
         &self,
         _request: Request<backend::QuantizationProgressRequest>,
     ) -> Result<Response<Self::QuantizationProgressStream>, Status> {
-        Err(Status::unimplemented("QuantizationProgress: pure LLM backend, no quantization engine"))
+        Err(Status::unimplemented(
+            "QuantizationProgress: pure LLM backend, no quantization engine",
+        ))
     }
 
     async fn stop_quantization(
         &self,
         _request: Request<backend::QuantizationStopRequest>,
     ) -> Result<Response<backend::Result>, Status> {
-        Err(Status::unimplemented("StopQuantization: pure LLM backend, no quantization engine"))
+        Err(Status::unimplemented(
+            "StopQuantization: pure LLM backend, no quantization engine",
+        ))
     }
 
     async fn forward(
         &self,
         _request: Request<Streaming<backend::ForwardRequest>>,
     ) -> Result<Response<Self::ForwardStream>, Status> {
-        Err(Status::unimplemented("Forward: pure LLM backend, not a cloud proxy"))
+        Err(Status::unimplemented(
+            "Forward: pure LLM backend, not a cloud proxy",
+        ))
     }
 }
 
@@ -1889,11 +1992,11 @@ mod tests {
 
         // Mixed: some params zero (produce None), some non-zero (produce Some)
         let opts = backend::PredictOptions {
-            temperature: 0.0,      // zero → None
-            top_p: 0.8,            // non-zero → Some(0.8)
-            top_k: 0,              // zero → None
-            min_p: 0.1,            // non-zero → Some(0.1)
-            penalty: 0.0,          // zero → None
+            temperature: 0.0,       // zero → None
+            top_p: 0.8,             // non-zero → Some(0.8)
+            top_k: 0,               // zero → None
+            min_p: 0.1,             // non-zero → Some(0.1)
+            penalty: 0.0,           // zero → None
             frequency_penalty: 0.3, // non-zero → Some(0.3)
             tokens: 0,
             ..Default::default()
@@ -1907,6 +2010,10 @@ mod tests {
         assert_eq!(req.top_k, None, "top_k should be None (zero)");
         assert_eq!(req.min_p, Some(0.1), "min_p should use predict override");
         assert_eq!(req.presence_penalty, None, "penalty should be None (zero)");
-        assert_eq!(req.frequency_penalty, Some(0.3), "frequency_penalty should use predict override");
+        assert_eq!(
+            req.frequency_penalty,
+            Some(0.3),
+            "frequency_penalty should use predict override"
+        );
     }
 }

@@ -10,13 +10,9 @@ use tracing::{info, warn};
 #[tokio::main]
 async fn main() {
     // Set up file logging
-    let log_file = std::env::var("LOG_FILE")
-        .unwrap_or_else(|_| "server.log".to_string());
+    let log_file = std::env::var("LOG_FILE").unwrap_or_else(|_| "server.log".to_string());
 
-    let file_appender = tracing_appender::rolling::never(
-        std::path::Path::new("."),
-        &log_file,
-    );
+    let file_appender = tracing_appender::rolling::never(std::path::Path::new("."), &log_file);
     let (non_blocking, _file_guard) = tracing_appender::non_blocking(file_appender);
 
     tracing_subscriber::fmt()
@@ -38,14 +34,12 @@ async fn main() {
         Arc::new(tokio::sync::Mutex::new(server_manager));
 
     // Create gRPC service with shared manager
-    let service =
-        strata_localai_backend::grpc::server::BackendServiceImpl::new_with_shared_manager(
-            shared_manager.clone(),
-        );
+    let service = strata_localai_backend::grpc::server::BackendServiceImpl::new_with_shared_manager(
+        shared_manager.clone(),
+    );
 
     // Bind to address
-    let listen_addr = std::env::var("LISTEN_ADDR")
-        .unwrap_or_else(|_| "0.0.0.0:50051".to_string());
+    let listen_addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:50051".to_string());
     let addr: SocketAddr = match listen_addr.parse() {
         Ok(a) => a,
         Err(e) => {
@@ -69,6 +63,8 @@ async fn main() {
 
     let health_monitor = HealthMonitor::new(shared_manager);
 
+    let health_client = reqwest::Client::new();
+
     tokio::spawn(async move {
         let mut interval =
             tokio::time::interval(std::time::Duration::from_secs(health_check_interval));
@@ -77,7 +73,7 @@ async fn main() {
 
             if let Some((_name, handle)) = health_monitor.active_server() {
                 let health_url = handle.health_url.clone();
-                match reqwest::get(&health_url).await {
+                match health_client.get(&health_url).send().await {
                     Ok(resp) if resp.status().is_success() => {
                         let body = resp.text().await.unwrap_or_default();
                         if body.contains("\"loaded\"") && body.contains("true") {

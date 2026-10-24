@@ -1,7 +1,7 @@
+use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
-use strata_localai_backend::backend;
 use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {

@@ -8,9 +8,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use crate::http_client::{
-    ChatCompletionResponse, ChatMessage, FunctionDef, ToolDef,
-};
+use crate::http_client::{ChatCompletionResponse, ChatMessage, FunctionDef, ToolDef};
 
 /// An Anthropic API request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -189,9 +187,7 @@ pub fn openai_response_to_anthropic(response: &ChatCompletionResponse) -> Anthro
 
     let text = &choice.message.content;
     if !text.is_empty() {
-        content_blocks.push(AnthropicContentBlock::Text {
-            text: text.clone(),
-        });
+        content_blocks.push(AnthropicContentBlock::Text { text: text.clone() });
     }
 
     if let Some(tool_calls) = &choice.message.tool_calls {
@@ -199,9 +195,8 @@ pub fn openai_response_to_anthropic(response: &ChatCompletionResponse) -> Anthro
             content_blocks.push(AnthropicContentBlock::ToolUse {
                 id: tc.id.clone(),
                 name: tc.function.name.clone(),
-                input: serde_json::from_str(&tc.function.arguments).unwrap_or_else(|_| {
-                    serde_json::json!({"error": "invalid arguments"})
-                }),
+                input: serde_json::from_str(&tc.function.arguments)
+                    .unwrap_or_else(|_| serde_json::json!({"error": "invalid arguments"})),
             });
         }
     }
@@ -274,9 +269,7 @@ mod tests {
         assert_eq!(result[0].role, "system");
         assert_eq!(
             result[0].content,
-            serde_json::Value::String(
-                "You are a helpful assistant.".to_string()
-            )
+            serde_json::Value::String("You are a helpful assistant.".to_string())
         );
         assert_eq!(result[1].role, "user");
         assert_eq!(
@@ -402,12 +395,7 @@ mod tests {
         assert_eq!(anthropic.role, "assistant");
         assert_eq!(anthropic.stop_reason, "tool_calls");
         assert_eq!(anthropic.content.len(), 1);
-        if let AnthropicContentBlock::ToolUse {
-            id,
-            name,
-            input,
-        } = &anthropic.content[0]
-        {
+        if let AnthropicContentBlock::ToolUse { id, name, input } = &anthropic.content[0] {
             assert_eq!(id, "call-001");
             assert_eq!(name, "get_weather");
             assert_eq!(input["location"], "London");

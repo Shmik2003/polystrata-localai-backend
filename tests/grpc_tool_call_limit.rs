@@ -1,7 +1,7 @@
+use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
-use strata_localai_backend::backend;
 use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {
@@ -11,7 +11,9 @@ fn make_service() -> BackendServiceImpl {
 
 fn make_tools_json(count: u32) -> String {
     let tools: Vec<String> = (0..count)
-        .map(|i| format!(r#"{{"type":"function","function":{{"name":"tool_{i}","parameters":{{}}}}}}"#))
+        .map(|i| {
+            format!(r#"{{"type":"function","function":{{"name":"tool_{i}","parameters":{{}}}}}}"#)
+        })
         .collect();
     format!("[{}]", tools.join(","))
 }

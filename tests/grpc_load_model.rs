@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
+use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
-use strata_localai_backend::backend;
 use tonic::Request;
 
 fn make_service() -> BackendServiceImpl {
@@ -92,10 +92,7 @@ async fn load_model_invalid_port_returns_invalid_argument() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:notanumber".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:notanumber".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -140,10 +137,7 @@ async fn load_model_no_engine_binary_returns_internal() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19999".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19999".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -343,10 +337,7 @@ async fn load_model_with_context_size() {
             model: "context-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
             context_size: 32768,
-            options: vec![
-                "port:19991".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19991".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -368,10 +359,7 @@ async fn load_model_with_gpu_layers() {
             model_path: "/tmp/test.gguf".to_string(),
             ngpu_layers: -1,
             main_gpu: "0".to_string(),
-            options: vec![
-                "port:19990".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19990".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -393,10 +381,7 @@ async fn load_model_with_threads_and_batch() {
             model_path: "/tmp/test.gguf".to_string(),
             threads: 16,
             n_batch: 1024,
-            options: vec![
-                "port:19989".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19989".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -417,10 +402,7 @@ async fn load_model_with_seed() {
             model: "seed-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
             seed: 12345,
-            options: vec![
-                "port:19988".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19988".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -443,10 +425,7 @@ async fn load_model_with_env_vars() {
             model: "env-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
             env_vars,
-            options: vec![
-                "port:19987".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19987".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;

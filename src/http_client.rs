@@ -357,11 +357,15 @@ impl PolyStrataHttpClient {
                 let body = match resp.text().await {
                     Ok(b) => b,
                     Err(e) => {
-                        let _ = tx.send(Err(BridgeError::SSEParseError(e.to_string()))).await;
+                        let _ = tx
+                            .send(Err(BridgeError::SSEParseError(e.to_string())))
+                            .await;
                         return;
                     }
                 };
-                let _ = tx.send(Err(BridgeError::HttpError(status.as_u16(), body))).await;
+                let _ = tx
+                    .send(Err(BridgeError::HttpError(status.as_u16(), body)))
+                    .await;
                 return;
             }
 
@@ -393,7 +397,9 @@ impl PolyStrataHttpClient {
                                 let _ = tx.send(Ok(chunk_data)).await;
                             }
                             Err(e) => {
-                                let _ = tx.send(Err(BridgeError::SSEParseError(e.to_string()))).await;
+                                let _ = tx
+                                    .send(Err(BridgeError::SSEParseError(e.to_string())))
+                                    .await;
                             }
                         }
                     }
@@ -576,9 +582,7 @@ impl AnthropicSSEEvent {
             "content_block_delta" => {
                 if let Some(delta) = &self.delta {
                     if let Some(text) = &delta.text {
-                        return Some(AnthropicStreamChunk::TextDelta {
-                            text: text.clone(),
-                        });
+                        return Some(AnthropicStreamChunk::TextDelta { text: text.clone() });
                     }
                     // Tool input delta
                     if let Some(input) = &delta.input {
@@ -598,7 +602,7 @@ impl AnthropicSSEEvent {
             "content_block_start" => {
                 if let Some(block) = &self.content_block {
                     if block.event_type == "tool_use" {
-                        // Store the tool name in the content_block so it can be 
+                        // Store the tool name in the content_block so it can be
                         // referenced in subsequent delta events via the delta.name field
                         return None;
                     }
@@ -680,5 +684,4 @@ mod tests {
         assert_eq!(resp.choices[0].message.content, "Hello!".to_string());
         assert_eq!(resp.usage.unwrap().prompt_tokens, 10);
     }
-
 }

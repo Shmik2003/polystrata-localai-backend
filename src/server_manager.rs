@@ -325,7 +325,9 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
 ///
 /// The temp file is located in the OS temp directory. It will be deleted
 /// when the NamedTempFile is dropped.
-pub fn write_config_to_temp(config: &serde_json::Value) -> Result<(tempfile::NamedTempFile, String), BridgeError> {
+pub fn write_config_to_temp(
+    config: &serde_json::Value,
+) -> Result<(tempfile::NamedTempFile, String), BridgeError> {
     let json_str = serde_json::to_string_pretty(config)
         .map_err(|e| BridgeError::ConfigBuild(format!("Failed to serialize config: {e}")))?;
 
@@ -334,8 +336,9 @@ pub fn write_config_to_temp(config: &serde_json::Value) -> Result<(tempfile::Nam
 
     let path = tmpfile.path().to_string_lossy().to_string();
 
-    std::fs::write(&path, &json_str)
-        .map_err(|e| BridgeError::ConfigBuild(format!("Failed to write config to temp file: {e}")))?;
+    std::fs::write(&path, &json_str).map_err(|e| {
+        BridgeError::ConfigBuild(format!("Failed to write config to temp file: {e}"))
+    })?;
 
     Ok((tmpfile, path))
 }
@@ -419,6 +422,11 @@ impl ServerHandle {
         let start = std::time::Instant::now();
         let timeout = std::time::Duration::from_secs_f64(config.ready_timeout_secs);
 
+        let health_client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .map_err(|e| BridgeError::HealthCheck(format!("Failed to build health client: {e}")))?;
+
         loop {
             if start.elapsed() > timeout {
                 let _ = process.kill().await;
@@ -428,11 +436,13 @@ impl ServerHandle {
                 )));
             }
 
-            match reqwest::get(&health_url).await {
+            match health_client.get(&health_url).send().await {
                 Ok(resp) => {
                     if resp.status().is_success() {
                         let body = resp.text().await.map_err(|e| {
-                            crate::error::BridgeError::HealthCheck(format!("Failed to read health body: {e}"))
+                            crate::error::BridgeError::HealthCheck(format!(
+                                "Failed to read health body: {e}"
+                            ))
                         })?;
                         if body.contains("\"loaded\"") && body.contains("true") {
                             info!(
@@ -474,11 +484,8 @@ impl ServerHandle {
                     .await;
 
                 // Wait for process to exit gracefully
-                match tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    self.process.wait(),
-                )
-                .await
+                match tokio::time::timeout(std::time::Duration::from_secs(30), self.process.wait())
+                    .await
                 {
                     Ok(result) => match result {
                         Ok(status) => {
@@ -569,16 +576,23 @@ impl ServerManager {
         let options = parse_options(&opts.options)?;
 
         // Extract required fields from Options
-        let port: u16 = options.get("port")
-            .ok_or_else(|| BridgeError::InvalidOptionsEntry("port is required in Options".to_string()))?
+        let port: u16 = options
+            .get("port")
+            .ok_or_else(|| {
+                BridgeError::InvalidOptionsEntry("port is required in Options".to_string())
+            })?
             .parse()
-            .map_err(|_| BridgeError::InvalidOptionsEntry("Invalid port value in Options".to_string()))?;
+            .map_err(|_| {
+                BridgeError::InvalidOptionsEntry("Invalid port value in Options".to_string())
+            })?;
 
-        let host = options.get("host")
-            .ok_or_else(|| BridgeError::InvalidOptionsEntry("host is required in Options".to_string()))?;
+        let host = options.get("host").ok_or_else(|| {
+            BridgeError::InvalidOptionsEntry("host is required in Options".to_string())
+        })?;
 
         // Extract optional fields
-        let engine = options.get("engine")
+        let engine = options
+            .get("engine")
             .map(String::from)
             .unwrap_or_else(|| "strata-poly".to_string());
 
@@ -586,46 +600,53 @@ impl ServerManager {
         let engine = resolve_engine_exe(&engine)
             .map_err(|e| BridgeError::ConfigValidation(e.to_string()))?;
 
-        let ready_timeout_secs: f64 = options.get("ready_timeout_secs")
+        let ready_timeout_secs: f64 = options
+            .get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())
             .unwrap_or(180.0);
 
         let expert_profile = options.get("expert_profile").cloned();
-        let conversation_cache_mib = options.get("conversation_cache_mib")
+        let conversation_cache_mib = options
+            .get("conversation_cache_mib")
             .and_then(|v| v.parse().ok());
-        let tail_skip = options.get("tail_skip")
-            .and_then(|v| v.parse().ok());
+        let tail_skip = options.get("tail_skip").and_then(|v| v.parse().ok());
         let tokenizer = options.get("tokenizer").cloned();
 
         // lib_dirs is colon-separated (path components may contain colons on Windows)
-        let lib_dirs: Vec<String> = options.get("lib_dirs")
+        let lib_dirs: Vec<String> = options
+            .get("lib_dirs")
             .map(|v| v.split(':').map(String::from).collect())
             .unwrap_or_default();
 
         let log_path = options.get("log").cloned();
-        let cuda_version = options.get("cuda")
-            .and_then(|v| v.parse().ok());
+        let cuda_version = options.get("cuda").and_then(|v| v.parse().ok());
 
-        let vision = options.get("vision")
+        let vision = options
+            .get("vision")
             .map(|v| v == "true" || v == "1")
             .unwrap_or(false);
 
-        let python_exe = options.get("python_exe")
+        let python_exe = options
+            .get("python_exe")
             .map(String::from)
             .unwrap_or_else(|| "python3".to_string());
 
-        let server_script = options.get("server_script")
+        let server_script = options
+            .get("server_script")
             .map(String::from)
             .unwrap_or_else(|| "serve/server.py".to_string());
 
         // Strata-specific optional args
-        let mtp_layers = options.get("mtp_layers")
+        let mtp_layers = options
+            .get("mtp_layers")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        let spec_layers = options.get("spec_layers")
+        let spec_layers = options
+            .get("spec_layers")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        let spec_min_p = options.get("spec_min_p")
+        let spec_min_p = options
+            .get("spec_min_p")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.0);
 
@@ -657,30 +678,47 @@ impl ServerManager {
 
         // Build ServerConfig
         let config = ServerConfig::from_model_options(
-            opts, &options, port, host, &engine, ready_timeout_secs,
-            expert_profile, conversation_cache_mib, tail_skip, tokenizer,
-            lib_dirs, log_path, cuda_version, vision,
-            mtp_layers, spec_layers, spec_min_p,
-            python_exe, server_script,
+            opts,
+            &options,
+            port,
+            host,
+            &engine,
+            ready_timeout_secs,
+            expert_profile,
+            conversation_cache_mib,
+            tail_skip,
+            tokenizer,
+            lib_dirs,
+            log_path,
+            cuda_version,
+            vision,
+            mtp_layers,
+            spec_layers,
+            spec_min_p,
+            python_exe,
+            server_script,
         );
 
         // Check for duplicate (already loaded model with same name)
         if let Some((current_name, _)) = &self.active_server {
             if current_name == model_name {
                 return Err(BridgeError::AlreadyExists(format!(
-                    "Model '{}' is already loaded", model_name
+                    "Model '{}' is already loaded",
+                    model_name
                 )));
             }
         }
         // Also check if model is already registered (may have failed to spawn previously)
         if self.models.contains_key(model_name) {
             return Err(BridgeError::AlreadyExists(format!(
-                "Model '{}' is already loaded", model_name
+                "Model '{}' is already loaded",
+                model_name
             )));
         }
 
         // Register the model
-        self.models.insert(config.model_name.clone(), config.clone());
+        self.models
+            .insert(config.model_name.clone(), config.clone());
 
         // If a different model is loaded, unload it first
         if let Some((current_name, _)) = &self.active_server {
@@ -692,7 +730,12 @@ impl ServerManager {
         // Spawn the server
         let handle = ServerHandle::spawn(&config).await?;
         self.active_server = Some((config.model_name.clone(), Arc::new(handle)));
-        info!("Model '{}' loaded on {} (engine: {})", config.model_name, config.base_url(), engine);
+        info!(
+            "Model '{}' loaded on {} (engine: {})",
+            config.model_name,
+            config.base_url(),
+            engine
+        );
         Ok(())
     }
 
@@ -744,7 +787,11 @@ impl ServerManager {
     }
 
     /// Switch to a different model.
-    pub async fn switch_model(&mut self, model_name: &str, timeout: f64) -> Result<(), BridgeError> {
+    pub async fn switch_model(
+        &mut self,
+        model_name: &str,
+        timeout: f64,
+    ) -> Result<(), BridgeError> {
         let switch_lock = self.switch_lock.clone();
         let _guard = switch_lock.lock().await;
         self.drain_active(timeout).await?;
@@ -754,7 +801,10 @@ impl ServerManager {
             Ok(()) => Ok(()),
             Err(e) => {
                 if let Some(old) = old_model {
-                    warn!("Switch to '{}' failed, rolling back to '{}'", model_name, old);
+                    warn!(
+                        "Switch to '{}' failed, rolling back to '{}'",
+                        model_name, old
+                    );
                     let _ = self.load_model(&old).await;
                 }
                 Err(e)
@@ -783,11 +833,13 @@ impl ServerManager {
     }
 
     /// Get the HTTP client for the currently active server.
-    pub async fn get_http_client(&self) -> Result<crate::http_client::PolyStrataHttpClient, BridgeError> {
+    pub async fn get_http_client(
+        &self,
+    ) -> Result<crate::http_client::PolyStrataHttpClient, BridgeError> {
         match &self.active_server {
-            Some((_, handle)) => {
-                Ok(crate::http_client::PolyStrataHttpClient::new(handle.api_url.clone()))
-            }
+            Some((_, handle)) => Ok(crate::http_client::PolyStrataHttpClient::new(
+                handle.api_url.clone(),
+            )),
             None => Err(BridgeError::ModelNotLoaded(
                 "No model is currently loaded".to_string(),
             )),
@@ -840,7 +892,9 @@ impl ServerManager {
 
     /// Get a reference to the active server's config, if any.
     pub fn get_active_config(&self) -> Option<&ServerConfig> {
-        self.active_server.as_ref().map(|(_, handle)| &handle.config)
+        self.active_server
+            .as_ref()
+            .map(|(_, handle)| &handle.config)
     }
 }
 
@@ -867,7 +921,9 @@ impl HealthMonitor {
     /// Returns owned values to avoid holding the lock across a boundary.
     pub fn active_server(&self) -> Option<(String, Arc<ServerHandle>)> {
         let guard = self.manager.blocking_lock();
-        guard.active_server().map(|(name, handle)| (name.clone(), handle.clone()))
+        guard
+            .active_server()
+            .map(|(name, handle)| (name.clone(), handle.clone()))
     }
 }
 
@@ -925,7 +981,10 @@ mod tests {
         };
         assert_eq!(config.base_url(), "http://127.0.0.1:8080");
         assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
-        assert_eq!(config.api_url(), "http://127.0.0.1:8080/v1/chat/completions");
+        assert_eq!(
+            config.api_url(),
+            "http://127.0.0.1:8080/v1/chat/completions"
+        );
     }
 
     // ========================================================================
@@ -963,10 +1022,7 @@ mod tests {
 
     #[test]
     fn parse_options_duplicate_keys_last_wins() {
-        let entries = vec![
-            "key:first".to_string(),
-            "key:second".to_string(),
-        ];
+        let entries = vec!["key:first".to_string(), "key:second".to_string()];
         let result = parse_options(&entries).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result.get("key").unwrap(), "second");
@@ -995,10 +1051,7 @@ mod tests {
 
     #[test]
     fn parse_options_case_sensitive_keys() {
-        let entries = vec![
-            "Key:value1".to_string(),
-            "key:value2".to_string(),
-        ];
+        let entries = vec!["Key:value1".to_string(), "key:value2".to_string()];
         let result = parse_options(&entries).unwrap();
         assert_eq!(result.len(), 2);
         assert_eq!(result.get("Key").unwrap(), "value1");
@@ -1124,8 +1177,8 @@ mod tests {
         );
 
         assert_eq!(config.context_length, 1); // max(1, 0) = 1
-        assert_eq!(config.threads, 1);        // max(1, 0) = 1
-        assert_eq!(config.batch_size, 1);     // max(1, 0) = 1
+        assert_eq!(config.threads, 1); // max(1, 0) = 1
+        assert_eq!(config.batch_size, 1); // max(1, 0) = 1
     }
 
     #[test]
@@ -1140,9 +1193,23 @@ mod tests {
         };
         let options = HashMap::new();
         let config = ServerConfig::from_model_options(
-            &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
-            None, None, None, None, Vec::new(), None, None, false,
-            0, 0, 0.0,
+            &opts,
+            &options,
+            8080,
+            "127.0.0.1",
+            "strata",
+            180.0,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            false,
+            0,
+            0,
+            0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1161,9 +1228,23 @@ mod tests {
         };
         let options = HashMap::new();
         let config = ServerConfig::from_model_options(
-            &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
-            None, None, None, None, Vec::new(), None, None, false,
-            0, 0, 0.0,
+            &opts,
+            &options,
+            8080,
+            "127.0.0.1",
+            "strata",
+            180.0,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            false,
+            0,
+            0,
+            0.0,
             "python3".to_string(),
             "serve/server.py".to_string(),
         );
@@ -1192,13 +1273,16 @@ mod tests {
             ..Default::default()
         };
         let options = parse_options(&opts.options).unwrap();
-        let mtp_layers = options.get("mtp_layers")
+        let mtp_layers = options
+            .get("mtp_layers")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        let spec_layers = options.get("spec_layers")
+        let spec_layers = options
+            .get("spec_layers")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        let spec_min_p = options.get("spec_min_p")
+        let spec_min_p = options
+            .get("spec_min_p")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.0);
         assert_eq!(mtp_layers, 4);
@@ -1331,10 +1415,7 @@ mod tests {
         let opts = crate::backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19999".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19999".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         };
         let result = manager.register_and_load(&opts).await;
@@ -1376,16 +1457,14 @@ mod tests {
         let opts = crate::backend::ModelOptions {
             model: "test".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19998".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19998".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         };
         // We can't easily test the engine field without spawning,
         // but we verify the config is built correctly
         let options = parse_options(&opts.options).unwrap();
-        let engine = options.get("engine")
+        let engine = options
+            .get("engine")
             .map(String::from)
             .unwrap_or_else(|| "strata-poly".to_string());
         assert_eq!(engine, "strata-poly");
@@ -1397,14 +1476,12 @@ mod tests {
         let opts = crate::backend::ModelOptions {
             model: "test".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            options: vec![
-                "port:19997".to_string(),
-                "host:127.0.0.1".to_string(),
-            ],
+            options: vec!["port:19997".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         };
         let options = parse_options(&opts.options).unwrap();
-        let ready_timeout: f64 = options.get("ready_timeout_secs")
+        let ready_timeout: f64 = options
+            .get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())
             .unwrap_or(180.0);
         assert_eq!(ready_timeout, 180.0);
@@ -1461,7 +1538,8 @@ mod tests {
             ..Default::default()
         };
         let options = parse_options(&opts.options).unwrap();
-        let lib_dirs: Vec<String> = options.get("lib_dirs")
+        let lib_dirs: Vec<String> = options
+            .get("lib_dirs")
             .map(|v| v.split(':').map(String::from).collect())
             .unwrap_or_default();
         assert_eq!(lib_dirs.len(), 3);
@@ -1525,8 +1603,12 @@ mod tests {
         // CWD resolves correctly
         assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
         // args contain --native for strata
-        let args: Vec<&str> = json["args"].as_array().unwrap()
-            .iter().map(|v| v.as_str().unwrap()).collect();
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
         assert!(args.contains(&"--native"));
         assert!(args.contains(&"/models/qwen3.8.gguf"));
         // args contain --max-context
@@ -1584,8 +1666,12 @@ mod tests {
         // CWD resolves correctly
         assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
         // args contain --pack for strata-poly
-        let args: Vec<&str> = json["args"].as_array().unwrap()
-            .iter().map(|v| v.as_str().unwrap()).collect();
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
         assert!(args.contains(&"--pack"));
         assert!(args.contains(&"/models/glm5.3.pack"));
         // args contain --conversation-cache-mib
@@ -1633,8 +1719,12 @@ mod tests {
         };
 
         let json = build_polystrata_config(&config);
-        let args: Vec<&str> = json["args"].as_array().unwrap()
-            .iter().map(|v| v.as_str().unwrap()).collect();
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
 
         assert!(args.contains(&"--mtp"));
         assert!(args.contains(&"4"));
@@ -1734,7 +1824,10 @@ mod tests {
     fn resolve_engine_exe_strata_poly_accepted() {
         let result = resolve_engine_exe("/home/user/Progs/PolyStrata/engine-poly/strata-poly");
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "/home/user/Progs/PolyStrata/engine-poly/strata-poly");
+        assert_eq!(
+            result.unwrap(),
+            "/home/user/Progs/PolyStrata/engine-poly/strata-poly"
+        );
     }
 
     #[test]
@@ -1743,7 +1836,9 @@ mod tests {
         assert!(result.is_err());
         match result {
             Err(BridgeError::ConfigValidation(msg)) => {
-                assert!(msg.contains("unknown") || msg.contains("allowlist") || msg.contains("strata"));
+                assert!(
+                    msg.contains("unknown") || msg.contains("allowlist") || msg.contains("strata")
+                );
             }
             Ok(_) => panic!("Expected ConfigValidation error, got Ok"),
             Err(other) => panic!("Expected ConfigValidation, got {:?}", other),
