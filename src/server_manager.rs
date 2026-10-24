@@ -863,6 +863,7 @@ mod tests {
     // resolve_engine_exe tests
     // ========================================================================
 
+    #[serial_test::serial]
     #[test]
     fn resolve_engine_exe_allowed_strata_path() {
         let had_var = std::env::var("STRATA_ENGINE_PATH");
@@ -875,6 +876,7 @@ mod tests {
         }
     }
 
+    #[serial_test::serial]
     #[test]
     fn resolve_engine_exe_allowed_strata_poly_path() {
         let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
@@ -887,6 +889,7 @@ mod tests {
         }
     }
 
+    #[serial_test::serial]
     #[test]
     fn resolve_engine_exe_env_override_allowed() {
         std::env::set_var("STRATA_ENGINE_PATH", "/home/shirmik/Progs/PolyStrata/engine/strata");
@@ -896,6 +899,7 @@ mod tests {
         std::env::remove_var("STRATA_ENGINE_PATH");
     }
 
+    #[serial_test::serial]
     #[test]
     fn resolve_engine_exe_env_override_blocked() {
         std::env::set_var("STRATA_ENGINE_PATH", "/arbitrary/path/to/strata");
@@ -911,6 +915,7 @@ mod tests {
         std::env::remove_var("STRATA_ENGINE_PATH");
     }
 
+    #[serial_test::serial]
     #[test]
     fn resolve_engine_exe_unknown_engine_falls_to_poly() {
         let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
