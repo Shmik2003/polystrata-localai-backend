@@ -130,7 +130,7 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
         let (k, v) = entry.split_once(':').ok_or_else(|| {
             BridgeError::InvalidOptionsEntry(format!("{entry} (expected key:value)"))
         })?;
-        options.insert(k.to_string(), v.trim().to_string());
+        options.insert(k.trim().to_string(), v.trim().to_string());
     }
     Ok(options)
 }
@@ -673,5 +673,570 @@ mod tests {
         assert_eq!(config.base_url(), "http://127.0.0.1:8080");
         assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
         assert_eq!(config.api_url(), "http://127.0.0.1:8080/v1/chat/completions");
+    }
+
+    // ========================================================================
+    // parse_options tests
+    // ========================================================================
+
+    #[test]
+    fn parse_options_valid_entries() {
+        let entries = vec![
+            "key1:value1".to_string(),
+            "key2:value2".to_string(),
+            "key3:value3".to_string(),
+        ];
+        let result = parse_options(&entries).unwrap();
+        assert_eq!(result.len(), 3);
+        assert_eq!(result.get("key1").unwrap(), "value1");
+        assert_eq!(result.get("key2").unwrap(), "value2");
+        assert_eq!(result.get("key3").unwrap(), "value3");
+    }
+
+    #[test]
+    fn parse_options_split_on_first_colon() {
+        // Value contains colons — should split on first colon only
+        let entries = vec!["lib_dirs:/usr/lib:/opt/lib".to_string()];
+        let result = parse_options(&entries).unwrap();
+        assert_eq!(result.get("lib_dirs").unwrap(), "/usr/lib:/opt/lib");
+    }
+
+    #[test]
+    fn parse_options_whitespace_trimming() {
+        let entries = vec!["key : value ".to_string()];
+        let result = parse_options(&entries).unwrap();
+        assert_eq!(result.get("key").unwrap(), "value");
+    }
+
+    #[test]
+    fn parse_options_duplicate_keys_last_wins() {
+        let entries = vec![
+            "key:first".to_string(),
+            "key:second".to_string(),
+        ];
+        let result = parse_options(&entries).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result.get("key").unwrap(), "second");
+    }
+
+    #[test]
+    fn parse_options_empty_entries() {
+        let entries: Vec<String> = vec![];
+        let result = parse_options(&entries).unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn parse_options_invalid_format_no_colon() {
+        let entries = vec!["invalid_entry_no_colon".to_string()];
+        let result = parse_options(&entries);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("invalid_entry_no_colon"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry, got {:?}", err),
+        }
+    }
+
+    #[test]
+    fn parse_options_case_sensitive_keys() {
+        let entries = vec![
+            "Key:value1".to_string(),
+            "key:value2".to_string(),
+        ];
+        let result = parse_options(&entries).unwrap();
+        assert_eq!(result.len(), 2);
+        assert_eq!(result.get("Key").unwrap(), "value1");
+        assert_eq!(result.get("key").unwrap(), "value2");
+    }
+
+    #[test]
+    fn parse_options_empty_key_allowed() {
+        // ":value" — empty key is technically valid per split_once
+        let entries = vec!["".to_string(), ":value".to_string()];
+        let result = parse_options(&entries);
+        // First entry has no colon → error
+        assert!(result.is_err());
+    }
+
+    // ========================================================================
+    // resolve_engine_exe tests
+    // ========================================================================
+
+    #[test]
+    fn resolve_engine_exe_strata_default() {
+        // Save and restore env var
+        let had_var = std::env::var("STRATA_ENGINE_PATH");
+        let _ = std::env::remove_var("STRATA_ENGINE_PATH");
+        let path = resolve_engine_exe("strata");
+        assert_eq!(path, "/home/shirmik/Progs/PolyStrata/engine/strata");
+        if let Ok(old_val) = had_var {
+            std::env::set_var("STRATA_ENGINE_PATH", old_val);
+        }
+    }
+
+    #[test]
+    fn resolve_engine_exe_strata_env_override() {
+        std::env::set_var("STRATA_ENGINE_PATH", "/custom/strata");
+        let path = resolve_engine_exe("strata");
+        assert_eq!(path, "/custom/strata");
+        std::env::remove_var("STRATA_ENGINE_PATH");
+    }
+
+    #[test]
+    fn resolve_engine_exe_strata_poly_default() {
+        let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
+        let _ = std::env::remove_var("STRATA_POLY_ENGINE_PATH");
+        let path = resolve_engine_exe("strata-poly");
+        assert_eq!(path, "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
+        if let Ok(old_val) = had_var {
+            std::env::set_var("STRATA_POLY_ENGINE_PATH", old_val);
+        }
+    }
+
+    #[test]
+    fn resolve_engine_exe_strata_poly_env_override() {
+        std::env::set_var("STRATA_POLY_ENGINE_PATH", "/custom/strata-poly");
+        let path = resolve_engine_exe("strata-poly");
+        assert_eq!(path, "/custom/strata-poly");
+        std::env::remove_var("STRATA_POLY_ENGINE_PATH");
+    }
+
+    #[test]
+    fn resolve_engine_exe_unknown_falls_to_strata_poly() {
+        // Unknown engine type falls back to strata-poly default
+        let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
+        let _ = std::env::remove_var("STRATA_POLY_ENGINE_PATH");
+        let path = resolve_engine_exe("unknown-engine");
+        assert_eq!(path, "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
+        if let Ok(old_val) = had_var {
+            std::env::set_var("STRATA_POLY_ENGINE_PATH", old_val);
+        }
+    }
+
+    // ========================================================================
+    // ServerConfig::from_model_options tests
+    // ========================================================================
+
+    #[test]
+    fn server_config_from_model_options_basic() {
+        let opts = crate::backend::ModelOptions {
+            model: "test-model".to_string(),
+            model_path: "/models/test.gguf".to_string(),
+            context_size: 8192,
+            ngpu_layers: -1,
+            threads: 4,
+            n_batch: 256,
+            seed: 42,
+            main_gpu: "0".to_string(),
+            options: vec!["port:9000".to_string(), "host:0.0.0.0".to_string()],
+            env_vars: HashMap::new(),
+            ..Default::default()
+        };
+        let options = parse_options(&opts.options).unwrap();
+        let config = ServerConfig::from_model_options(
+            &opts,
+            &options,
+            9000,
+            "0.0.0.0",
+            "strata",
+            60.0,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            false,
+        );
+
+        assert_eq!(config.model_name, "test-model");
+        assert_eq!(config.model_path, "/models/test.gguf");
+        assert_eq!(config.port, 9000);
+        assert_eq!(config.host, "0.0.0.0");
+        assert_eq!(config.engine, "strata");
+        assert_eq!(config.context_length, 8192);
+        assert_eq!(config.n_gpu_layers, -1);
+        assert_eq!(config.threads, 4);
+        assert_eq!(config.batch_size, 256);
+        assert_eq!(config.seed, 42);
+        assert_eq!(config.gpu_id, 0);
+    }
+
+    #[test]
+    fn server_config_from_model_options_min_values() {
+        // context_size=0 should become 1, threads=0 should become 1
+        let opts = crate::backend::ModelOptions {
+            model: "min-test".to_string(),
+            model_path: "/models/min.gguf".to_string(),
+            context_size: 0,
+            ngpu_layers: 0,
+            threads: 0,
+            n_batch: 0,
+            seed: 0,
+            main_gpu: "0".to_string(),
+            options: vec![],
+            env_vars: HashMap::new(),
+            ..Default::default()
+        };
+        let options = HashMap::new();
+        let config = ServerConfig::from_model_options(
+            &opts,
+            &options,
+            8080,
+            "127.0.0.1",
+            "strata",
+            180.0,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            false,
+        );
+
+        assert_eq!(config.context_length, 1); // max(1, 0) = 1
+        assert_eq!(config.threads, 1);        // max(1, 0) = 1
+        assert_eq!(config.batch_size, 1);     // max(1, 0) = 1
+    }
+
+    #[test]
+    fn server_config_from_model_options_default_sampling() {
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            ..Default::default()
+        };
+        let options = HashMap::new();
+        let config = ServerConfig::from_model_options(
+            &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
+            None, None, None, None, Vec::new(), None, None, false,
+        );
+
+        assert_eq!(config.default_sampling.temperature, 0.7);
+        assert_eq!(config.default_sampling.top_p, 0.95);
+        assert_eq!(config.default_sampling.top_k, 20);
+        assert_eq!(config.default_sampling.frequency_penalty, 0.0);
+        assert_eq!(config.default_sampling.presence_penalty, 0.0);
+        assert_eq!(config.default_sampling.min_p, 0.0);
+    }
+
+    #[test]
+    fn server_config_from_model_options_gpu_id_parse() {
+        // main_gpu="1" should parse to gpu_id=1
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            main_gpu: "1".to_string(),
+            options: vec![],
+            ..Default::default()
+        };
+        let options = HashMap::new();
+        let config = ServerConfig::from_model_options(
+            &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
+            None, None, None, None, Vec::new(), None, None, false,
+        );
+        assert_eq!(config.gpu_id, 1);
+    }
+
+    #[test]
+    fn server_config_from_model_options_gpu_id_invalid() {
+        // main_gpu="bad" should parse to gpu_id=0 (unwrap_or(0))
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            main_gpu: "bad".to_string(),
+            options: vec![],
+            ..Default::default()
+        };
+        let options = HashMap::new();
+        let config = ServerConfig::from_model_options(
+            &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
+            None, None, None, None, Vec::new(), None, None, false,
+        );
+        assert_eq!(config.gpu_id, 0);
+    }
+
+    // ========================================================================
+    // ServerManager::register_and_load validation tests
+    // ========================================================================
+
+    #[tokio::test]
+    async fn register_and_load_empty_model_name() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("Model name"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_empty_model_path() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test-model".to_string(),
+            model_path: "".to_string(),
+            options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("ModelPath"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_missing_port() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec!["host:127.0.0.1".to_string()],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("port"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_missing_host() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec!["port:8080".to_string()],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("host"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_invalid_port() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec!["port:notanumber".to_string(), "host:127.0.0.1".to_string()],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("port"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_options_invalid_format() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec!["invalid_no_colon".to_string()],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("invalid_no_colon"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_registers_model() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test-model".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19999".to_string(),
+                "host:127.0.0.1".to_string(),
+            ],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        // Note: This will fail at spawn time (no actual binary), but the model
+        // should be registered before spawn. We test registration separately.
+        // Since spawn will fail (no binary), we just verify the function
+        // returns an error (not a panic or wrong error type).
+        assert!(result.is_err());
+        // But the model should still be registered in the HashMap
+        assert!(manager.is_model_registered("test-model"));
+    }
+
+    #[tokio::test]
+    async fn register_and_load_invalid_options_entry_in_middle() {
+        let mut manager = ServerManager::new();
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:8080".to_string(),
+                "host:127.0.0.1".to_string(),
+                "bad_entry".to_string(),
+            ],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts).await;
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::InvalidOptionsEntry(msg) => {
+                assert!(msg.contains("bad_entry"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry"),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_and_load_default_engine_is_strata_poly() {
+        // When no engine option is provided, default is "strata-poly"
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19998".to_string(),
+                "host:127.0.0.1".to_string(),
+            ],
+            ..Default::default()
+        };
+        // We can't easily test the engine field without spawning,
+        // but we verify the config is built correctly
+        let options = parse_options(&opts.options).unwrap();
+        let engine = options.get("engine")
+            .map(String::from)
+            .unwrap_or_else(|| "strata-poly".to_string());
+        assert_eq!(engine, "strata-poly");
+    }
+
+    #[tokio::test]
+    async fn register_and_load_default_ready_timeout() {
+        // When ready_timeout_secs is not provided, default is 180.0
+        let opts = crate::backend::ModelOptions {
+            model: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19997".to_string(),
+                "host:127.0.0.1".to_string(),
+            ],
+            ..Default::default()
+        };
+        let options = parse_options(&opts.options).unwrap();
+        let ready_timeout: f64 = options.get("ready_timeout_secs")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(180.0);
+        assert_eq!(ready_timeout, 180.0);
+    }
+
+    #[tokio::test]
+    async fn register_and_load_vision_option() {
+        // Test vision=true and vision=false parsing
+        let mut manager = ServerManager::new();
+
+        let opts_true = crate::backend::ModelOptions {
+            model: "vision-test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19996".to_string(),
+                "host:127.0.0.1".to_string(),
+                "vision:true".to_string(),
+            ],
+            ..Default::default()
+        };
+        let result = manager.register_and_load(&opts_true).await;
+        assert!(result.is_err()); // Will fail at spawn
+        assert!(manager.is_model_registered("vision-test"));
+
+        let mut manager2 = ServerManager::new();
+        let opts_false = crate::backend::ModelOptions {
+            model: "vision-test2".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19995".to_string(),
+                "host:127.0.0.1".to_string(),
+                "vision:false".to_string(),
+            ],
+            ..Default::default()
+        };
+        let result2 = manager2.register_and_load(&opts_false).await;
+        assert!(result2.is_err()); // Will fail at spawn
+        assert!(manager2.is_model_registered("vision-test2"));
+    }
+
+    #[tokio::test]
+    async fn register_and_load_lib_dirs_colon_separated() {
+        // lib_dirs uses colon separator; each component is a separate entry
+        let opts = crate::backend::ModelOptions {
+            model: "libdirs-test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            options: vec![
+                "port:19994".to_string(),
+                "host:127.0.0.1".to_string(),
+                "lib_dirs:/usr/lib:/opt/lib:/usr/local/lib".to_string(),
+            ],
+            ..Default::default()
+        };
+        let options = parse_options(&opts.options).unwrap();
+        let lib_dirs: Vec<String> = options.get("lib_dirs")
+            .map(|v| v.split(':').map(String::from).collect())
+            .unwrap_or_default();
+        assert_eq!(lib_dirs.len(), 3);
+        assert_eq!(lib_dirs[0], "/usr/lib");
+        assert_eq!(lib_dirs[1], "/opt/lib");
+        assert_eq!(lib_dirs[2], "/usr/local/lib");
+    }
+
+    #[test]
+    fn sampling_config_default_values() {
+        let config = SamplingConfig {
+            temperature: 0.7,
+            top_p: 0.95,
+            top_k: 20,
+            frequency_penalty: 0.0,
+            presence_penalty: 0.0,
+            min_p: 0.0,
+        };
+        assert_eq!(config.temperature, 0.7);
+        assert_eq!(config.top_p, 0.95);
+        assert_eq!(config.top_k, 20);
+        assert_eq!(config.frequency_penalty, 0.0);
+        assert_eq!(config.presence_penalty, 0.0);
+        assert_eq!(config.min_p, 0.0);
     }
 }

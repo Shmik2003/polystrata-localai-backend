@@ -1,32 +1,10 @@
-use std::collections::HashMap;
-
 use strata_localai_backend::backend::backend_server::Backend;
-use strata_localai_backend::config::{ModelConfig, MultiModelConfig};
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
 use strata_localai_backend::backend;
 use tonic::Request;
 
-fn make_test_config() -> MultiModelConfig {
-    MultiModelConfig {
-        models: vec![ModelConfig {
-            model_name: "test-model".to_string(),
-            engine: "strata".to_string(),
-            model_family: "qwen4exp".to_string(),
-            config_file: "strata-test.json".to_string(),
-            port: 8080,
-            python_exe: "/usr/bin/python3".to_string(),
-            server_script: "serve/server.py".to_string(),
-            ready_timeout_secs: 180.0,
-            env: HashMap::new(),
-        }],
-        default_model: Some("test-model".to_string()),
-        max_switch_timeout: 300.0,
-    }
-}
-
 fn make_service() -> BackendServiceImpl {
-    // Models are registered on demand via register_and_load()
     BackendServiceImpl::new(ServerManager::new())
 }
 
