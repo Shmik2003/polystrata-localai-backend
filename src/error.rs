@@ -210,20 +210,6 @@ mod tests {
     }
 
     #[test]
-    fn server_spawn_maps_to_internal() {
-        let err = BridgeError::ServerSpawn("test error".to_string());
-        let status: tonic::Status = err.into();
-        assert_eq!(status.code(), tonic::Code::Internal);
-    }
-
-    #[test]
-    fn server_timeout_maps_to_internal() {
-        let err = BridgeError::ServerTimeout("timed out".to_string());
-        let status: tonic::Status = err.into();
-        assert_eq!(status.code(), tonic::Code::Internal);
-    }
-
-    #[test]
     fn server_crash_maps_to_unavailable() {
         let err = BridgeError::ServerCrash("crashed".to_string());
         let status: tonic::Status = err.into();

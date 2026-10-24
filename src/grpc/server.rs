@@ -120,27 +120,27 @@ fn build_chat_request(
     };
     let top_k = || -> Option<i32> {
         if opts.top_k > 0 {
-            Some(opts.top_k as i32)
+            Some(opts.top_k)
         } else {
             ds.map(|d| d.top_k as i32)
         }
     };
     let min_p = || -> Option<f32> {
-        if opts.min_p != 0.0 {
+        if opts.min_p > 0.0 {
             Some(opts.min_p)
         } else {
             ds.map(|d| d.min_p)
         }
     };
     let pres_pen = || -> Option<f32> {
-        if opts.penalty != 0.0 {
+        if opts.penalty > 0.0 {
             Some(opts.penalty)
         } else {
             ds.map(|d| d.presence_penalty)
         }
     };
     let freq_pen = || -> Option<f32> {
-        if opts.frequency_penalty != 0.0 {
+        if opts.frequency_penalty > 0.0 {
             Some(opts.frequency_penalty)
         } else {
             ds.map(|d| d.frequency_penalty)
