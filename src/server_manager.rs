@@ -146,9 +146,6 @@ fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeEr
 
 /// Resolve the CWD (PolyStrata root) from an engine binary path.
 /// Strips the last two path components (engine dir + binary name).
-#[allow(dead_code)]
-/// Resolve the CWD (PolyStrata root) from an engine binary path.
-/// Strips the last two path components (engine dir + binary name).
 pub fn resolve_engine_cwd(engine_exe: &str) -> String {
     std::path::Path::new(engine_exe)
         .parent()
