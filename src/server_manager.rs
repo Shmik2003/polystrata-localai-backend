@@ -328,7 +328,6 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
 ///
 /// The temp file is located in the OS temp directory. It will be deleted
 /// when the NamedTempFile is dropped.
-#[allow(dead_code)]
 pub fn write_config_to_temp(config: &serde_json::Value) -> Result<(tempfile::NamedTempFile, String), BridgeError> {
     let json_str = serde_json::to_string_pretty(config)
         .map_err(|e| BridgeError::ConfigBuild(format!("Failed to serialize config: {e}")))?;
