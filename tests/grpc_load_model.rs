@@ -129,10 +129,10 @@ async fn load_model_invalid_options_format_returns_invalid_argument() {
     assert!(status.message().contains("bad_entry"));
 }
 
-/// LoadModel with valid options but no actual engine binary returns Unavailable.
+/// LoadModel with valid options but no actual engine binary returns Internal.
 /// The model should be registered in the manager before spawn attempt.
 #[tokio::test]
-async fn load_model_no_engine_binary_returns_unavailable() {
+async fn load_model_no_engine_binary_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -149,13 +149,13 @@ async fn load_model_no_engine_binary_returns_unavailable() {
     // Spawn should fail because the engine binary doesn't exist at the default path
     assert!(result.is_err());
     let status = result.unwrap_err();
-    // ServerSpawn maps to Unavailable
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    // ServerSpawn maps to Internal per spec §6
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with valid options and explicit engine path still fails at spawn.
+/// LoadModel with valid options and explicit engine path still fails at spawn (returns Internal).
 #[tokio::test]
-async fn load_model_explicit_engine_returns_unavailable() {
+async fn load_model_explicit_engine_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -172,12 +172,12 @@ async fn load_model_explicit_engine_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with valid options and custom timeout still fails at spawn.
+/// LoadModel with valid options and custom timeout still fails at spawn (returns Internal).
 #[tokio::test]
-async fn load_model_with_timeout_returns_unavailable() {
+async fn load_model_with_timeout_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -194,12 +194,12 @@ async fn load_model_with_timeout_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with vision option set still fails at spawn (but parses correctly).
+/// LoadModel with vision option set still fails at spawn (returns Internal, parses correctly).
 #[tokio::test]
-async fn load_model_with_vision_option_returns_unavailable() {
+async fn load_model_with_vision_option_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -216,12 +216,12 @@ async fn load_model_with_vision_option_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with lib_dirs option still fails at spawn (but parses correctly).
+/// LoadModel with lib_dirs option still fails at spawn (returns Internal, parses correctly).
 #[tokio::test]
-async fn load_model_with_lib_dirs_returns_unavailable() {
+async fn load_model_with_lib_dirs_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -238,12 +238,12 @@ async fn load_model_with_lib_dirs_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with CUDA version option still fails at spawn (but parses correctly).
+/// LoadModel with CUDA version option still fails at spawn (returns Internal, parses correctly).
 #[tokio::test]
-async fn load_model_with_cuda_option_returns_unavailable() {
+async fn load_model_with_cuda_option_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -260,12 +260,12 @@ async fn load_model_with_cuda_option_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with tokenizer option still fails at spawn (but parses correctly).
+/// LoadModel with tokenizer option still fails at spawn (returns Internal, parses correctly).
 #[tokio::test]
-async fn load_model_with_tokenizer_option_returns_unavailable() {
+async fn load_model_with_tokenizer_option_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -282,12 +282,12 @@ async fn load_model_with_tokenizer_option_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with all optional options set still fails at spawn.
+/// LoadModel with all optional options set still fails at spawn (returns Internal).
 #[tokio::test]
-async fn load_model_all_options_returns_unavailable() {
+async fn load_model_all_options_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -313,7 +313,7 @@ async fn load_model_all_options_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// LoadModel with context_size in ModelOptions is passed through correctly.
@@ -335,7 +335,7 @@ async fn load_model_with_context_size() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// LoadModel with ngpu_layers in ModelOptions is passed through correctly.
@@ -358,7 +358,7 @@ async fn load_model_with_gpu_layers() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// LoadModel with threads and batch_size in ModelOptions.
@@ -381,7 +381,7 @@ async fn load_model_with_threads_and_batch() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// LoadModel with seed in ModelOptions.
@@ -403,7 +403,7 @@ async fn load_model_with_seed() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// LoadModel with env_vars in ModelOptions.
@@ -427,12 +427,12 @@ async fn load_model_with_env_vars() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
-/// LoadModel with strata-poly engine (default) returns Unavailable.
+/// LoadModel with strata-poly engine (default) returns Internal.
 #[tokio::test]
-async fn load_model_strata_poly_engine_returns_unavailable() {
+async fn load_model_strata_poly_engine_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -449,12 +449,12 @@ async fn load_model_strata_poly_engine_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// LoadModel with unknown engine type falls back to strata-poly path.
 #[tokio::test]
-async fn load_model_unknown_engine_returns_unavailable() {
+async fn load_model_unknown_engine_returns_internal() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
@@ -471,5 +471,5 @@ async fn load_model_unknown_engine_returns_unavailable() {
 
     assert!(result.is_err());
     let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }

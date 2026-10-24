@@ -5,14 +5,6 @@ use thiserror::Error;
 /// Error types for the LocalAI bridge.
 #[derive(Debug, Error)]
 pub enum BridgeError {
-    /// Failed to read configuration file.
-    #[error("Failed to read config: {0}: {1}")]
-    ConfigRead(String, #[source] std::io::Error),
-
-    /// Failed to parse configuration file.
-    #[error("Failed to parse config: {0}: {1}")]
-    ConfigParse(String, String),
-
     /// Model not found in configuration.
     #[error("Model not found: {0}")]
     ModelNotFound(String),
@@ -89,10 +81,6 @@ impl From<std::io::Error> for BridgeError {
 impl From<BridgeError> for tonic::Status {
     fn from(err: BridgeError) -> Self {
         match err {
-            BridgeError::ConfigRead(_, _)
-            | BridgeError::ConfigParse(_, _) => {
-                tonic::Status::internal(err.to_string())
-            }
             BridgeError::ModelNotFound(_) | BridgeError::ModelNotLoaded(_) => {
                 tonic::Status::not_found(err.to_string())
             }
@@ -201,10 +189,6 @@ mod tests {
         assert_eq!(status.code(), tonic::Code::NotFound);
 
         let err = BridgeError::ServerSpawn("test".to_string());
-        let status: tonic::Status = err.into();
-        assert_eq!(status.code(), tonic::Code::Internal);
-
-        let err = BridgeError::ConfigRead("test".to_string(), std::io::Error::new(std::io::ErrorKind::NotFound, "not found"));
         let status: tonic::Status = err.into();
         assert_eq!(status.code(), tonic::Code::Internal);
     }

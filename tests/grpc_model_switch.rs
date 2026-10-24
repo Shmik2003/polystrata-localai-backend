@@ -102,7 +102,7 @@ async fn different_model_load_attempts_spawn() {
     // Second load should also fail at spawn (no binary), not AlreadyExists
     assert!(result2.is_err());
     let status = result2.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert_eq!(status.code(), tonic::Code::Internal);
 }
 
 /// Free (unload) after a failed load should not panic.
