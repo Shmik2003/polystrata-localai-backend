@@ -360,9 +360,13 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         // Check if a model is registered but not active (failed to spawn)
         let model_registered = !manager.list_models().is_empty();
-        let model_config = manager.get_active_config().cloned();
         let http_client = manager.get_http_client().await;
         drop(manager);
+
+        // Get model config after async call — no clone needed since predict
+        // does not spawn a task (unlike predict_stream which needs 'static).
+        let manager_guard = self.server_manager.lock().await;
+        let model_config = manager_guard.get_active_config();
 
         let http_client = match http_client {
             Ok(client) => client,
@@ -382,7 +386,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         let reply = if is_anthropic {
             // Anthropic path
-            let chat_req = build_chat_request(&opts, model_config.as_ref());
+            let chat_req = build_chat_request(&opts, model_config);
             let messages = chat_req.messages;
 
             // Extract system prompt if present
@@ -479,7 +483,7 @@ impl backend::backend_server::Backend for BackendServiceImpl {
             }
         } else {
             // OpenAI path (existing logic)
-            let chat_req = build_chat_request(&opts, model_config.as_ref());
+            let chat_req = build_chat_request(&opts, model_config);
             let response = match http_client.chat_completion(&chat_req).await {
                 Ok(resp) => resp,
                 Err(e) => {
@@ -1862,5 +1866,64 @@ mod tests {
         assert_eq!(req.temperature, None);
         assert_eq!(req.top_p, None);
         assert_eq!(req.top_k, None);
+    }
+
+    #[test]
+    fn build_chat_request_mixed_params_merge_correctly() {
+        use crate::server_manager::{ServerConfig, SamplingConfig};
+
+        let model_config = ServerConfig {
+            model_name: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "strata-poly".to_string(),
+            context_length: 131072,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            default_sampling: SamplingConfig {
+                temperature: 0.7,
+                top_p: 0.95,
+                top_k: 20,
+                frequency_penalty: 0.0,
+                presence_penalty: 0.0,
+                min_p: 0.0,
+            },
+        };
+
+        // Mixed: some params zero (use defaults), some non-zero (override)
+        let opts = backend::PredictOptions {
+            temperature: 0.0,      // zero → use default 0.7
+            top_p: 0.8,            // non-zero → override to 0.8
+            top_k: 0,              // zero → use default 20
+            min_p: 0.1,            // non-zero → override to 0.1
+            penalty: 0.0,          // zero → use default 0.0
+            frequency_penalty: 0.3, // non-zero → override to 0.3
+            tokens: 0,
+            ..Default::default()
+        };
+
+        let req = build_chat_request(&opts, Some(&model_config));
+
+        // Each field independently picks the correct source
+        assert_eq!(req.temperature, Some(0.7), "temperature should use model default");
+        assert_eq!(req.top_p, Some(0.8), "top_p should use predict override");
+        assert_eq!(req.top_k, Some(20), "top_k should use model default");
+        assert_eq!(req.min_p, Some(0.1), "min_p should use predict override");
+        assert_eq!(req.presence_penalty, Some(0.0), "penalty should use model default (0.0)");
+        assert_eq!(req.frequency_penalty, Some(0.3), "frequency_penalty should use predict override");
     }
 }
