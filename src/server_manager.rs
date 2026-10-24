@@ -523,6 +523,12 @@ impl ServerManager {
                 )));
             }
         }
+        // Also check if model is already registered (may have failed to spawn previously)
+        if self.models.contains_key(model_name) {
+            return Err(BridgeError::AlreadyExists(format!(
+                "Model '{}' is already loaded", model_name
+            )));
+        }
 
         // Register the model
         self.models.insert(config.model_name.clone(), config.clone());

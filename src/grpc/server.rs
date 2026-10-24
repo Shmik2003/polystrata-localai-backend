@@ -353,8 +353,20 @@ impl backend::backend_server::Backend for BackendServiceImpl {
 
         let manager = self.server_manager.lock().await;
 
-        // Get the HTTP client for the active server
-        let http_client = manager.get_http_client().await?;
+        // Check if a model is registered but not active (failed to spawn)
+        let model_registered = !manager.list_models().is_empty();
+        let http_client = manager.get_http_client().await;
+        drop(manager);
+
+        let http_client = match http_client {
+            Ok(client) => client,
+            Err(_) if model_registered => {
+                return Err(Status::unavailable(
+                    "Model is registered but server is not running",
+                ));
+            }
+            Err(e) => return Err(e.into()),
+        };
 
         // Check if this is an Anthropic-format request
         let is_anthropic = detect_anthropic_format(&opts.metadata);
