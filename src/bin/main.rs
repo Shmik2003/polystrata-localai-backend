@@ -64,7 +64,6 @@ async fn main() {
     let service =
         strata_localai_backend::grpc::server::BackendServiceImpl::new_with_shared_manager(
             shared_manager.clone(),
-            registry.clone(),
         );
 
     // Bind to address

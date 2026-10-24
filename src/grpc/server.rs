@@ -49,7 +49,6 @@ use crate::http_client::{
     ToolDef,
 };
 use crate::metrics::MetricsCollector;
-use crate::model_registry;
 use crate::server_manager::ServerManager;
 
 /// Implements the LocalAI Backend gRPC service (v3 HTTP-based).
@@ -58,33 +57,24 @@ pub struct BackendServiceImpl {
     server_manager: Arc<Mutex<ServerManager>>,
     /// Metrics collector.
     metrics: Arc<Mutex<MetricsCollector>>,
-    /// Model registry for auto-discovery.
-    #[allow(dead_code)]
-    registry: Arc<model_registry::ModelRegistry>,
 }
 
 impl BackendServiceImpl {
     /// Create a new BackendServiceImpl.
-    pub fn new(
-        server_manager: ServerManager,
-        registry: Arc<model_registry::ModelRegistry>,
-    ) -> Self {
+    pub fn new(server_manager: ServerManager) -> Self {
         Self {
             server_manager: Arc::new(Mutex::new(server_manager)),
             metrics: Arc::new(Mutex::new(MetricsCollector::new())),
-            registry,
         }
     }
 
     /// Create a new BackendServiceImpl with a shared manager Arc.
     pub fn new_with_shared_manager(
         server_manager: Arc<Mutex<ServerManager>>,
-        registry: Arc<model_registry::ModelRegistry>,
     ) -> Self {
         Self {
             server_manager,
             metrics: Arc::new(Mutex::new(MetricsCollector::new())),
-            registry,
         }
     }
 
@@ -774,23 +764,23 @@ impl backend::backend_server::Backend for BackendServiceImpl {
         request: Request<backend::ModelOptions>,
     ) -> Result<Response<backend::Result>, Status> {
         let opts = request.into_inner();
-        let model_name = opts.model;
 
-        if model_name.is_empty() {
+        // Validate required fields
+        if opts.model.is_empty() {
             return Err(Status::invalid_argument("Model name is required".to_string()));
+        }
+        if opts.model_path.is_empty() {
+            return Err(Status::invalid_argument("ModelPath is required".to_string()));
         }
 
         let mut manager = self.server_manager.lock().await;
 
-        match manager.load_model(&model_name).await {
+        match manager.register_and_load(&opts).await {
             Ok(()) => Ok(Response::new(backend::Result {
                 success: true,
-                message: format!("Model '{}' loaded successfully", model_name),
+                message: format!("Model '{}' loaded successfully", opts.model),
             })),
-            Err(e) => Ok(Response::new(backend::Result {
-                success: false,
-                message: format!("Failed to load model '{}': {}", model_name, e),
-            })),
+            Err(e) => Err(e.into()),
         }
     }
 
@@ -1530,9 +1520,7 @@ mod tests {
     use super::*;
     use crate::backend::backend_server::Backend;
     use crate::config::{ModelConfig, MultiModelConfig, ServerConfig};
-    use crate::model_registry;
     use std::collections::HashMap;
-    use std::sync::Arc;
 
     fn make_test_config() -> MultiModelConfig {
         MultiModelConfig {
@@ -1570,21 +1558,17 @@ mod tests {
         ServerManager::new()
     }
 
-    fn make_registry() -> Arc<model_registry::ModelRegistry> {
-        Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()))
-    }
-
     #[test]
     fn service_creation() {
         let manager = make_server_manager();
-        let _service = BackendServiceImpl::new(manager, make_registry());
+        let _service = BackendServiceImpl::new(manager);
         // Should not panic
     }
 
     #[tokio::test]
     async fn health_returns_ok() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager, make_registry());
+        let service = BackendServiceImpl::new(manager);
 
         let request = Request::new(backend::HealthMessage {});
         let result = service.health(request).await;
@@ -1597,7 +1581,7 @@ mod tests {
     #[tokio::test]
     async fn load_model_requires_name() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager, make_registry());
+        let service = BackendServiceImpl::new(manager);
 
         // Empty model name should return error
         let request = Request::new(backend::ModelOptions {
@@ -1612,23 +1596,23 @@ mod tests {
     #[tokio::test]
     async fn load_model_nonexistent() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager, make_registry());
+        let service = BackendServiceImpl::new(manager);
 
         let request = Request::new(backend::ModelOptions {
             model: "nonexistent".to_string(),
+            model_path: "/nonexistent/path".to_string(),
             ..Default::default()
         });
         let result = service.load_model(request).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert!(!response.into_inner().success);
+        // Model doesn't exist, so register_and_load should return an error
+        assert!(result.is_err());
     }
 
     #[tokio::test]
     async fn predict_no_server() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager, make_registry());
+        let service = BackendServiceImpl::new(manager);
 
         // No model loaded - predict should fail
         let request = Request::new(backend::PredictOptions {
@@ -1643,7 +1627,7 @@ mod tests {
     #[tokio::test]
     async fn free_no_server() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager, make_registry());
+        let service = BackendServiceImpl::new(manager);
 
         // No model loaded - free should succeed (no-op)
         let request = Request::new(backend::HealthMessage {});
@@ -1657,7 +1641,7 @@ mod tests {
     #[tokio::test]
     async fn predict_stream_no_server() {
         let manager = make_server_manager();
-        let service = BackendServiceImpl::new(manager, make_registry());
+        let service = BackendServiceImpl::new(manager);
 
         // No model loaded - predict_stream should fail
         let request = Request::new(backend::PredictOptions {
