@@ -876,12 +876,14 @@ impl ServerManager {
     }
 
     /// Attempt to restart the active server (auto-restart on crash).
-    pub async fn auto_restart(&mut self, _timeout: f64) -> Result<(), BridgeError> {
+    pub async fn auto_restart(&mut self, restart_delay_secs: f64) -> Result<(), BridgeError> {
         if let Some((model_name, _)) = &self.active_server {
             let model_name = model_name.clone();
             self.unload_model().await?;
-            // Small delay before restart
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            // Delay before restart to allow the system to stabilize
+            let delay = std::time::Duration::from_secs_f64(restart_delay_secs.max(1.0));
+            tracing::info!("Waiting {:.1}s before restart", delay.as_secs_f64());
+            tokio::time::sleep(delay).await;
             self.load_model(&model_name).await?;
             Ok(())
         } else {
