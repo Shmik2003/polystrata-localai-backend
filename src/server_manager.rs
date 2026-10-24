@@ -69,6 +69,7 @@ impl ServerConfig {
 
 impl ServerConfig {
     /// Build ServerConfig from gRPC ModelOptions and parsed Options.
+    #[allow(clippy::too_many_arguments)]
     pub fn from_model_options(
         opts: &crate::backend::ModelOptions,
         _options: &HashMap<String, String>,
@@ -412,7 +413,7 @@ pub struct ServerManager {
 }
 
 impl ServerManager {
-    /// Create an empty ServerManager — models registered on demand via register_and_load().
+    /// Create a new ServerManager — models registered on demand via register_and_load().
     pub fn new() -> Self {
         Self {
             models: HashMap::new(),
@@ -690,6 +691,12 @@ impl ServerManager {
     }
 }
 
+impl Default for ServerManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Health monitor handle that shares the same underlying [`ServerManager`].
 pub struct HealthMonitor {
     /// Shared manager reference.
@@ -867,7 +874,7 @@ mod tests {
     #[test]
     fn resolve_engine_exe_allowed_strata_path() {
         let had_var = std::env::var("STRATA_ENGINE_PATH");
-        let _ = std::env::remove_var("STRATA_ENGINE_PATH");
+        std::env::remove_var("STRATA_ENGINE_PATH");
         let result = resolve_engine_exe("strata");
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine/strata");
@@ -880,7 +887,7 @@ mod tests {
     #[test]
     fn resolve_engine_exe_allowed_strata_poly_path() {
         let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
-        let _ = std::env::remove_var("STRATA_POLY_ENGINE_PATH");
+        std::env::remove_var("STRATA_POLY_ENGINE_PATH");
         let result = resolve_engine_exe("strata-poly");
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");
@@ -919,7 +926,7 @@ mod tests {
     #[test]
     fn resolve_engine_exe_unknown_engine_falls_to_poly() {
         let had_var = std::env::var("STRATA_POLY_ENGINE_PATH");
-        let _ = std::env::remove_var("STRATA_POLY_ENGINE_PATH");
+        std::env::remove_var("STRATA_POLY_ENGINE_PATH");
         let result = resolve_engine_exe("unknown-engine");
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "/home/shirmik/Progs/PolyStrata/engine-poly/strata-poly");

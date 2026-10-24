@@ -416,7 +416,7 @@ async fn load_model_with_env_vars() {
         .load_model(Request::new(backend::ModelOptions {
             model: "env-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
-            env_vars: env_vars,
+            env_vars,
             options: vec![
                 "port:19987".to_string(),
                 "host:127.0.0.1".to_string(),
