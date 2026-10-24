@@ -1,16 +1,12 @@
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
-use strata_localai_backend::model_registry;
 use strata_localai_backend::server_manager::ServerManager;
 use strata_localai_backend::backend;
 use tonic::Request;
-use std::sync::Arc;
 
 fn make_service() -> BackendServiceImpl {
     // Models are registered on demand via register_and_load()
-    let registry =
-        Arc::new(model_registry::ModelRegistry::new(std::env::temp_dir().to_str().unwrap()));
-    BackendServiceImpl::new(ServerManager::new(), registry)
+    BackendServiceImpl::new(ServerManager::new())
 }
 
 fn make_tools_json(count: u32) -> String {
