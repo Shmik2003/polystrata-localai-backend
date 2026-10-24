@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use tokio::process::Child;
 use tokio::sync::Mutex;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
 
@@ -166,49 +166,96 @@ impl ServerHandle {
         let exe = resolve_engine_exe(&config.engine);
 
         let mut command = tokio::process::Command::new(&exe);
-        command
-            .arg("--serve")
-            .arg("--model")
-            .arg(&config.model_path)
-            .arg("--max-context")
-            .arg(config.context_length.to_string())
-            .arg("--n-gpu-layers")
-            .arg(config.n_gpu_layers.to_string())
-            .arg("--gpu")
-            .arg(config.gpu_id.to_string())
-            .arg("--threads")
-            .arg(config.threads.to_string())
-            .arg("--batch-size")
-            .arg(config.batch_size.to_string())
-            .arg("--seed")
-            .arg(config.seed.to_string())
-            .arg("--port")
-            .arg(config.port.to_string())
-            .arg("--host")
-            .arg(&config.host);
+        let mut args: Vec<String> = Vec::new();
+
+        // Required arguments
+        command.arg("--serve");
+        args.push("--serve".to_string());
+        command.arg("--model");
+        args.push("--model".to_string());
+        command.arg(&config.model_path);
+        args.push(config.model_path.clone());
+        command.arg("--max-context");
+        args.push("--max-context".to_string());
+        command.arg(config.context_length.to_string());
+        args.push(config.context_length.to_string());
+        command.arg("--n-gpu-layers");
+        args.push("--n-gpu-layers".to_string());
+        command.arg(config.n_gpu_layers.to_string());
+        args.push(config.n_gpu_layers.to_string());
+        command.arg("--gpu");
+        args.push("--gpu".to_string());
+        command.arg(config.gpu_id.to_string());
+        args.push(config.gpu_id.to_string());
+        command.arg("--threads");
+        args.push("--threads".to_string());
+        command.arg(config.threads.to_string());
+        args.push(config.threads.to_string());
+        command.arg("--batch-size");
+        args.push("--batch-size".to_string());
+        command.arg(config.batch_size.to_string());
+        args.push(config.batch_size.to_string());
+        command.arg("--seed");
+        args.push("--seed".to_string());
+        command.arg(config.seed.to_string());
+        args.push(config.seed.to_string());
+        command.arg("--port");
+        args.push("--port".to_string());
+        command.arg(config.port.to_string());
+        args.push(config.port.to_string());
+        command.arg("--host");
+        args.push("--host".to_string());
+        command.arg(&config.host);
+        args.push(config.host.clone());
 
         // Add optional arguments
         if let Some(ref expert_profile) = config.expert_profile {
-            command.arg("--expert-profile").arg(expert_profile);
+            command.arg("--expert-profile");
+            args.push("--expert-profile".to_string());
+            command.arg(expert_profile);
+            args.push(expert_profile.clone());
         }
         if let Some(cache_mib) = config.conversation_cache_mib {
-            command.arg("--conversation-cache-mib").arg(cache_mib.to_string());
+            command.arg("--conversation-cache-mib");
+            args.push("--conversation-cache-mib".to_string());
+            command.arg(cache_mib.to_string());
+            args.push(cache_mib.to_string());
         }
         if let Some(ts) = config.tail_skip {
-            command.arg("--tail-skip").arg(ts.to_string());
+            command.arg("--tail-skip");
+            args.push("--tail-skip".to_string());
+            command.arg(ts.to_string());
+            args.push(ts.to_string());
         }
         if let Some(ref tokenizer) = config.tokenizer {
-            command.arg("--tokenizer").arg(tokenizer);
+            command.arg("--tokenizer");
+            args.push("--tokenizer".to_string());
+            command.arg(tokenizer);
+            args.push(tokenizer.clone());
         }
         if let Some(ref log_path) = config.log_path {
-            command.arg("--log").arg(log_path);
+            command.arg("--log");
+            args.push("--log".to_string());
+            command.arg(log_path);
+            args.push(log_path.clone());
         }
         if let Some(cuda) = config.cuda_version {
-            command.arg("--cuda").arg(cuda.to_string());
+            command.arg("--cuda");
+            args.push("--cuda".to_string());
+            command.arg(cuda.to_string());
+            args.push(cuda.to_string());
         }
         if config.vision {
             command.arg("--vision");
+            args.push("--vision".to_string());
         }
+
+        info!(
+            exe = %exe,
+            model = %config.model_path,
+            args = ?args,
+            "Spawning PolyStrata server"
+        );
 
         command
             .current_dir(
@@ -415,6 +462,29 @@ impl ServerManager {
         let vision = options.get("vision")
             .map(|v| v == "true" || v == "1")
             .unwrap_or(false);
+
+        debug!(
+            model = %model_name,
+            port = port,
+            host = %host,
+            engine = %engine,
+            context_length = opts.context_size.max(1) as u32,
+            n_gpu_layers = opts.ngpu_layers,
+            threads = opts.threads.max(1) as u32,
+            batch_size = opts.n_batch.max(1) as u32,
+            seed = opts.seed as u32,
+            gpu_id = opts.main_gpu.parse::<u32>().unwrap_or(0),
+            ready_timeout_secs = ready_timeout_secs,
+            expert_profile = ?expert_profile,
+            conversation_cache_mib = ?conversation_cache_mib,
+            tail_skip = ?tail_skip,
+            tokenizer = ?tokenizer,
+            lib_dirs = ?lib_dirs,
+            log_path = ?log_path,
+            cuda_version = ?cuda_version,
+            vision = vision,
+            "Parsed ServerConfig from ModelOptions"
+        );
 
         // Build ServerConfig
         let config = ServerConfig::from_model_options(
