@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use strata_localai_backend::server_manager::{
-    SamplingConfig, ServerConfig, build_polystrata_config, write_config_to_temp,
+    ServerConfig, build_polystrata_config, write_config_to_temp,
 };
 
 fn make_strata_config() -> ServerConfig {
@@ -14,11 +14,9 @@ fn make_strata_config() -> ServerConfig {
         env: HashMap::new(),
         engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
         context_length: 8192,
-        n_gpu_layers: -1,
         gpu_id: 0,
         threads: 8,
         batch_size: 512,
-        seed: 0,
         expert_profile: Some("/models/expert-profile.bin".to_string()),
         conversation_cache_mib: None,
         tail_skip: None,
@@ -30,14 +28,6 @@ fn make_strata_config() -> ServerConfig {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
-        default_sampling: SamplingConfig {
-            temperature: 0.7,
-            top_p: 0.95,
-            top_k: 20,
-            frequency_penalty: 0.0,
-            presence_penalty: 0.0,
-            min_p: 0.0,
-        },
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     }

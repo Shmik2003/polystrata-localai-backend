@@ -12,17 +12,6 @@ use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
 
-/// Sampling parameters for model inference.
-#[derive(Debug, Clone)]
-pub struct SamplingConfig {
-    pub temperature: f32,
-    pub top_p: f32,
-    pub top_k: u32,
-    pub frequency_penalty: f32,
-    pub presence_penalty: f32,
-    pub min_p: f32,
-}
-
 /// Server configuration built from gRPC ModelOptions.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -34,11 +23,9 @@ pub struct ServerConfig {
     pub env: HashMap<String, String>,
     pub engine: String,
     pub context_length: u32,
-    pub n_gpu_layers: i32,
     pub gpu_id: u32,
     pub threads: u32,
     pub batch_size: u32,
-    pub seed: u32,
     pub expert_profile: Option<String>,
     pub conversation_cache_mib: Option<u32>,
     pub tail_skip: Option<u32>,
@@ -52,7 +39,6 @@ pub struct ServerConfig {
     pub spec_min_p: f32,
     pub python_exe: String,
     pub server_script: String,
-    pub default_sampling: SamplingConfig,
 }
 
 impl ServerConfig {
@@ -111,11 +97,9 @@ impl ServerConfig {
             env: opts.env_vars.clone(),
             engine: engine.to_string(),
             context_length: opts.context_size.max(1) as u32,
-            n_gpu_layers: opts.ngpu_layers,
             gpu_id: opts.main_gpu.parse().unwrap_or(0),
             threads: opts.threads.max(1) as u32,
             batch_size: opts.n_batch.max(1) as u32,
-            seed: opts.seed as u32,
             expert_profile,
             conversation_cache_mib,
             tail_skip,
@@ -129,14 +113,6 @@ impl ServerConfig {
             spec_min_p,
             python_exe,
             server_script,
-            default_sampling: SamplingConfig {
-                temperature: 0.7,
-                top_p: 0.95,
-                top_k: 20,
-                frequency_penalty: 0.0,
-                presence_penalty: 0.0,
-                min_p: 0.0,
-            },
         }
     }
 }
@@ -921,11 +897,9 @@ mod tests {
             env: HashMap::new(),
             engine: "strata".to_string(),
             context_length: 131072,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -939,14 +913,6 @@ mod tests {
             spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7,
-                top_p: 0.95,
-                top_k: 20,
-                frequency_penalty: 0.0,
-                presence_penalty: 0.0,
-                min_p: 0.0,
-            },
         };
         assert_eq!(config.base_url(), "http://127.0.0.1:8080");
         assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
@@ -1104,10 +1070,8 @@ mod tests {
         assert_eq!(config.host, "0.0.0.0");
         assert_eq!(config.engine, "strata");
         assert_eq!(config.context_length, 8192);
-        assert_eq!(config.n_gpu_layers, -1);
         assert_eq!(config.threads, 4);
         assert_eq!(config.batch_size, 256);
-        assert_eq!(config.seed, 42);
         assert_eq!(config.gpu_id, 0);
     }
 
@@ -1153,30 +1117,6 @@ mod tests {
         assert_eq!(config.context_length, 1); // max(1, 0) = 1
         assert_eq!(config.threads, 1);        // max(1, 0) = 1
         assert_eq!(config.batch_size, 1);     // max(1, 0) = 1
-    }
-
-    #[test]
-    fn server_config_from_model_options_default_sampling() {
-        let opts = crate::backend::ModelOptions {
-            model: "test".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            ..Default::default()
-        };
-        let options = HashMap::new();
-        let config = ServerConfig::from_model_options(
-            &opts, &options, 8080, "127.0.0.1", "strata", 180.0,
-            None, None, None, None, Vec::new(), None, None, false,
-            0, 0, 0.0,
-            "python3".to_string(),
-            "serve/server.py".to_string(),
-        );
-
-        assert_eq!(config.default_sampling.temperature, 0.7);
-        assert_eq!(config.default_sampling.top_p, 0.95);
-        assert_eq!(config.default_sampling.top_k, 20);
-        assert_eq!(config.default_sampling.frequency_penalty, 0.0);
-        assert_eq!(config.default_sampling.presence_penalty, 0.0);
-        assert_eq!(config.default_sampling.min_p, 0.0);
     }
 
     #[test]
@@ -1484,25 +1424,6 @@ mod tests {
         assert_eq!(lib_dirs[1], "/opt/lib");
         assert_eq!(lib_dirs[2], "/usr/local/lib");
     }
-
-    #[test]
-    fn sampling_config_default_values() {
-        let config = SamplingConfig {
-            temperature: 0.7,
-            top_p: 0.95,
-            top_k: 20,
-            frequency_penalty: 0.0,
-            presence_penalty: 0.0,
-            min_p: 0.0,
-        };
-        assert_eq!(config.temperature, 0.7);
-        assert_eq!(config.top_p, 0.95);
-        assert_eq!(config.top_k, 20);
-        assert_eq!(config.frequency_penalty, 0.0);
-        assert_eq!(config.presence_penalty, 0.0);
-        assert_eq!(config.min_p, 0.0);
-    }
-
     // ========================================================================
     // resolve_engine_cwd tests
     // ========================================================================
@@ -1534,11 +1455,9 @@ mod tests {
             env: HashMap::new(),
             engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
             context_length: 8192,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: Some("/models/expert-profile.bin".to_string()),
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1552,10 +1471,6 @@ mod tests {
             spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7, top_p: 0.95, top_k: 20,
-                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
-            },
         };
 
         let json = build_polystrata_config(&config);
@@ -1601,11 +1516,9 @@ mod tests {
             env: HashMap::new(),
             engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
             context_length: 32768,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 4,
             batch_size: 256,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: Some(1024),
             tail_skip: Some(10),
@@ -1619,10 +1532,6 @@ mod tests {
             spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7, top_p: 0.95, top_k: 20,
-                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
-            },
         };
 
         let json = build_polystrata_config(&config);
@@ -1660,11 +1569,9 @@ mod tests {
             env: HashMap::new(),
             engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
             context_length: 8192,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: Some("/models/expert-profile.bin".to_string()),
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1678,10 +1585,6 @@ mod tests {
             spec_min_p: 0.5,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7, top_p: 0.95, top_k: 20,
-                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
-            },
         };
 
         let json = build_polystrata_config(&config);
@@ -1830,11 +1733,9 @@ mod tests {
             env: HashMap::new(),
             engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
             context_length: 8192,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1845,10 +1746,6 @@ mod tests {
             vision: false,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7, top_p: 0.95, top_k: 20,
-                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
-            },
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
@@ -1875,11 +1772,9 @@ mod tests {
             env: HashMap::new(),
             engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
             context_length: 8192,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1890,10 +1785,6 @@ mod tests {
             vision: false,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7, top_p: 0.95, top_k: 20,
-                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
-            },
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
@@ -1916,11 +1807,9 @@ mod tests {
             env: HashMap::new(),
             engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
             context_length: 8192,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1931,10 +1820,6 @@ mod tests {
             vision: false,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7, top_p: 0.95, top_k: 20,
-                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
-            },
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,

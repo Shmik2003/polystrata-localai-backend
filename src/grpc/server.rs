@@ -93,57 +93,54 @@ impl BackendServiceImpl {
     }
 }
 
-/// Build a ChatCompletionRequest from PredictOptions, merging with model config defaults.
+/// Build a ChatCompletionRequest from PredictOptions.
 ///
-/// Sampling parameters from `PredictOptions` override the model config's `default_sampling`.
-/// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set" and
-/// fall back to the model config defaults when available.
+/// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
+/// and produce `None` in the request (relying on server-side defaults).
 fn build_chat_request(
     opts: &backend::PredictOptions,
-    model_config: Option<&crate::server_manager::ServerConfig>,
+    _model_config: Option<&crate::server_manager::ServerConfig>,
 ) -> ChatCompletionRequest {
-    let ds = model_config.map(|c| &c.default_sampling);
-
     let temp = || -> Option<f32> {
         if opts.temperature > 0.0 {
             Some(opts.temperature)
         } else {
-            ds.map(|d| d.temperature)
+            None
         }
     };
     let top_p = || -> Option<f32> {
         if opts.top_p > 0.0 {
             Some(opts.top_p)
         } else {
-            ds.map(|d| d.top_p)
+            None
         }
     };
     let top_k = || -> Option<i32> {
         if opts.top_k > 0 {
             Some(opts.top_k)
         } else {
-            ds.map(|d| d.top_k as i32)
+            None
         }
     };
     let min_p = || -> Option<f32> {
         if opts.min_p > 0.0 {
             Some(opts.min_p)
         } else {
-            ds.map(|d| d.min_p)
+            None
         }
     };
     let pres_pen = || -> Option<f32> {
         if opts.penalty > 0.0 {
             Some(opts.penalty)
         } else {
-            ds.map(|d| d.presence_penalty)
+            None
         }
     };
     let freq_pen = || -> Option<f32> {
         if opts.frequency_penalty > 0.0 {
             Some(opts.frequency_penalty)
         } else {
-            ds.map(|d| d.frequency_penalty)
+            None
         }
     };
 
@@ -1732,7 +1729,7 @@ mod tests {
 
     #[test]
     fn build_chat_request_merges_sampling_from_model_config() {
-        use crate::server_manager::{ServerConfig, SamplingConfig};
+        use crate::server_manager::ServerConfig;
 
         let model_config = ServerConfig {
             model_name: "test".to_string(),
@@ -1743,11 +1740,9 @@ mod tests {
             env: HashMap::new(),
             engine: "strata-poly".to_string(),
             context_length: 131072,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1761,17 +1756,10 @@ mod tests {
             spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7,
-                top_p: 0.95,
-                top_k: 20,
-                frequency_penalty: 0.0,
-                presence_penalty: 0.0,
-                min_p: 0.0,
-            },
         };
 
-        // PredictOptions with zero-valued sampling params — should use model defaults
+        // PredictOptions with zero-valued sampling params — without default_sampling,
+        // these produce None (server-side defaults will apply)
         let opts = backend::PredictOptions {
             temperature: 0.0,
             top_p: 0.0,
@@ -1785,19 +1773,19 @@ mod tests {
 
         let req = build_chat_request(&opts, Some(&model_config));
 
-        // All zero-valued params should carry model config defaults
-        assert_eq!(req.temperature, Some(0.7));
-        assert_eq!(req.top_p, Some(0.95));
-        assert_eq!(req.top_k, Some(20));
-        assert_eq!(req.min_p, Some(0.0));
-        assert_eq!(req.frequency_penalty, Some(0.0));
-        assert_eq!(req.presence_penalty, Some(0.0));
+        // All zero-valued params produce None (no model config defaults)
+        assert_eq!(req.temperature, None);
+        assert_eq!(req.top_p, None);
+        assert_eq!(req.top_k, None);
+        assert_eq!(req.min_p, None);
+        assert_eq!(req.frequency_penalty, None);
+        assert_eq!(req.presence_penalty, None);
         assert_eq!(req.max_tokens, Some(256));
     }
 
     #[test]
     fn build_chat_request_overrides_sampling_from_predict_options() {
-        use crate::server_manager::{ServerConfig, SamplingConfig};
+        use crate::server_manager::ServerConfig;
 
         let model_config = ServerConfig {
             model_name: "test".to_string(),
@@ -1808,11 +1796,9 @@ mod tests {
             env: HashMap::new(),
             engine: "strata-poly".to_string(),
             context_length: 131072,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1826,17 +1812,9 @@ mod tests {
             spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7,
-                top_p: 0.95,
-                top_k: 20,
-                frequency_penalty: 0.0,
-                presence_penalty: 0.0,
-                min_p: 0.0,
-            },
         };
 
-        // PredictOptions with non-zero values — should override model defaults
+        // PredictOptions with non-zero values — should produce Some(values)
         let opts = backend::PredictOptions {
             temperature: 1.2,
             top_p: 0.8,
@@ -1880,7 +1858,7 @@ mod tests {
 
     #[test]
     fn build_chat_request_mixed_params_merge_correctly() {
-        use crate::server_manager::{ServerConfig, SamplingConfig};
+        use crate::server_manager::ServerConfig;
 
         let model_config = ServerConfig {
             model_name: "test".to_string(),
@@ -1891,11 +1869,9 @@ mod tests {
             env: HashMap::new(),
             engine: "strata-poly".to_string(),
             context_length: 131072,
-            n_gpu_layers: -1,
             gpu_id: 0,
             threads: 8,
             batch_size: 512,
-            seed: 0,
             expert_profile: None,
             conversation_cache_mib: None,
             tail_skip: None,
@@ -1909,24 +1885,16 @@ mod tests {
             spec_min_p: 0.0,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
-            default_sampling: SamplingConfig {
-                temperature: 0.7,
-                top_p: 0.95,
-                top_k: 20,
-                frequency_penalty: 0.0,
-                presence_penalty: 0.0,
-                min_p: 0.0,
-            },
         };
 
-        // Mixed: some params zero (use defaults), some non-zero (override)
+        // Mixed: some params zero (produce None), some non-zero (produce Some)
         let opts = backend::PredictOptions {
-            temperature: 0.0,      // zero → use default 0.7
-            top_p: 0.8,            // non-zero → override to 0.8
-            top_k: 0,              // zero → use default 20
-            min_p: 0.1,            // non-zero → override to 0.1
-            penalty: 0.0,          // zero → use default 0.0
-            frequency_penalty: 0.3, // non-zero → override to 0.3
+            temperature: 0.0,      // zero → None
+            top_p: 0.8,            // non-zero → Some(0.8)
+            top_k: 0,              // zero → None
+            min_p: 0.1,            // non-zero → Some(0.1)
+            penalty: 0.0,          // zero → None
+            frequency_penalty: 0.3, // non-zero → Some(0.3)
             tokens: 0,
             ..Default::default()
         };
@@ -1934,11 +1902,11 @@ mod tests {
         let req = build_chat_request(&opts, Some(&model_config));
 
         // Each field independently picks the correct source
-        assert_eq!(req.temperature, Some(0.7), "temperature should use model default");
+        assert_eq!(req.temperature, None, "temperature should be None (zero)");
         assert_eq!(req.top_p, Some(0.8), "top_p should use predict override");
-        assert_eq!(req.top_k, Some(20), "top_k should use model default");
+        assert_eq!(req.top_k, None, "top_k should be None (zero)");
         assert_eq!(req.min_p, Some(0.1), "min_p should use predict override");
-        assert_eq!(req.presence_penalty, Some(0.0), "penalty should use model default (0.0)");
+        assert_eq!(req.presence_penalty, None, "penalty should be None (zero)");
         assert_eq!(req.frequency_penalty, Some(0.3), "frequency_penalty should use predict override");
     }
 }
