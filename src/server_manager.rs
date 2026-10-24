@@ -204,6 +204,40 @@ pub fn resolve_engine_exe(engine_path: &str) -> Result<String, BridgeError> {
     }
 }
 
+/// Validate a ServerConfig before building the JSON config.
+///
+/// Checks:
+/// - model_name is non-empty
+/// - engine resolves against allowlist (already done at registration, but re-check here for safety)
+/// - cwd is a valid path (warning logged if not, not an error)
+/// - tokenizer path exists if provided (warning, not error)
+/// - args will be non-empty (guaranteed by build_polystrata_config logic)
+pub fn validate_config(config: &ServerConfig) -> Result<(), BridgeError> {
+    if config.model_name.is_empty() {
+        return Err(BridgeError::ConfigValidation(
+            "model_name must not be empty".to_string(),
+        ));
+    }
+
+    // Re-validate engine against allowlist (defense in depth)
+    resolve_engine_exe(&config.engine)?;
+
+    // CWD validation — warn if not valid, but don't fail (the Python server may handle it)
+    let cwd = config.cwd();
+    if !std::path::Path::new(&cwd).is_dir() {
+        warn!("cwd '{}' does not exist (engine may fail to start)", cwd);
+    }
+
+    // Tokenizer path check — warning only
+    if let Some(ref tokenizer) = config.tokenizer {
+        if !std::path::Path::new(tokenizer).exists() {
+            warn!("tokenizer path '{}' does not exist", tokenizer);
+        }
+    }
+
+    Ok(())
+}
+
 /// Build a PolyStrata-compatible JSON config from ServerConfig.
 ///
 /// Returns a serde_json::Value ready to be serialized and written to disk.
@@ -352,6 +386,9 @@ pub struct ServerHandle {
 impl ServerHandle {
     /// Spawn a new PolyStrata server process and wait for it to become ready.
     pub async fn spawn(config: &ServerConfig) -> Result<Self, BridgeError> {
+        // Validate config before writing
+        validate_config(config)?;
+
         // 1. Build PolyStrata JSON config
         let json_config = build_polystrata_config(config);
 
@@ -1776,5 +1813,136 @@ mod tests {
     fn resolve_engine_exe_basename_only_unknown() {
         let result = resolve_engine_exe("llama-server");
         assert!(result.is_err());
+    }
+
+    // ========================================================================
+    // validate_config tests
+    // ========================================================================
+
+    #[test]
+    fn validate_config_empty_model_name_fails() {
+        let config = ServerConfig {
+            model_name: "".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+            context_length: 8192,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            default_sampling: SamplingConfig {
+                temperature: 0.7, top_p: 0.95, top_k: 20,
+                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
+            },
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+        };
+
+        let result = validate_config(&config);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BridgeError::ConfigValidation(msg) => {
+                assert!(msg.contains("model_name"));
+            }
+            _ => panic!("Expected ConfigValidation"),
+        }
+    }
+
+    #[test]
+    fn validate_config_valid_config_passes() {
+        let config = ServerConfig {
+            model_name: "qwen3.8".to_string(),
+            model_path: "/models/qwen3.8.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+            context_length: 8192,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            default_sampling: SamplingConfig {
+                temperature: 0.7, top_p: 0.95, top_k: 20,
+                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
+            },
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+        };
+
+        let result = validate_config(&config);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn validate_config_args_non_empty() {
+        // A config with engine strata always produces args (at minimum --native + model + --max-context + --prefill + --threads + --batch).
+        // This test ensures build_polystrata_config always produces non-empty args.
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_path: "/models/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+            context_length: 8192,
+            n_gpu_layers: -1,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            seed: 0,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            default_sampling: SamplingConfig {
+                temperature: 0.7, top_p: 0.95, top_k: 20,
+                frequency_penalty: 0.0, presence_penalty: 0.0, min_p: 0.0,
+            },
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+        };
+
+        let json = build_polystrata_config(&config);
+        let args = json["args"].as_array().unwrap();
+        assert!(!args.is_empty());
+        assert!(args.len() >= 6); // at minimum: --native, model, --max-context, context, --prefill, auto, --threads, threads, --batch, batch
     }
 }
