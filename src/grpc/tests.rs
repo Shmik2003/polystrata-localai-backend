@@ -162,3 +162,134 @@ fn build_chat_request_zero_min_p_is_none() {
     let req = build_chat_request(&opts);
     assert_eq!(req.min_p, None);
 }
+
+// ============================================================================
+// Additional build_chat_request parameter handling
+// ============================================================================
+
+#[test]
+fn build_chat_request_forwards_all_sampling_params() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        temperature: 0.7,
+        top_p: 0.9,
+        top_k: 50,
+        penalty: 0.3,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.temperature, Some(0.7));
+    assert_eq!(req.top_p, Some(0.9));
+    assert_eq!(req.top_k, Some(50));
+    assert_eq!(req.presence_penalty, Some(0.3));
+}
+
+#[test]
+fn build_chat_request_zero_temperature_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        temperature: 0.0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.temperature, None);
+}
+
+#[test]
+fn build_chat_request_zero_top_p_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_p: 0.0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.top_p, None);
+}
+
+#[test]
+fn build_chat_request_zero_top_k_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_k: 0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.top_k, None);
+}
+
+#[test]
+fn build_chat_request_zero_penalty_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        penalty: 0.0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.presence_penalty, None);
+}
+
+#[test]
+fn build_chat_request_forwards_seed() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        seed: 42,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.seed, Some(42));
+}
+
+#[test]
+fn build_chat_request_zero_seed_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        seed: 0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.seed, None);
+}
+
+#[test]
+fn build_chat_request_forwards_stop_prompts() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        stop_prompts: vec!["STOP".to_string(), "END".to_string()],
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.stop, Some(vec!["STOP".to_string(), "END".to_string()]));
+}
+
+#[test]
+fn build_chat_request_empty_stop_prompts_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        stop_prompts: vec![],
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.stop, None);
+}
+
+#[test]
+fn build_chat_request_forwards_tokens() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        tokens: 512,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.max_tokens, Some(512));
+}
+
+#[test]
+fn build_chat_request_zero_tokens_defaults_256() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        tokens: 0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.max_tokens, Some(256));
+}
