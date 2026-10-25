@@ -188,12 +188,11 @@ impl ServerManager {
                         tracing::error!("Failed to terminate server for '{}': {}", model_name, e);
                     }
                 }
-                Err(handle) => {
+                Err(_handle) => {
                     tracing::debug!(
                         model = %model_name,
                         "unload_model: deferred to health monitor (Arc has extra references)"
                     );
-                    drop(handle);
                 }
             }
             info!("Model '{}' unloaded", model_name);
