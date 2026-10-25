@@ -26,16 +26,6 @@ impl ServerManager {
             return Err(BridgeError::InvalidOptionsEntry("ModelPath is required".to_string()));
         }
 
-        // Check for duplicate model before parsing options (correct error message).
-        if let Some((current_name, _)) = &self.active_server {
-            if current_name == model_name {
-                return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
-            }
-        }
-        if self.models.contains_key(model_name) {
-            return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
-        }
-
         let options = super::config_builder::parse_options(&opts.options)?;
         let port: u16 = options.get("port")
             .ok_or_else(|| BridgeError::InvalidOptionsEntry("port is required in Options".to_string()))?
