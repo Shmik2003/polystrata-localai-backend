@@ -3,7 +3,7 @@
 use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
-use super::build_chat_request;
+use super::helpers::build_chat_request;
 use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
 use crate::backend;
 
@@ -31,7 +31,6 @@ pub(crate) async fn free_impl(
         Err(e) => Err(Status::internal(format!("Failed to free model: {e}"))),
     }
 }
-
 pub(crate) async fn predict_impl(
     service: &BackendServiceImpl,
     request: Request<backend::PredictOptions>,
@@ -52,14 +51,10 @@ pub(crate) async fn predict_impl(
             }
         }
     }
-
     let manager = service.server_manager.lock().await;
-
-    // Check if a model is registered but not active (failed to spawn)
     let model_registered = !manager.list_models().is_empty();
     let http_client = manager.get_http_client().await;
     drop(manager);
-
     let http_client = match http_client {
         Ok(client) => client,
         Err(_) if model_registered => {
@@ -69,13 +64,8 @@ pub(crate) async fn predict_impl(
         }
         Err(e) => return Err(e.into()),
     };
-
-    // Check if this is an Anthropic-format request
     let is_anthropic = detect_anthropic_format(&opts.metadata);
-
-    // Track request timing
     let start = std::time::Instant::now();
-
     let reply = if is_anthropic {
         // Anthropic path
         let chat_req = build_chat_request(&opts);
@@ -99,15 +89,13 @@ pub(crate) async fn predict_impl(
                     content_parts.push(text.clone());
                 }
                 AnthropicContentBlock::ToolUse { name, input, .. } => {
-                    let args_json = serde_json::to_string(input).unwrap_or_default();
+                    let args_json = serde_json::to_string(&input).unwrap_or_default();
                     content_parts.push(format!("[TOOL_USE: {} {}]", name, args_json));
                 }
             }
         }
-
         let content = content_parts.join("");
         let elapsed = start.elapsed();
-
         backend::Reply {
             message: content.into_bytes(),
             tokens: 0,
@@ -117,7 +105,6 @@ pub(crate) async fn predict_impl(
             ..Default::default()
         }
     } else {
-        // OpenAI path (existing logic)
         let chat_req = build_chat_request(&opts);
         let response = match http_client.chat_completion(&chat_req).await {
             Ok(resp) => resp,
@@ -125,10 +112,8 @@ pub(crate) async fn predict_impl(
                 return Err(Status::internal(format!("HTTP request failed: {}", e)));
             }
         };
-
         let elapsed = start.elapsed();
         let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
-
         let prompt_tokens = response
             .usage
             .as_ref()

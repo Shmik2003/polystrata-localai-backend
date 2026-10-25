@@ -3,8 +3,6 @@
 use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
-use super::server::{create_tool_format, infer_model_family};
-use super::IMAGE_PAD;
 use crate::backend;
 
 pub(crate) async fn embedding_impl(
