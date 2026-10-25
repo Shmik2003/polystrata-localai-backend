@@ -113,5 +113,13 @@ impl ServerHandle {
 }
 
 impl Drop for ServerHandle {
-    fn drop(&mut self) { self.config_file.take(); }
+    fn drop(&mut self) {
+        if self.config_file.is_some() {
+            tracing::info!(
+                api_url = %self.api_url,
+                "ServerHandle dropped (config file cleaned up)"
+            );
+        }
+        self.config_file.take();
+    }
 }
