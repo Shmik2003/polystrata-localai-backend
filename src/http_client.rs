@@ -387,7 +387,10 @@ impl PolyStrataHttpClient {
                 // Split into complete SSE events (delimited by "\n\n").
                 let mut parts = accumulated.splitn(2, "\n\n");
                 let event = parts.next().unwrap_or(&accumulated).to_string();
-                accumulated = parts.next().unwrap_or("").to_string();
+                if let Some(remaining) = parts.next() {
+                    accumulated = remaining.to_string();
+                }
+                // else: keep accumulated as-is (partial event, wait for more data)
 
                 if event.is_empty() {
                     continue;
@@ -503,7 +506,10 @@ impl PolyStrataHttpClient {
                 // Split into complete SSE events (delimited by "\n\n").
                 let mut parts = accumulated.splitn(2, "\n\n");
                 let event = parts.next().unwrap_or(&accumulated).to_string();
-                accumulated = parts.next().unwrap_or("").to_string();
+                if let Some(remaining) = parts.next() {
+                    accumulated = remaining.to_string();
+                }
+                // else: keep accumulated as-is (partial event, wait for more data)
 
                 if event.is_empty() {
                     continue;
