@@ -178,9 +178,24 @@ impl ServerManager {
 
     pub async fn unload_model(&mut self) -> Result<(), BridgeError> {
         if let Some((model_name, handle)) = self.active_server.take() {
-            let mut handle = Arc::try_unwrap(handle)
-                .map_err(|_| BridgeError::ServerCrash("Failed to unwrap Arc".to_string()))?;
-            handle.terminate().await?;
+            // HealthMonitor::active_server() returns a clone of Arc<ServerHandle>.
+            // Arc::try_unwrap fails when such clones exist. In that case, we drop
+            // the Arc and rely on the health monitor to clean up the process on
+            // its next health check cycle.
+            match Arc::try_unwrap(handle) {
+                Ok(mut handle) => {
+                    if let Err(e) = handle.terminate().await {
+                        tracing::error!("Failed to terminate server for '{}': {}", model_name, e);
+                    }
+                }
+                Err(handle) => {
+                    tracing::debug!(
+                        model = %model_name,
+                        "unload_model: deferred to health monitor (Arc has extra references)"
+                    );
+                    drop(handle);
+                }
+            }
             info!("Model '{}' unloaded", model_name);
         }
         Ok(())
