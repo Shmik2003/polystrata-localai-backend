@@ -270,7 +270,7 @@ pub fn build_anthropic_request(chat_req: &ChatCompletionRequest) -> AnthropicReq
             .collect()
     });
 
-    let max_tokens = chat_req.max_tokens.unwrap_or(256) as u32;
+    let max_tokens = chat_req.max_tokens.unwrap_or(super::grpc::helpers::DEFAULT_MAX_TOKENS) as u32;
 
     AnthropicRequest {
         model: chat_req.model.clone(),

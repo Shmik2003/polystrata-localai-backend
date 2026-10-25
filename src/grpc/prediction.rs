@@ -38,7 +38,7 @@ pub(crate) async fn predict_impl(
     let opts = request.into_inner();
 
     // Tool call limit check (NFR-4: max 8 tools)
-    const MAX_TOOL_CALLS: u32 = 8;
+    use super::helpers::MAX_TOOL_CALLS;
     if !opts.tools.is_empty() {
         if let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools) {
             if let Some(tools_arr) = tools_val.as_array() {

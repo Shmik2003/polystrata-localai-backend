@@ -75,7 +75,7 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
     let max_tokens = if opts.tokens > 0 {
         Some(opts.tokens)
     } else {
-        Some(256)
+        Some(DEFAULT_MAX_TOKENS)
     };
     let seed = if opts.seed > 0 { Some(opts.seed) } else { None };
     let stop = if !opts.stop_prompts.is_empty() {
@@ -105,6 +105,15 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
 
 /// Default media marker for multimodal inputs.
 pub const IMAGE_PAD: &str = "<|image|>";
+
+/// Default maximum number of tokens to generate when not specified.
+pub const DEFAULT_MAX_TOKENS: i32 = 256;
+
+/// Maximum number of tool calls allowed per prediction request.
+pub const MAX_TOOL_CALLS: u32 = 8;
+
+/// Size of the SSE channel for streaming responses.
+pub const SSE_CHANNEL_SIZE: usize = 256;
 
 /// Infer model family from a config file name.
 pub fn infer_model_family(config_file: &str) -> String {

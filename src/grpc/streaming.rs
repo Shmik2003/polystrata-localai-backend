@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
 
-use super::helpers::build_chat_request;
+use super::helpers::{build_chat_request, SSE_CHANNEL_SIZE};
 use super::BackendServiceImpl;
 use crate::anthropic::detect_anthropic_format;
 use crate::backend;
@@ -71,7 +71,7 @@ pub(crate) async fn predict_stream_impl(
     request: Request<backend::PredictOptions>,
 ) -> Result<Response<PredictStreamStreamReal>, Status> {
     let opts = request.into_inner();
-    const MAX_TOOL_CALLS: u32 = 8;
+    use super::helpers::MAX_TOOL_CALLS;
     if !opts.tools.is_empty() {
         if let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools) {
             if let Some(tools_arr) = tools_val.as_array() {
@@ -89,7 +89,7 @@ pub(crate) async fn predict_stream_impl(
     let is_anthropic = detect_anthropic_format(&opts.metadata);
     let start = std::time::Instant::now();
     drop(manager);
-    let (tx, rx) = mpsc::channel(256);
+    let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
     let tx_guard = tx.clone();
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
