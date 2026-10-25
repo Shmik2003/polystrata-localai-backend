@@ -45,7 +45,6 @@ pub enum BridgeError {
     #[error("Config build error: {0}")]
     ConfigBuild(String),
 
-    /// Engine binary path not in allowlist.
     #[error("Config validation error: {0}")]
     ConfigValidation(String),
 

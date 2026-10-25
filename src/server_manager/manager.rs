@@ -54,8 +54,6 @@ impl ServerManager {
             .get("engine")
             .map(String::from)
             .unwrap_or_else(|| "strata-poly".to_string());
-        let engine = super::config_builder::resolve_engine_exe(&engine)
-            .map_err(|e| BridgeError::ConfigValidation(e.to_string()))?;
         let ready_timeout_secs: f64 = options
             .get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())

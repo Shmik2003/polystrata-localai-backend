@@ -225,24 +225,6 @@ fn validate_config_args_non_empty() {
 }
 
 #[tokio::test]
-async fn register_and_load_unknown_engine_rejected() {
-    let mut manager = ServerManager::new();
-    let opts = crate::backend::ModelOptions {
-        model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
-        options: vec![
-            "port:19999".to_string(),
-            "host:127.0.0.1".to_string(),
-            "engine:/usr/bin/unknown-engine".to_string(),
-        ],
-        ..Default::default()
-    };
-    assert!(
-        matches!(manager.register_and_load(&opts).await, Err(BridgeError::ConfigValidation(msg)) if msg.contains("unknown engine") || msg.contains("allowlist"))
-    );
-}
-
-#[tokio::test]
 async fn switch_model_nonexistent_fails_with_model_not_found() {
     let mut manager = ServerManager::new();
     // No models registered. Switching to a nonexistent model

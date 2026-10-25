@@ -15,7 +15,7 @@ mod tests;
 pub use config::ServerConfig;
 pub use config_builder::parse_options;
 pub use config_builder::{build_polystrata_config, write_config_to_temp};
-pub use config_builder::{resolve_engine_cwd, resolve_engine_exe, validate_config};
+pub use config_builder::{resolve_engine_cwd, validate_config};
 
 pub use handle::ServerHandle;
 pub use manager::ServerManager;

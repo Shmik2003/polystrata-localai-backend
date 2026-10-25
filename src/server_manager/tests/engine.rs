@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 
-use crate::error::BridgeError;
-
 use super::*;
 use common::{poly_config, strata_config};
 
@@ -128,21 +126,4 @@ fn write_config_to_temp_creates_valid_json() {
     assert!(!std::path::Path::new(&path).exists());
 }
 
-#[test]
-fn resolve_engine_exe_basename_only() {
-    assert!(resolve_engine_exe("strata").is_ok());
-    assert!(matches!(
-        resolve_engine_exe("llama-server"),
-        Err(BridgeError::ConfigValidation(_))
-    ));
-}
 
-#[test]
-fn resolve_engine_exe_path_only() {
-    assert!(resolve_engine_exe("/home/user/Progs/PolyStrata/engine/strata").is_ok());
-    assert!(resolve_engine_exe("/home/user/Progs/PolyStrata/engine-poly/strata-poly").is_ok());
-    assert!(matches!(
-        resolve_engine_exe("/usr/bin/some-other-binary"),
-        Err(BridgeError::ConfigValidation(_))
-    ));
-}

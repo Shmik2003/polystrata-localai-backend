@@ -33,20 +33,7 @@ pub fn resolve_engine_cwd(engine_exe: &str) -> String {
         })
 }
 
-pub fn resolve_engine_exe(engine_path: &str) -> Result<String, BridgeError> {
-    let basename = Path::new(engine_path)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| engine_path.to_string());
 
-    match basename.as_str() {
-        "strata" | "strata-poly" => Ok(engine_path.to_string()),
-        _ => Err(BridgeError::ConfigValidation(format!(
-            "unknown engine '{}': only 'strata' and 'strata-poly' are allowed",
-            basename
-        ))),
-    }
-}
 
 pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), BridgeError> {
     if config.model_name.is_empty() {
@@ -54,8 +41,6 @@ pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), Bridg
             "model_name must not be empty".to_string(),
         ));
     }
-
-    resolve_engine_exe(&config.engine)?;
 
     let cwd = config.cwd();
     if !Path::new(&cwd).is_dir() {

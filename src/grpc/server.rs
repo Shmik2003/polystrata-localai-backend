@@ -25,9 +25,9 @@ use crate::server_manager::ServerManager;
 /// Implements the LocalAI Backend gRPC service (v3 HTTP-based).
 pub struct BackendServiceImpl {
     /// Server manager for model lifecycle.
-    pub(crate) server_manager: Arc<Mutex<ServerManager>>,
+    pub server_manager: Arc<Mutex<ServerManager>>,
     /// Metrics collector.
-    pub(crate) metrics: Arc<Mutex<MetricsCollector>>,
+    pub metrics: Arc<Mutex<MetricsCollector>>,
 }
 
 impl BackendServiceImpl {
@@ -48,7 +48,7 @@ impl BackendServiceImpl {
     }
 
     /// Convert an OpenAI-style tool call to a ChatDelta containing tool_calls.
-    pub(crate) fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> crate::backend::ChatDelta {
+    pub fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> crate::backend::ChatDelta {
         crate::backend::ChatDelta {
             content: String::new(),
             reasoning_content: String::new(),
