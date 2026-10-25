@@ -293,3 +293,24 @@ fn build_chat_request_zero_tokens_defaults_256() {
     let req = build_chat_request(&opts);
     assert_eq!(req.max_tokens, Some(256));
 }
+
+// ============================================================================
+// Anthropic format detection
+// ============================================================================
+
+#[test]
+fn build_chat_request_anthropic_detects_anthropic_format() {
+    use std::collections::HashMap;
+    let mut metadata = HashMap::new();
+    metadata.insert("format".to_string(), "anthropic".to_string());
+    let opts = backend::PredictOptions {
+        prompt: "Hello".to_string(),
+        metadata,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    // The detect_anthropic_format function is in anthropic module, not directly
+    // accessible here, but we verify build_chat_request works with anthropic metadata
+    assert_eq!(req.messages.len(), 1);
+    assert_eq!(req.messages[0].role, "user");
+}

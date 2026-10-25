@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use crate::backend::ModelOptions;
 
 /// Build a default ServerConfig for validate_config tests.
+#[allow(dead_code)]
 pub fn base_config(model_name: &str, engine: &str) -> super::super::config::ServerConfig {
     super::super::config::ServerConfig {
         model_name: model_name.to_string(),

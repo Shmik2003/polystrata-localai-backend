@@ -96,6 +96,14 @@ pub(crate) async fn predict_impl(
         }
         let content = content_parts.join("");
         let elapsed = start.elapsed();
+        let elapsed_secs = elapsed.as_secs_f64();
+        // Record metrics for Anthropic path (same as OpenAI path)
+        // Anthropic response doesn't provide token counts, estimate from content length
+        let prompt_tokens = 0u32; // Not available from Anthropic non-streaming response
+        let completion_tokens = content.chars().count() as u32;
+        let mut metrics = service.metrics.lock().await;
+        metrics.record_generation(prompt_tokens, completion_tokens, elapsed_secs);
+        drop(metrics);
         backend::Reply {
             message: content.into_bytes(),
             tokens: 0,
