@@ -30,7 +30,6 @@ macro_rules! stub_stream {
     };
 }
 
-stub_stream!(PredictStreamStream, backend::Reply);
 stub_stream!(AudioTranscriptionStreamStream, backend::TranscriptStreamResponse);
 stub_stream!(AudioTranscriptionLiveStream, backend::TranscriptLiveResponse);
 stub_stream!(TTSStreamStream, backend::Reply);
@@ -42,6 +41,11 @@ stub_stream!(ForwardStream, backend::ForwardReply);
 
 /// The real streaming type used as the associated type on the Backend trait.
 pub type PredictStreamStreamReal =
+    Pin<Box<dyn Stream<Item = Result<backend::Reply, Status>> + Send>>;
+
+/// Type alias used as the associated type on the Backend trait.
+/// This is the only real streaming type; all other stream types are stubs.
+pub type PredictStreamStream =
     Pin<Box<dyn Stream<Item = Result<backend::Reply, Status>> + Send>>;
 
 /// SSE streaming chat completion with Anthropic and OpenAI paths.

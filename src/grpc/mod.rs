@@ -20,4 +20,4 @@ mod tests;
 pub use server::BackendServiceImpl;
 pub use helpers::build_chat_request;
 pub use helpers::IMAGE_PAD;
-pub use streaming::PredictStreamStreamReal as PredictStreamStream;
+pub use streaming::PredictStreamStream;
