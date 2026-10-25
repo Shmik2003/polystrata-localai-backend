@@ -167,9 +167,18 @@ impl ServerManager {
         }
     }
 
-    pub fn list_models(&self) -> Vec<String> { self.models.keys().cloned().collect() }
-    pub fn has_model(&self, model_name: &str) -> bool { self.models.contains_key(model_name) }
-    pub fn is_model_registered(&self, model_name: &str) -> bool { self.models.contains_key(model_name) }
+    pub fn list_models(&self) -> Vec<String> {
+        self.models.keys().cloned().collect()
+    }
+
+    pub fn has_model(&self, model_name: &str) -> bool {
+        self.models.contains_key(model_name)
+    }
+
+    pub fn is_model_registered(&self, model_name: &str) -> bool {
+        self.models.contains_key(model_name)
+    }
+
     pub fn is_model_loaded(&self, model_name: &str) -> bool {
         self.active_server.as_ref().map(|(name, _)| name == model_name).unwrap_or(false)
     }
