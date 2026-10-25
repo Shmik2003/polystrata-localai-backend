@@ -19,7 +19,7 @@ async fn main() {
     let log_file = std::env::var("LOG_FILE").unwrap_or_else(|_| "server.log".to_string());
 
     let file_appender = tracing_appender::rolling::never(std::path::Path::new("."), &log_file);
-    let (non_blocking, _file_guard) = tracing_appender::non_blocking(file_appender);
+    let (non_blocking, file_guard) = tracing_appender::non_blocking(file_appender);
 
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -30,7 +30,7 @@ async fn main() {
         .init();
 
     // Keep the guard alive for the lifetime of the process
-    let _file_guard = _file_guard;
+    let _file_guard = file_guard;
 
     // Create an empty ServerManager — models registered on demand via register_and_load()
     let server_manager = ServerManager::new();
