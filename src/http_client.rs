@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 
 use crate::anthropic::AnthropicResponse;
 use crate::error::BridgeError;
+use crate::grpc::helpers::SSE_CHANNEL_SIZE;
 
 /// A chat message in the OpenAI format.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -341,7 +342,7 @@ impl PolyStrataHttpClient {
         let client = self.client.clone();
         let req = req.clone();
 
-        let (tx, rx) = mpsc::channel(256);
+        let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
 
         tokio::spawn(async move {
             let resp = match client.post(&url).json(&req).send().await {
@@ -454,7 +455,7 @@ impl PolyStrataHttpClient {
         let client = self.client.clone();
         let req = req.clone();
 
-        let (tx, rx) = mpsc::channel(256);
+        let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
 
         tokio::spawn(async move {
             let resp = match client
