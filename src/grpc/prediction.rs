@@ -109,7 +109,7 @@ pub(crate) async fn predict_impl(
             tokens: 0,
             prompt_tokens: 0,
             timing_prompt_processing: 0.0,
-            timing_token_generation: elapsed.as_secs_f64() * 1000.0,
+            timing_token_generation: elapsed_secs * 1000.0,
             ..Default::default()
         }
     } else {
