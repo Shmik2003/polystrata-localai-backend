@@ -163,3 +163,13 @@ async fn register_and_load_unknown_engine_rejected() {
     };
     assert!(matches!(manager.register_and_load(&opts).await, Err(BridgeError::ConfigValidation(msg)) if msg.contains("unknown engine") || msg.contains("allowlist")));
 }
+
+#[tokio::test]
+async fn switch_model_nonexistent_fails_with_model_not_found() {
+    let mut manager = ServerManager::new();
+    // No models registered. Switching to a nonexistent model
+    // should fail with ModelNotFound.
+    let result = manager.switch_model("nonexistent", 1.0).await;
+    assert!(result.is_err());
+    assert!(matches!(result.unwrap_err(), BridgeError::ModelNotFound(_)));
+}

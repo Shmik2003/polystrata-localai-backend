@@ -26,6 +26,16 @@ impl ServerManager {
             return Err(BridgeError::InvalidOptionsEntry("ModelPath is required".to_string()));
         }
 
+        // Check for duplicate model before parsing options (correct error message).
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name == model_name {
+                return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
+            }
+        }
+        if self.models.contains_key(model_name) {
+            return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
+        }
+
         let options = super::config_builder::parse_options(&opts.options)?;
         let port: u16 = options.get("port")
             .ok_or_else(|| BridgeError::InvalidOptionsEntry("port is required in Options".to_string()))?
@@ -69,14 +79,6 @@ impl ServerManager {
             lib_dirs, log_path, cuda_version, vision,
             mtp_layers, spec_layers, spec_min_p, python_exe, server_script);
 
-        if let Some((current_name, _)) = &self.active_server {
-            if current_name == model_name {
-                return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
-            }
-        }
-        if self.models.contains_key(model_name) {
-            return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
-        }
         self.models.insert(config.model_name.clone(), config.clone());
         if let Some((current_name, _)) = &self.active_server {
             if current_name != model_name { self.unload_model().await?; }
@@ -127,8 +129,17 @@ impl ServerManager {
             Ok(()) => Ok(()),
             Err(e) => {
                 if let Some(old) = old_model {
-                    warn!("Switch to '{}' failed, rolling back to '{}'", model_name, old);
-                    let _ = self.load_model(&old).await;
+                    match self.load_model(&old).await {
+                        Ok(()) => warn!("Switch to '{}' failed, rolled back to '{}' (error: {})",
+                            model_name, old, e),
+                        Err(rollback_err) => {
+                            tracing::error!("Switch failed and rollback also failed: switch={}, rollback={}",
+                                e, rollback_err);
+                            return Err(BridgeError::ServerCrash(format!(
+                                "Switch to '{}' failed: {}. Rollback to '{}' also failed: {}",
+                                model_name, e, old, rollback_err)));
+                        }
+                    }
                 }
                 Err(e)
             }
