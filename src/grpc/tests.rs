@@ -1,7 +1,7 @@
 //! Unit tests for the gRPC backend service, organized by what they test.
 
-use crate::backend::backend_server::Backend;
 use crate::backend;
+use crate::backend::backend_server::Backend;
 use crate::server_manager::ServerManager;
 use tonic::Request;
 

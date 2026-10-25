@@ -8,7 +8,9 @@ use super::*;
 async fn register_and_load_empty_model_name() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "".to_string(), model_path: "/tmp/test.gguf".to_string(), ..Default::default()
+        model: "".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        ..Default::default()
     };
     let result = manager.register_and_load(&opts).await;
     assert!(result.is_err());
@@ -22,7 +24,8 @@ async fn register_and_load_empty_model_name() {
 async fn register_and_load_empty_model_path() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "test-model".to_string(), model_path: "".to_string(),
+        model: "test-model".to_string(),
+        model_path: "".to_string(),
         options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
@@ -38,15 +41,19 @@ async fn register_and_load_empty_model_path() {
 async fn register_and_load_missing_port_or_host() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        options: vec!["host:127.0.0.1".to_string()], ..Default::default()
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec!["host:127.0.0.1".to_string()],
+        ..Default::default()
     };
     assert!(manager.register_and_load(&opts).await.is_err_and(|e| {
         matches!(e, BridgeError::InvalidOptionsEntry(msg) if msg.contains("port"))
     }));
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        options: vec!["port:8080".to_string()], ..Default::default()
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec!["port:8080".to_string()],
+        ..Default::default()
     };
     assert!(manager.register_and_load(&opts).await.is_err_and(|e| {
         matches!(e, BridgeError::InvalidOptionsEntry(msg) if msg.contains("host"))
@@ -57,7 +64,8 @@ async fn register_and_load_missing_port_or_host() {
 async fn register_and_load_invalid_port() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
         options: vec!["port:notanumber".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
@@ -70,8 +78,10 @@ async fn register_and_load_invalid_port() {
 async fn register_and_load_options_invalid_format() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        options: vec!["invalid_no_colon".to_string()], ..Default::default()
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec!["invalid_no_colon".to_string()],
+        ..Default::default()
     };
     assert!(manager.register_and_load(&opts).await.is_err_and(|e| {
         matches!(e, BridgeError::InvalidOptionsEntry(msg) if msg.contains("invalid_no_colon"))
@@ -82,8 +92,13 @@ async fn register_and_load_options_invalid_format() {
 async fn register_and_load_invalid_entry_in_middle() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string(), "bad_entry".to_string()],
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+            "bad_entry".to_string(),
+        ],
         ..Default::default()
     };
     assert!(manager.register_and_load(&opts).await.is_err_and(|e| {
@@ -94,43 +109,84 @@ async fn register_and_load_invalid_entry_in_middle() {
 #[tokio::test]
 async fn register_and_load_defaults() {
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
         options: vec!["port:19998".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
     let options = parse_options(&opts.options).unwrap();
-    let engine = options.get("engine").map(String::from).unwrap_or_else(|| "strata-poly".to_string());
+    let engine = options
+        .get("engine")
+        .map(String::from)
+        .unwrap_or_else(|| "strata-poly".to_string());
     assert_eq!(engine, "strata-poly");
-    let ready_timeout: f64 = options.get("ready_timeout_secs").and_then(|v| v.parse().ok()).unwrap_or(180.0);
+    let ready_timeout: f64 = options
+        .get("ready_timeout_secs")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(180.0);
     assert_eq!(ready_timeout, 180.0);
 }
 
 #[test]
 fn validate_config_empty_model_name_fails() {
     let config = ServerConfig {
-        model_name: "".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
-        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
-        expert_profile: None, conversation_cache_mib: None, tail_skip: None,
-        tokenizer: None, lib_dirs: Vec::new(), log_path: None, cuda_version: None,
-        vision: false, python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
-        mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
+        model_name: "".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        port: 8080,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
     };
-    assert!(matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name")));
+    assert!(
+        matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name"))
+    );
 }
 
 #[test]
 fn validate_config_valid_config_passes() {
     let config = ServerConfig {
-        model_name: "qwen3.8".to_string(), model_path: "/models/qwen3.8.gguf".to_string(),
-        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
-        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
-        expert_profile: None, conversation_cache_mib: None, tail_skip: None,
-        tokenizer: None, lib_dirs: Vec::new(), log_path: None, cuda_version: None,
-        vision: false, python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
-        mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
+        model_name: "qwen3.8".to_string(),
+        model_path: "/models/qwen3.8.gguf".to_string(),
+        port: 8080,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
     };
     assert!(validate_config(&config).is_ok());
 }
@@ -138,14 +194,30 @@ fn validate_config_valid_config_passes() {
 #[test]
 fn validate_config_args_non_empty() {
     let config = ServerConfig {
-        model_name: "test".to_string(), model_path: "/models/test.gguf".to_string(),
-        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
-        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
-        expert_profile: None, conversation_cache_mib: None, tail_skip: None,
-        tokenizer: None, lib_dirs: Vec::new(), log_path: None, cuda_version: None,
-        vision: false, python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
-        mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
+        model_name: "test".to_string(),
+        model_path: "/models/test.gguf".to_string(),
+        port: 8080,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
     };
     let json = build_polystrata_config(&config);
     let args = json["args"].as_array().unwrap();
@@ -156,12 +228,18 @@ fn validate_config_args_non_empty() {
 async fn register_and_load_unknown_engine_rejected() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        options: vec!["port:19999".to_string(), "host:127.0.0.1".to_string(),
-            "engine:/usr/bin/unknown-engine".to_string()],
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec![
+            "port:19999".to_string(),
+            "host:127.0.0.1".to_string(),
+            "engine:/usr/bin/unknown-engine".to_string(),
+        ],
         ..Default::default()
     };
-    assert!(matches!(manager.register_and_load(&opts).await, Err(BridgeError::ConfigValidation(msg)) if msg.contains("unknown engine") || msg.contains("allowlist")));
+    assert!(
+        matches!(manager.register_and_load(&opts).await, Err(BridgeError::ConfigValidation(msg)) if msg.contains("unknown engine") || msg.contains("allowlist"))
+    );
 }
 
 #[tokio::test]

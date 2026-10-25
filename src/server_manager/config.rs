@@ -49,8 +49,6 @@ impl ServerConfig {
     }
 }
 
-
-
 impl ServerConfig {
     #[allow(clippy::too_many_arguments)]
     pub fn from_model_options(

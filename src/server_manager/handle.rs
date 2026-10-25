@@ -26,10 +26,15 @@ impl ServerHandle {
 
         let mut command = tokio::process::Command::new(&config.python_exe);
         command
-            .arg(&config.server_script).arg("--engine").arg(&config.engine)
-            .arg("--config").arg(&config_path)
-            .arg("--port").arg(config.port.to_string())
-            .arg("--host").arg(&config.host);
+            .arg(&config.server_script)
+            .arg("--engine")
+            .arg(&config.engine)
+            .arg("--config")
+            .arg(&config_path)
+            .arg("--port")
+            .arg(config.port.to_string())
+            .arg("--host")
+            .arg(&config.host);
 
         info!(
             python_exe = %config.python_exe, server_script = %config.server_script,
@@ -46,9 +51,12 @@ impl ServerHandle {
         for (key, value) in &config.env {
             command.env(key, value);
         }
-        command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        command
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
 
-        let mut process = command.spawn()
+        let mut process = command
+            .spawn()
             .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {e}")))?;
 
         let health_url = config.health_url();
@@ -58,27 +66,44 @@ impl ServerHandle {
 
         let health_client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(5))
-            .build().map_err(|e| BridgeError::HealthCheck(format!("Failed to build health client: {e}")))?;
+            .build()
+            .map_err(|e| BridgeError::HealthCheck(format!("Failed to build health client: {e}")))?;
 
         loop {
             if start.elapsed() > timeout {
                 let _ = process.kill().await;
                 return Err(BridgeError::ServerTimeout(format!(
-                    "Server did not become ready within {}s", config.ready_timeout_secs)));
+                    "Server did not become ready within {}s",
+                    config.ready_timeout_secs
+                )));
             }
             match health_client.get(&health_url).send().await {
                 Ok(resp) => {
                     if resp.status().is_success() {
                         let body: HealthResponse = resp.json().await.map_err(|e| {
-                            BridgeError::HealthCheck(format!("Failed to parse health response: {e}"))
+                            BridgeError::HealthCheck(format!(
+                                "Failed to parse health response: {e}"
+                            ))
                         })?;
                         if body.loaded {
-                            info!("Server ready on {} after {:.2}s", api_url, start.elapsed().as_secs_f64());
-                            return Ok(Self { process, health_url, api_url, config: config.clone(), config_file: Some(config_file) });
+                            info!(
+                                "Server ready on {} after {:.2}s",
+                                api_url,
+                                start.elapsed().as_secs_f64()
+                            );
+                            return Ok(Self {
+                                process,
+                                health_url,
+                                api_url,
+                                config: config.clone(),
+                                config_file: Some(config_file),
+                            });
                         }
                     }
                 }
-                Err(_) => { tokio::time::sleep(std::time::Duration::from_millis(500)).await; }
+                Err(_) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                }
             }
         }
     }
@@ -88,16 +113,29 @@ impl ServerHandle {
         #[cfg(unix)]
         {
             if let Some(pid) = self.process.id() {
-                let _ = tokio::process::Command::new("kill").arg("-TERM").arg(pid.to_string()).output().await;
-                match tokio::time::timeout(std::time::Duration::from_secs(30), self.process.wait()).await {
+                let _ = tokio::process::Command::new("kill")
+                    .arg("-TERM")
+                    .arg(pid.to_string())
+                    .output()
+                    .await;
+                match tokio::time::timeout(std::time::Duration::from_secs(30), self.process.wait())
+                    .await
+                {
                     Ok(result) => match result {
                         Ok(status) => {
-                            info!("Server terminated gracefully on {} with status: {:?}", self.api_url, status);
+                            info!(
+                                "Server terminated gracefully on {} with status: {:?}",
+                                self.api_url, status
+                            );
                             return Ok(());
                         }
-                        Err(e) => { warn!("Error waiting for server exit: {}", e); }
+                        Err(e) => {
+                            warn!("Error waiting for server exit: {}", e);
+                        }
                     },
-                    Err(_) => { warn!("Server did not exit within 30s, force killing"); }
+                    Err(_) => {
+                        warn!("Server did not exit within 30s, force killing");
+                    }
                 }
             }
         }
@@ -107,7 +145,10 @@ impl ServerHandle {
                 info!("Server force-killed on {}", self.api_url);
                 Ok(())
             }
-            Err(e) => Err(BridgeError::ServerCrash(format!("Failed to kill server: {}", e))),
+            Err(e) => Err(BridgeError::ServerCrash(format!(
+                "Failed to kill server: {}",
+                e
+            ))),
         }
     }
 }

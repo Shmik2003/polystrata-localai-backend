@@ -7,29 +7,52 @@ use std::collections::HashMap;
 use crate::backend::ModelOptions;
 use crate::error::BridgeError;
 
-use common::make_opts;
 use super::*;
+use common::make_opts;
 
 #[test]
 fn server_config_base_url() {
     let config = ServerConfig {
-        model_name: "test-model".to_string(), model_path: "/tmp/test.gguf".to_string(),
-        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
-        env: HashMap::new(), engine: "strata".to_string(), context_length: 131072,
-        gpu_id: 0, threads: 8, batch_size: 512, expert_profile: None,
-        conversation_cache_mib: None, tail_skip: None, tokenizer: None,
-        lib_dirs: Vec::new(), log_path: None, cuda_version: None,
-        vision: false, mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
-        python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
+        model_name: "test-model".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        port: 8080,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "strata".to_string(),
+        context_length: 131072,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
     };
     assert_eq!(config.base_url(), "http://127.0.0.1:8080");
     assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
-    assert_eq!(config.api_url(), "http://127.0.0.1:8080/v1/chat/completions");
+    assert_eq!(
+        config.api_url(),
+        "http://127.0.0.1:8080/v1/chat/completions"
+    );
 }
 
 #[test]
 fn parse_options_valid_entries() {
-    let entries = vec!["key1:value1".to_string(), "key2:value2".to_string(), "key3:value3".to_string()];
+    let entries = vec![
+        "key1:value1".to_string(),
+        "key2:value2".to_string(),
+        "key3:value3".to_string(),
+    ];
     let result = parse_options(&entries).unwrap();
     assert_eq!(result.len(), 3);
     assert_eq!(result.get("key1").unwrap(), "value1");
@@ -38,7 +61,10 @@ fn parse_options_valid_entries() {
 
 #[test]
 fn parse_options_split_on_first_colon_and_whitespace() {
-    let entries = vec!["lib_dirs:/usr/lib:/opt/lib".to_string(), "key : value ".to_string()];
+    let entries = vec![
+        "lib_dirs:/usr/lib:/opt/lib".to_string(),
+        "key : value ".to_string(),
+    ];
     let result = parse_options(&entries).unwrap();
     assert_eq!(result.get("lib_dirs").unwrap(), "/usr/lib:/opt/lib");
     assert_eq!(result.get("key").unwrap(), "value");
@@ -63,16 +89,22 @@ fn parse_options_invalid_format_no_colon() {
     let result = parse_options(&["invalid_entry_no_colon".to_string()]);
     assert!(result.is_err());
     match result {
-        Err(BridgeError::InvalidOptionsEntry(msg)) => assert!(msg.contains("invalid_entry_no_colon")),
+        Err(BridgeError::InvalidOptionsEntry(msg)) => {
+            assert!(msg.contains("invalid_entry_no_colon"))
+        }
         _ => panic!("Expected InvalidOptionsEntry"),
     }
 }
 
 #[test]
 fn parse_options_case_sensitive_and_mixed_keys() {
-    let entries = vec!["Key:value1".to_string(), "key:value2".to_string(),
-        "port:8080".to_string(), "host:127.0.0.1".to_string(),
-        "pooling:none".to_string(), "use_jinja:true".to_string(),
+    let entries = vec![
+        "Key:value1".to_string(),
+        "key:value2".to_string(),
+        "port:8080".to_string(),
+        "host:127.0.0.1".to_string(),
+        "pooling:none".to_string(),
+        "use_jinja:true".to_string(),
         "custom_unknown:some_value".to_string(),
     ];
     let result = parse_options(&entries).unwrap();
@@ -85,11 +117,33 @@ fn parse_options_case_sensitive_and_mixed_keys() {
 
 #[test]
 fn server_config_from_model_options_basic() {
-    let opts = make_opts("test-model", "/models/test.gguf", vec!["port:9000", "host:0.0.0.0"]);
+    let opts = make_opts(
+        "test-model",
+        "/models/test.gguf",
+        vec!["port:9000", "host:0.0.0.0"],
+    );
     let options = parse_options(&opts.options).unwrap();
-    let config = ServerConfig::from_model_options(&opts, &options, 9000, "0.0.0.0", "strata", 60.0,
-        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
-        "python3".to_string(), "serve/server.py".to_string());
+    let config = ServerConfig::from_model_options(
+        &opts,
+        &options,
+        9000,
+        "0.0.0.0",
+        "strata",
+        60.0,
+        None,
+        None,
+        None,
+        None,
+        Vec::new(),
+        None,
+        None,
+        false,
+        0,
+        0,
+        0.0,
+        "python3".to_string(),
+        "serve/server.py".to_string(),
+    );
     assert_eq!(config.model_name, "test-model");
     assert_eq!(config.model_path, "/models/test.gguf");
     assert_eq!(config.port, 9000);
@@ -105,13 +159,38 @@ fn server_config_from_model_options_basic() {
 fn server_config_from_model_options_min_values() {
     let opts = make_opts("min-test", "/models/min.gguf", vec![]);
     let opts = ModelOptions {
-        context_size: 0, ngpu_layers: 0, threads: 0, n_batch: 0, seed: 0, main_gpu: "0".to_string(),
-        options: vec![], env_vars: HashMap::new(), ..opts
+        context_size: 0,
+        ngpu_layers: 0,
+        threads: 0,
+        n_batch: 0,
+        seed: 0,
+        main_gpu: "0".to_string(),
+        options: vec![],
+        env_vars: HashMap::new(),
+        ..opts
     };
     let options = HashMap::new();
-    let config = ServerConfig::from_model_options(&opts, &options, 8080, "127.0.0.1", "strata", 180.0,
-        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
-        "python3".to_string(), "serve/server.py".to_string());
+    let config = ServerConfig::from_model_options(
+        &opts,
+        &options,
+        8080,
+        "127.0.0.1",
+        "strata",
+        180.0,
+        None,
+        None,
+        None,
+        None,
+        Vec::new(),
+        None,
+        None,
+        false,
+        0,
+        0,
+        0.0,
+        "python3".to_string(),
+        "serve/server.py".to_string(),
+    );
     assert_eq!(config.context_length, 1);
     assert_eq!(config.threads, 1);
     assert_eq!(config.batch_size, 1);
@@ -120,16 +199,58 @@ fn server_config_from_model_options_min_values() {
 #[test]
 fn server_config_from_model_options_gpu_id() {
     let opts = make_opts("test", "/tmp/test.gguf", vec![]);
-    let opts = ModelOptions { main_gpu: "1".to_string(), ..opts };
+    let opts = ModelOptions {
+        main_gpu: "1".to_string(),
+        ..opts
+    };
     let options = HashMap::new();
-    let config = ServerConfig::from_model_options(&opts, &options, 8080, "127.0.0.1", "strata", 180.0,
-        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
-        "python3".to_string(), "serve/server.py".to_string());
+    let config = ServerConfig::from_model_options(
+        &opts,
+        &options,
+        8080,
+        "127.0.0.1",
+        "strata",
+        180.0,
+        None,
+        None,
+        None,
+        None,
+        Vec::new(),
+        None,
+        None,
+        false,
+        0,
+        0,
+        0.0,
+        "python3".to_string(),
+        "serve/server.py".to_string(),
+    );
     assert_eq!(config.gpu_id, 1);
 
-    let opts = ModelOptions { main_gpu: "bad".to_string(), ..opts };
-    let config = ServerConfig::from_model_options(&opts, &options, 8080, "127.0.0.1", "strata", 180.0,
-        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
-        "python3".to_string(), "serve/server.py".to_string());
+    let opts = ModelOptions {
+        main_gpu: "bad".to_string(),
+        ..opts
+    };
+    let config = ServerConfig::from_model_options(
+        &opts,
+        &options,
+        8080,
+        "127.0.0.1",
+        "strata",
+        180.0,
+        None,
+        None,
+        None,
+        None,
+        Vec::new(),
+        None,
+        None,
+        false,
+        0,
+        0,
+        0.0,
+        "python3".to_string(),
+        "serve/server.py".to_string(),
+    );
     assert_eq!(config.gpu_id, 0);
 }

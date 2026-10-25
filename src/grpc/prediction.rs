@@ -2,8 +2,8 @@
 
 use tonic::{Request, Response, Status};
 
-use super::BackendServiceImpl;
 use super::helpers::build_chat_request;
+use super::BackendServiceImpl;
 use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
 use crate::backend;
 

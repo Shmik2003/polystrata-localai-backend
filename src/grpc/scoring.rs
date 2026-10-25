@@ -87,7 +87,9 @@ pub(crate) async fn embedding_impl(
             layout: embedding_layout,
         }))
     } else {
-        Err(Status::internal("No embedding data in response".to_string()))
+        Err(Status::internal(
+            "No embedding data in response".to_string(),
+        ))
     }
 }
 
@@ -162,10 +164,18 @@ pub(crate) async fn rerank_impl(
                 if let Some(score_val) = json_obj.get("score") {
                     if let Some(n) = score_val.as_f64() {
                         n.clamp(0.0, 1.0) as f32
-                    } else { 0.0 }
-                } else { 0.0 }
-            } else { 0.0 }
-        } else { 0.0 };
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
 
         results.push(backend::DocumentResult {
             index: idx as i32,
