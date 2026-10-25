@@ -108,6 +108,7 @@ impl ServerHandle {
         }
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn terminate(&mut self) -> Result<(), BridgeError> {
         self.config_file.take();
         #[cfg(unix)]

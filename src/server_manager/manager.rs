@@ -20,6 +20,7 @@ impl ServerManager {
         }
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn register_and_load(
         &mut self,
         opts: &crate::backend::ModelOptions,
@@ -147,6 +148,7 @@ impl ServerManager {
         Ok(())
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn drain_active(&mut self, timeout: f64) -> Result<(), BridgeError> {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
         while std::time::Instant::now() < deadline {
@@ -158,6 +160,7 @@ impl ServerManager {
         Ok(())
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn load_model(&mut self, model_name: &str) -> Result<(), BridgeError> {
         if let Some((current_name, _)) = &self.active_server {
             if current_name != model_name {
@@ -176,6 +179,7 @@ impl ServerManager {
         Ok(())
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn unload_model(&mut self) -> Result<(), BridgeError> {
         if let Some((model_name, handle)) = self.active_server.take() {
             // HealthMonitor::active_server() returns a clone of Arc<ServerHandle>.
@@ -200,6 +204,7 @@ impl ServerManager {
         Ok(())
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn switch_model(
         &mut self,
         model_name: &str,
@@ -235,6 +240,7 @@ impl ServerManager {
         }
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn get_server(
         &self,
         model_name: &str,
@@ -247,6 +253,7 @@ impl ServerManager {
         Err(BridgeError::ModelNotLoaded(model_name.to_string()))
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn get_server_url(&self) -> Result<String, BridgeError> {
         match &self.active_server {
             Some((_, handle)) => Ok(handle.api_url.clone()),
@@ -256,6 +263,7 @@ impl ServerManager {
         }
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn get_http_client(
         &self,
     ) -> Result<crate::http_client::PolyStrataHttpClient, BridgeError> {
@@ -284,6 +292,7 @@ impl ServerManager {
             .unwrap_or(false)
     }
 
+    #[must_use = "must await to handle potential errors"]
     pub async fn auto_restart(&mut self, restart_delay_secs: f64) -> Result<(), BridgeError> {
         if let Some((model_name, _)) = &self.active_server {
             let model_name = model_name.clone();
