@@ -4,8 +4,10 @@ mod validation;
 
 use std::collections::HashMap;
 
+use crate::backend::ModelOptions;
 use crate::error::BridgeError;
 
+use common::make_opts;
 use super::*;
 
 #[test]
@@ -79,4 +81,55 @@ fn parse_options_case_sensitive_and_mixed_keys() {
     assert_eq!(result.get("key").unwrap(), "value2");
     assert_eq!(result.get("port").unwrap(), "8080");
     assert_eq!(result.get("host").unwrap(), "127.0.0.1");
+}
+
+#[test]
+fn server_config_from_model_options_basic() {
+    let opts = make_opts("test-model", "/models/test.gguf", vec!["port:9000", "host:0.0.0.0"]);
+    let options = parse_options(&opts.options).unwrap();
+    let config = ServerConfig::from_model_options(&opts, &options, 9000, "0.0.0.0", "strata", 60.0,
+        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
+        "python3".to_string(), "serve/server.py".to_string());
+    assert_eq!(config.model_name, "test-model");
+    assert_eq!(config.model_path, "/models/test.gguf");
+    assert_eq!(config.port, 9000);
+    assert_eq!(config.host, "0.0.0.0");
+    assert_eq!(config.engine, "strata");
+    assert_eq!(config.context_length, 8192);
+    assert_eq!(config.threads, 4);
+    assert_eq!(config.batch_size, 256);
+    assert_eq!(config.gpu_id, 0);
+}
+
+#[test]
+fn server_config_from_model_options_min_values() {
+    let opts = make_opts("min-test", "/models/min.gguf", vec![]);
+    let opts = ModelOptions {
+        context_size: 0, ngpu_layers: 0, threads: 0, n_batch: 0, seed: 0, main_gpu: "0".to_string(),
+        options: vec![], env_vars: HashMap::new(), ..opts
+    };
+    let options = HashMap::new();
+    let config = ServerConfig::from_model_options(&opts, &options, 8080, "127.0.0.1", "strata", 180.0,
+        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
+        "python3".to_string(), "serve/server.py".to_string());
+    assert_eq!(config.context_length, 1);
+    assert_eq!(config.threads, 1);
+    assert_eq!(config.batch_size, 1);
+}
+
+#[test]
+fn server_config_from_model_options_gpu_id() {
+    let opts = make_opts("test", "/tmp/test.gguf", vec![]);
+    let opts = ModelOptions { main_gpu: "1".to_string(), ..opts };
+    let options = HashMap::new();
+    let config = ServerConfig::from_model_options(&opts, &options, 8080, "127.0.0.1", "strata", 180.0,
+        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
+        "python3".to_string(), "serve/server.py".to_string());
+    assert_eq!(config.gpu_id, 1);
+
+    let opts = ModelOptions { main_gpu: "bad".to_string(), ..opts };
+    let config = ServerConfig::from_model_options(&opts, &options, 8080, "127.0.0.1", "strata", 180.0,
+        None, None, None, None, Vec::new(), None, None, false, 0, 0, 0.0,
+        "python3".to_string(), "serve/server.py".to_string());
+    assert_eq!(config.gpu_id, 0);
 }

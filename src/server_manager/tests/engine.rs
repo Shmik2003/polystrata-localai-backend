@@ -1,0 +1,106 @@
+use std::collections::HashMap;
+
+use crate::error::BridgeError;
+
+use common::{poly_config, strata_config};
+use super::*;
+
+#[test]
+fn resolve_engine_cwd_strata() {
+    assert_eq!(resolve_engine_cwd("/home/user/Progs/PolyStrata/engine/strata"), "/home/user/Progs/PolyStrata");
+}
+
+#[test]
+fn resolve_engine_cwd_strata_poly() {
+    assert_eq!(resolve_engine_cwd("/home/user/Progs/PolyStrata/engine-poly/strata-poly"), "/home/user/Progs/PolyStrata");
+}
+
+#[test]
+fn build_polystrata_config_strata_engine() {
+    let config = strata_config();
+    let json = build_polystrata_config(&config);
+    assert_eq!(json["exe"], "/home/user/Progs/PolyStrata/engine/strata");
+    assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
+    let args: Vec<&str> = json["args"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert!(args.contains(&"--native"));
+    assert!(args.contains(&"/models/qwen3.8.gguf"));
+    assert!(args.contains(&"--max-context"));
+    assert!(args.contains(&"8192"));
+    assert!(args.contains(&"--prefill"));
+    assert!(args.contains(&"auto"));
+    assert!(args.contains(&"--expert-profile"));
+    assert!(args.contains(&"--threads"));
+    assert!(args.contains(&"8"));
+    assert!(args.contains(&"--batch"));
+    assert!(args.contains(&"512"));
+    assert_eq!(json["vision"], true);
+    assert_eq!(json["cuda"], 12);
+}
+
+#[test]
+fn build_polystrata_config_strata_poly_engine() {
+    let config = poly_config();
+    let json = build_polystrata_config(&config);
+    assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
+    let args: Vec<&str> = json["args"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert!(args.contains(&"--pack"));
+    assert!(args.contains(&"/models/glm5.3.pack"));
+    assert!(args.contains(&"--conversation-cache-mib"));
+    assert!(args.contains(&"1024"));
+    assert!(args.contains(&"--tail-skip"));
+    assert!(args.contains(&"10"));
+    assert!(args.contains(&"--batch"));
+    assert!(args.contains(&"256"));
+    assert_eq!(json["vision"], false);
+    assert!(!args.contains(&"--expert-profile"));
+}
+
+#[test]
+fn build_polystrata_config_strata_with_speculative_decoding() {
+    let config = ServerConfig {
+        model_name: "qwen3.8".to_string(), model_path: "/models/qwen3.8.gguf".to_string(),
+        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
+        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
+        expert_profile: Some("/models/expert-profile.bin".to_string()),
+        conversation_cache_mib: None, tail_skip: None, tokenizer: None,
+        lib_dirs: Vec::new(), log_path: None, cuda_version: Some(12),
+        vision: false, mtp_layers: 4, spec_layers: 4, spec_min_p: 0.5,
+        python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
+    };
+    let json = build_polystrata_config(&config);
+    let args: Vec<&str> = json["args"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert!(args.contains(&"--mtp"));
+    assert!(args.contains(&"4"));
+    assert!(args.contains(&"--expert-cache"));
+    assert!(args.contains(&"auto"));
+    assert!(args.contains(&"--spec"));
+    assert!(args.contains(&"4"));
+    assert!(args.contains(&"--spec-min-p"));
+    assert!(args.contains(&"0.5"));
+}
+
+#[test]
+fn write_config_to_temp_creates_valid_json() {
+    let config = serde_json::json!({"exe": "/test/engine", "args": ["--native", "/test/model.gguf"], "cwd": "/test/cwd"});
+    let (tmpfile, path) = write_config_to_temp(&config).unwrap();
+    assert!(std::path::Path::new(&path).exists());
+    let content = std::fs::read_to_string(&path).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&content).unwrap();
+    assert_eq!(parsed["exe"], "/test/engine");
+    drop(tmpfile);
+    assert!(!std::path::Path::new(&path).exists());
+}
+
+#[test]
+fn resolve_engine_exe_basename_only() {
+    assert!(resolve_engine_exe("strata").is_ok());
+    assert!(matches!(resolve_engine_exe("llama-server"), Err(BridgeError::ConfigValidation(_))));
+}
+
+#[test]
+fn resolve_engine_exe_path_only() {
+    assert!(resolve_engine_exe("/home/user/Progs/PolyStrata/engine/strata").is_ok());
+    assert!(resolve_engine_exe("/home/user/Progs/PolyStrata/engine-poly/strata-poly").is_ok());
+    assert!(matches!(resolve_engine_exe("/usr/bin/some-other-binary"), Err(BridgeError::ConfigValidation(_))));
+}

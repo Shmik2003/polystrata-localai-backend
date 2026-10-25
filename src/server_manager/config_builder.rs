@@ -21,7 +21,7 @@ pub fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, Brid
     Ok(options)
 }
 
-pub(crate) fn resolve_engine_cwd(engine_exe: &str) -> String {
+pub fn resolve_engine_cwd(engine_exe: &str) -> String {
     Path::new(engine_exe)
         .parent()
         .and_then(|p| p.parent())
@@ -33,7 +33,7 @@ pub(crate) fn resolve_engine_cwd(engine_exe: &str) -> String {
         })
 }
 
-pub(crate) fn resolve_engine_exe(engine_path: &str) -> Result<String, BridgeError> {
+pub fn resolve_engine_exe(engine_path: &str) -> Result<String, BridgeError> {
     let basename = Path::new(engine_path)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -48,7 +48,7 @@ pub(crate) fn resolve_engine_exe(engine_path: &str) -> Result<String, BridgeErro
     }
 }
 
-pub(crate) fn validate_config(config: &super::config::ServerConfig) -> Result<(), BridgeError> {
+pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), BridgeError> {
     if config.model_name.is_empty() {
         return Err(BridgeError::ConfigValidation(
             "model_name must not be empty".to_string(),
@@ -71,7 +71,7 @@ pub(crate) fn validate_config(config: &super::config::ServerConfig) -> Result<()
     Ok(())
 }
 
-pub(crate) fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_json::Value {
+pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_json::Value {
     let engine_type = Path::new(&config.engine)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())

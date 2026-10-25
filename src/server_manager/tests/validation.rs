@@ -1,6 +1,7 @@
+use std::collections::HashMap;
+
 use crate::error::BridgeError;
 
-use super::common::base_config;
 use super::*;
 
 #[tokio::test]
@@ -106,12 +107,59 @@ async fn register_and_load_defaults() {
 
 #[test]
 fn validate_config_empty_model_name_fails() {
-    let config = base_config("", "/home/user/Progs/PolyStrata/engine/strata");
+    let config = ServerConfig {
+        model_name: "".to_string(), model_path: "/tmp/test.gguf".to_string(),
+        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
+        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
+        expert_profile: None, conversation_cache_mib: None, tail_skip: None,
+        tokenizer: None, lib_dirs: Vec::new(), log_path: None, cuda_version: None,
+        vision: false, python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
+        mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
+    };
     assert!(matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name")));
 }
 
 #[test]
 fn validate_config_valid_config_passes() {
-    let config = base_config("qwen3.8", "/home/user/Progs/PolyStrata/engine/strata");
+    let config = ServerConfig {
+        model_name: "qwen3.8".to_string(), model_path: "/models/qwen3.8.gguf".to_string(),
+        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
+        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
+        expert_profile: None, conversation_cache_mib: None, tail_skip: None,
+        tokenizer: None, lib_dirs: Vec::new(), log_path: None, cuda_version: None,
+        vision: false, python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
+        mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
+    };
     assert!(validate_config(&config).is_ok());
+}
+
+#[test]
+fn validate_config_args_non_empty() {
+    let config = ServerConfig {
+        model_name: "test".to_string(), model_path: "/models/test.gguf".to_string(),
+        port: 8080, host: "127.0.0.1".to_string(), ready_timeout_secs: 180.0,
+        env: HashMap::new(), engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192, gpu_id: 0, threads: 8, batch_size: 512,
+        expert_profile: None, conversation_cache_mib: None, tail_skip: None,
+        tokenizer: None, lib_dirs: Vec::new(), log_path: None, cuda_version: None,
+        vision: false, python_exe: "python3".to_string(), server_script: "serve/server.py".to_string(),
+        mtp_layers: 0, spec_layers: 0, spec_min_p: 0.0,
+    };
+    let json = build_polystrata_config(&config);
+    let args = json["args"].as_array().unwrap();
+    assert!(args.len() >= 6);
+}
+
+#[tokio::test]
+async fn register_and_load_unknown_engine_rejected() {
+    let mut manager = ServerManager::new();
+    let opts = crate::backend::ModelOptions {
+        model: "test".to_string(), model_path: "/tmp/test.gguf".to_string(),
+        options: vec!["port:19999".to_string(), "host:127.0.0.1".to_string(),
+            "engine:/usr/bin/unknown-engine".to_string()],
+        ..Default::default()
+    };
+    assert!(matches!(manager.register_and_load(&opts).await, Err(BridgeError::ConfigValidation(msg)) if msg.contains("unknown engine") || msg.contains("allowlist")));
 }
