@@ -1,0 +1,205 @@
+//! Prediction RPC helpers: health, free, predict, load_model.
+
+use tonic::{Request, Response, Status};
+
+use super::BackendServiceImpl;
+use super::build_chat_request;
+use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
+use crate::backend;
+
+pub(crate) async fn health_impl(
+    _service: &BackendServiceImpl,
+    _request: Request<backend::HealthMessage>,
+) -> Result<Response<backend::Reply>, Status> {
+    Ok(Response::new(backend::Reply {
+        message: b"ok".to_vec(),
+        ..Default::default()
+    }))
+}
+
+pub(crate) async fn free_impl(
+    service: &BackendServiceImpl,
+    _request: Request<backend::HealthMessage>,
+) -> Result<Response<backend::Result>, Status> {
+    let mut manager = service.server_manager.lock().await;
+
+    match manager.unload_model().await {
+        Ok(()) => Ok(Response::new(backend::Result {
+            success: true,
+            message: "Model unloaded successfully".to_string(),
+        })),
+        Err(e) => Err(Status::internal(format!("Failed to free model: {e}"))),
+    }
+}
+
+pub(crate) async fn predict_impl(
+    service: &BackendServiceImpl,
+    request: Request<backend::PredictOptions>,
+) -> Result<Response<backend::Reply>, Status> {
+    let opts = request.into_inner();
+
+    // Tool call limit check (NFR-4: max 8 tools)
+    const MAX_TOOL_CALLS: u32 = 8;
+    if !opts.tools.is_empty() {
+        if let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools) {
+            if let Some(tools_arr) = tools_val.as_array() {
+                let tool_count = tools_arr.len() as u32;
+                if tool_count > MAX_TOOL_CALLS {
+                    return Err(Status::invalid_argument(format!(
+                        "Tool call limit exceeded (max 8): {tool_count}"
+                    )));
+                }
+            }
+        }
+    }
+
+    let manager = service.server_manager.lock().await;
+
+    // Check if a model is registered but not active (failed to spawn)
+    let model_registered = !manager.list_models().is_empty();
+    let http_client = manager.get_http_client().await;
+    drop(manager);
+
+    let http_client = match http_client {
+        Ok(client) => client,
+        Err(_) if model_registered => {
+            return Err(Status::unavailable(
+                "Model is registered but server is not running",
+            ));
+        }
+        Err(e) => return Err(e.into()),
+    };
+
+    // Check if this is an Anthropic-format request
+    let is_anthropic = detect_anthropic_format(&opts.metadata);
+
+    // Track request timing
+    let start = std::time::Instant::now();
+
+    let reply = if is_anthropic {
+        // Anthropic path
+        let chat_req = build_chat_request(&opts);
+        let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
+
+        let anthropic_resp = match http_client.anthropic_completion(&anthropic_req).await {
+            Ok(r) => r,
+            Err(e) => {
+                return Err(Status::internal(format!(
+                    "Anthropic HTTP request failed: {}",
+                    e
+                )));
+            }
+        };
+
+        // Convert Anthropic response to gRPC Reply
+        let mut content_parts = Vec::new();
+        for block in &anthropic_resp.content {
+            match block {
+                AnthropicContentBlock::Text { text } => {
+                    content_parts.push(text.clone());
+                }
+                AnthropicContentBlock::ToolUse { name, input, .. } => {
+                    let args_json = serde_json::to_string(input).unwrap_or_default();
+                    content_parts.push(format!("[TOOL_USE: {} {}]", name, args_json));
+                }
+            }
+        }
+
+        let content = content_parts.join("");
+        let elapsed = start.elapsed();
+
+        backend::Reply {
+            message: content.into_bytes(),
+            tokens: 0,
+            prompt_tokens: 0,
+            timing_prompt_processing: 0.0,
+            timing_token_generation: elapsed.as_secs_f64() * 1000.0,
+            ..Default::default()
+        }
+    } else {
+        // OpenAI path (existing logic)
+        let chat_req = build_chat_request(&opts);
+        let response = match http_client.chat_completion(&chat_req).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                return Err(Status::internal(format!("HTTP request failed: {}", e)));
+            }
+        };
+
+        let elapsed = start.elapsed();
+        let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+
+        let prompt_tokens = response
+            .usage
+            .as_ref()
+            .map(|u| u.prompt_tokens)
+            .unwrap_or(0);
+        let completion_tokens = response
+            .usage
+            .as_ref()
+            .map(|u| u.completion_tokens)
+            .unwrap_or(0);
+        let mut metrics = service.metrics.lock().await;
+        metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
+        drop(metrics);
+
+        if let Some(choice) = response.choices.first() {
+            let content = &choice.message.content;
+            let mut chat_deltas = Vec::new();
+            if let Some(tool_calls) = &choice.message.tool_calls {
+                for tc in tool_calls {
+                    chat_deltas.push(BackendServiceImpl::tool_call_to_chat_delta(tc));
+                }
+            }
+            backend::Reply {
+                message: content.clone().into_bytes(),
+                tokens: completion_tokens as i32,
+                prompt_tokens: prompt_tokens as i32,
+                timing_prompt_processing: 0.0,
+                timing_token_generation: elapsed_ms,
+                chat_deltas,
+                ..Default::default()
+            }
+        } else {
+            backend::Reply {
+                message: Vec::new(),
+                tokens: 0,
+                prompt_tokens: 0,
+                timing_prompt_processing: 0.0,
+                timing_token_generation: elapsed_ms,
+                ..Default::default()
+            }
+        }
+    };
+
+    Ok(Response::new(reply))
+}
+
+pub(crate) async fn load_model_impl(
+    service: &BackendServiceImpl,
+    request: Request<backend::ModelOptions>,
+) -> Result<Response<backend::Result>, Status> {
+    let opts = request.into_inner();
+
+    // Validate required fields
+    if opts.model.is_empty() {
+        return Err(Status::invalid_argument(
+            "Model name is required".to_string(),
+        ));
+    }
+    if opts.model_path.is_empty() {
+        return Err(Status::invalid_argument(
+            "ModelPath is required".to_string(),
+        ));
+    }
+
+    let mut manager = service.server_manager.lock().await;
+
+    match manager.register_and_load(&opts).await {
+        Ok(()) => Ok(Response::new(backend::Result {
+            success: true,
+            message: format!("Model '{}' loaded successfully", opts.model),
+        })),
+        Err(e) => Err(e.into()),
+    }
+}

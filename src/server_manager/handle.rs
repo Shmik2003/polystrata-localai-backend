@@ -5,17 +5,17 @@ use tracing::{info, warn};
 
 use crate::error::BridgeError;
 
-#[derive(Debug, serde::Deserialize)]
-struct HealthResponse {
-    loaded: bool,
-}
-
 pub struct ServerHandle {
     pub process: Child,
     pub health_url: String,
     pub api_url: String,
     pub config: super::config::ServerConfig,
     config_file: Option<tempfile::NamedTempFile>,
+}
+
+#[derive(serde::Deserialize)]
+struct HealthResponse {
+    loaded: bool,
 }
 
 impl ServerHandle {
