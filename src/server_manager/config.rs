@@ -1,0 +1,104 @@
+//! Server configuration built from gRPC ModelOptions.
+
+use std::collections::HashMap;
+
+/// Server configuration built from gRPC ModelOptions.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    pub model_name: String,
+    pub model_path: String,
+    pub port: u16,
+    pub host: String,
+    pub ready_timeout_secs: f64,
+    pub env: HashMap<String, String>,
+    pub engine: String,
+    pub context_length: u32,
+    pub gpu_id: u32,
+    pub threads: u32,
+    pub batch_size: u32,
+    pub expert_profile: Option<String>,
+    pub conversation_cache_mib: Option<u32>,
+    pub tail_skip: Option<u32>,
+    pub tokenizer: Option<String>,
+    pub lib_dirs: Vec<String>,
+    pub log_path: Option<String>,
+    pub cuda_version: Option<u32>,
+    pub vision: bool,
+    pub mtp_layers: u32,
+    pub spec_layers: u32,
+    pub spec_min_p: f32,
+    pub python_exe: String,
+    pub server_script: String,
+}
+
+impl ServerConfig {
+    pub fn base_url(&self) -> String {
+        format!("http://{}:{}", self.host, self.port)
+    }
+
+    pub fn health_url(&self) -> String {
+        format!("{}/health", self.base_url())
+    }
+
+    pub fn api_url(&self) -> String {
+        format!("{}/v1/chat/completions", self.base_url())
+    }
+
+    pub fn cwd(&self) -> String {
+        super::config_builder::resolve_engine_cwd(&self.engine)
+    }
+}
+
+
+
+impl ServerConfig {
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_model_options(
+        opts: &crate::backend::ModelOptions,
+        _options: &HashMap<String, String>,
+        port: u16,
+        host: &str,
+        engine: &str,
+        ready_timeout_secs: f64,
+        expert_profile: Option<String>,
+        conversation_cache_mib: Option<u32>,
+        tail_skip: Option<u32>,
+        tokenizer: Option<String>,
+        lib_dirs: Vec<String>,
+        log_path: Option<String>,
+        cuda_version: Option<u32>,
+        vision: bool,
+        mtp_layers: u32,
+        spec_layers: u32,
+        spec_min_p: f32,
+        python_exe: String,
+        server_script: String,
+    ) -> Self {
+        Self {
+            model_name: opts.model.clone(),
+            model_path: opts.model_path.clone(),
+            port,
+            host: host.to_string(),
+            ready_timeout_secs,
+            env: opts.env_vars.clone(),
+            engine: engine.to_string(),
+            context_length: opts.context_size.max(1) as u32,
+            gpu_id: opts.main_gpu.parse().unwrap_or(0),
+            threads: opts.threads.max(1) as u32,
+            batch_size: opts.n_batch.max(1) as u32,
+            expert_profile,
+            conversation_cache_mib,
+            tail_skip,
+            tokenizer,
+            lib_dirs,
+            log_path,
+            cuda_version,
+            vision,
+            mtp_layers,
+            spec_layers,
+            spec_min_p,
+            python_exe,
+            server_script,
+        }
+    }
+}

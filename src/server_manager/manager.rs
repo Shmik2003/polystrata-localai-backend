@@ -1,0 +1,189 @@
+//! Manager for PolyStrata server processes.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use tracing::{debug, info, warn};
+
+use crate::error::BridgeError;
+
+pub struct ServerManager {
+    models: HashMap<String, super::config::ServerConfig>,
+    active_server: Option<(String, Arc<super::handle::ServerHandle>)>,
+}
+
+impl ServerManager {
+    pub fn new() -> Self {
+        Self { models: HashMap::new(), active_server: None }
+    }
+
+    pub async fn register_and_load(&mut self, opts: &crate::backend::ModelOptions) -> Result<(), BridgeError> {
+        let model_name = &opts.model;
+        if model_name.is_empty() {
+            return Err(BridgeError::InvalidOptionsEntry("Model name is required".to_string()));
+        }
+        if opts.model_path.is_empty() {
+            return Err(BridgeError::InvalidOptionsEntry("ModelPath is required".to_string()));
+        }
+
+        let options = super::config_builder::parse_options(&opts.options)?;
+        let port: u16 = options.get("port")
+            .ok_or_else(|| BridgeError::InvalidOptionsEntry("port is required in Options".to_string()))?
+            .parse().map_err(|_| BridgeError::InvalidOptionsEntry("Invalid port value in Options".to_string()))?;
+        let host = options.get("host").ok_or_else(|| {
+            BridgeError::InvalidOptionsEntry("host is required in Options".to_string())
+        })?;
+        let engine = options.get("engine").map(String::from).unwrap_or_else(|| "strata-poly".to_string());
+        let engine = super::config_builder::resolve_engine_exe(&engine)
+            .map_err(|e| BridgeError::ConfigValidation(e.to_string()))?;
+        let ready_timeout_secs: f64 = options.get("ready_timeout_secs").and_then(|v| v.parse().ok()).unwrap_or(180.0);
+        let expert_profile = options.get("expert_profile").cloned();
+        let conversation_cache_mib = options.get("conversation_cache_mib").and_then(|v| v.parse().ok());
+        let tail_skip = options.get("tail_skip").and_then(|v| v.parse().ok());
+        let tokenizer = options.get("tokenizer").cloned();
+        let lib_dirs: Vec<String> = options.get("lib_dirs")
+            .map(|v| v.split(':').map(String::from).collect()).unwrap_or_default();
+        let log_path = options.get("log").cloned();
+        let cuda_version = options.get("cuda").and_then(|v| v.parse().ok());
+        let vision = options.get("vision").map(|v| v == "true" || v == "1").unwrap_or(false);
+        let python_exe = options.get("python_exe").map(String::from).unwrap_or_else(|| "python3".to_string());
+        let server_script = options.get("server_script").map(String::from).unwrap_or_else(|| "serve/server.py".to_string());
+        let mtp_layers = options.get("mtp_layers").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let spec_layers = options.get("spec_layers").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let spec_min_p = options.get("spec_min_p").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+
+        debug!(model = %model_name, port = port, host = %host, engine = %engine,
+            context_length = opts.context_size.max(1) as u32, n_gpu_layers = opts.ngpu_layers,
+            threads = opts.threads.max(1) as u32, batch_size = opts.n_batch.max(1) as u32,
+            seed = opts.seed as u32, gpu_id = opts.main_gpu.parse::<u32>().unwrap_or(0),
+            ready_timeout_secs = ready_timeout_secs, expert_profile = ?expert_profile,
+            conversation_cache_mib = ?conversation_cache_mib, tail_skip = ?tail_skip,
+            tokenizer = ?tokenizer, lib_dirs = ?lib_dirs, log_path = ?log_path,
+            cuda_version = ?cuda_version, vision = vision, mtp_layers = mtp_layers,
+            spec_layers = spec_layers, spec_min_p = spec_min_p,
+            "Parsed ServerConfig from ModelOptions");
+
+        let config = super::config::ServerConfig::from_model_options(
+            opts, &options, port, host, &engine, ready_timeout_secs,
+            expert_profile, conversation_cache_mib, tail_skip, tokenizer,
+            lib_dirs, log_path, cuda_version, vision,
+            mtp_layers, spec_layers, spec_min_p, python_exe, server_script);
+
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name == model_name {
+                return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
+            }
+        }
+        if self.models.contains_key(model_name) {
+            return Err(BridgeError::AlreadyExists(format!("Model '{}' is already loaded", model_name)));
+        }
+        self.models.insert(config.model_name.clone(), config.clone());
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name != model_name { self.unload_model().await?; }
+        }
+        let handle = super::handle::ServerHandle::spawn(&config).await?;
+        self.active_server = Some((config.model_name.clone(), Arc::new(handle)));
+        info!("Model '{}' loaded on {} (engine: {})", config.model_name, config.base_url(), engine);
+        Ok(())
+    }
+
+    pub async fn drain_active(&mut self, timeout: f64) -> Result<(), BridgeError> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
+        while std::time::Instant::now() < deadline {
+            if self.active_server.is_none() { return Ok(()); }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
+    pub async fn load_model(&mut self, model_name: &str) -> Result<(), BridgeError> {
+        if let Some((current_name, _)) = &self.active_server {
+            if current_name != model_name { self.unload_model().await?; }
+            else { return Ok(()); }
+        }
+        let config = self.models.get(model_name)
+            .ok_or_else(|| BridgeError::ModelNotFound(model_name.to_string()))?;
+        let handle = super::handle::ServerHandle::spawn(config).await?;
+        self.active_server = Some((model_name.to_string(), Arc::new(handle)));
+        info!("Model '{}' loaded on {}", model_name, config.base_url());
+        Ok(())
+    }
+
+    pub async fn unload_model(&mut self) -> Result<(), BridgeError> {
+        if let Some((model_name, handle)) = self.active_server.take() {
+            let mut handle = Arc::try_unwrap(handle)
+                .map_err(|_| BridgeError::ServerCrash("Failed to unwrap Arc".to_string()))?;
+            handle.terminate().await?;
+            info!("Model '{}' unloaded", model_name);
+        }
+        Ok(())
+    }
+
+    pub async fn switch_model(&mut self, model_name: &str, timeout: f64) -> Result<(), BridgeError> {
+        self.drain_active(timeout).await?;
+        let old_model = self.active_server.as_ref().map(|(name, _)| name.clone());
+        self.unload_model().await?;
+        match self.load_model(model_name).await {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                if let Some(old) = old_model {
+                    warn!("Switch to '{}' failed, rolling back to '{}'", model_name, old);
+                    let _ = self.load_model(&old).await;
+                }
+                Err(e)
+            }
+        }
+    }
+
+    pub async fn get_server(&self, model_name: &str) -> Result<Arc<super::handle::ServerHandle>, BridgeError> {
+        if let Some((name, handle)) = &self.active_server {
+            if name == model_name { return Ok(handle.clone()); }
+        }
+        Err(BridgeError::ModelNotLoaded(model_name.to_string()))
+    }
+
+    pub async fn get_server_url(&self) -> Result<String, BridgeError> {
+        match &self.active_server {
+            Some((_, handle)) => Ok(handle.api_url.clone()),
+            None => Err(BridgeError::ModelNotLoaded("No model is currently loaded".to_string())),
+        }
+    }
+
+    pub async fn get_http_client(&self) -> Result<crate::http_client::PolyStrataHttpClient, BridgeError> {
+        match &self.active_server {
+            Some((_, handle)) => Ok(crate::http_client::PolyStrataHttpClient::new(handle.api_url.clone())),
+            None => Err(BridgeError::ModelNotLoaded("No model is currently loaded".to_string())),
+        }
+    }
+
+    pub fn list_models(&self) -> Vec<String> { self.models.keys().cloned().collect() }
+    pub fn has_model(&self, model_name: &str) -> bool { self.models.contains_key(model_name) }
+    pub fn is_model_registered(&self, model_name: &str) -> bool { self.models.contains_key(model_name) }
+    pub fn is_model_loaded(&self, model_name: &str) -> bool {
+        self.active_server.as_ref().map(|(name, _)| name == model_name).unwrap_or(false)
+    }
+
+    pub async fn auto_restart(&mut self, restart_delay_secs: f64) -> Result<(), BridgeError> {
+        if let Some((model_name, _)) = &self.active_server {
+            let model_name = model_name.clone();
+            self.unload_model().await?;
+            let delay = std::time::Duration::from_secs_f64(restart_delay_secs.max(1.0));
+            tracing::info!("Waiting {:.1}s before restart", delay.as_secs_f64());
+            tokio::time::sleep(delay).await;
+            self.load_model(&model_name).await?;
+            Ok(())
+        } else {
+            Err(BridgeError::ServerCrashRecovery("No active server to restart".to_string()))
+        }
+    }
+
+    pub fn active_server(&self) -> Option<&(String, Arc<super::handle::ServerHandle>)> {
+        self.active_server.as_ref()
+    }
+
+    pub fn get_active_config(&self) -> Option<&super::config::ServerConfig> {
+        self.active_server.as_ref().map(|(_, handle)| &handle.config)
+    }
+}
+
+impl Default for ServerManager { fn default() -> Self { Self::new() } }

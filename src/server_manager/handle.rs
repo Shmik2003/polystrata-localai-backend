@@ -1,0 +1,117 @@
+//! Handle to a running PolyStrata server process.
+
+use tokio::process::Child;
+use tracing::{info, warn};
+
+use crate::error::BridgeError;
+
+#[derive(Debug, serde::Deserialize)]
+struct HealthResponse {
+    loaded: bool,
+}
+
+pub struct ServerHandle {
+    pub process: Child,
+    pub health_url: String,
+    pub api_url: String,
+    pub config: super::config::ServerConfig,
+    config_file: Option<tempfile::NamedTempFile>,
+}
+
+impl ServerHandle {
+    pub async fn spawn(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
+        super::config_builder::validate_config(config)?;
+        let json_config = super::config_builder::build_polystrata_config(config);
+        let (config_file, config_path) = super::config_builder::write_config_to_temp(&json_config)?;
+
+        let mut command = tokio::process::Command::new(&config.python_exe);
+        command
+            .arg(&config.server_script).arg("--engine").arg(&config.engine)
+            .arg("--config").arg(&config_path)
+            .arg("--port").arg(config.port.to_string())
+            .arg("--host").arg(&config.host);
+
+        info!(
+            python_exe = %config.python_exe, server_script = %config.server_script,
+            engine = %config.engine, config_path = %config_path,
+            port = config.port, host = %config.host,
+            "Spawning PolyStrata HTTP server"
+        );
+
+        command.current_dir(config.cwd());
+        command.env("PYTHONUNBUFFERED", "1");
+        if !config.lib_dirs.is_empty() {
+            command.env("LD_LIBRARY_PATH", config.lib_dirs.join(":"));
+        }
+        for (key, value) in &config.env {
+            command.env(key, value);
+        }
+        command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+
+        let mut process = command.spawn()
+            .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {e}")))?;
+
+        let health_url = config.health_url();
+        let api_url = config.api_url();
+        let start = std::time::Instant::now();
+        let timeout = std::time::Duration::from_secs_f64(config.ready_timeout_secs);
+
+        let health_client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build().map_err(|e| BridgeError::HealthCheck(format!("Failed to build health client: {e}")))?;
+
+        loop {
+            if start.elapsed() > timeout {
+                let _ = process.kill().await;
+                return Err(BridgeError::ServerTimeout(format!(
+                    "Server did not become ready within {}s", config.ready_timeout_secs)));
+            }
+            match health_client.get(&health_url).send().await {
+                Ok(resp) => {
+                    if resp.status().is_success() {
+                        let body: HealthResponse = resp.json().await.map_err(|e| {
+                            BridgeError::HealthCheck(format!("Failed to parse health response: {e}"))
+                        })?;
+                        if body.loaded {
+                            info!("Server ready on {} after {:.2}s", api_url, start.elapsed().as_secs_f64());
+                            return Ok(Self { process, health_url, api_url, config: config.clone(), config_file: Some(config_file) });
+                        }
+                    }
+                }
+                Err(_) => { tokio::time::sleep(std::time::Duration::from_millis(500)).await; }
+            }
+        }
+    }
+
+    pub async fn terminate(&mut self) -> Result<(), BridgeError> {
+        self.config_file.take();
+        #[cfg(unix)]
+        {
+            if let Some(pid) = self.process.id() {
+                let _ = tokio::process::Command::new("kill").arg("-TERM").arg(pid.to_string()).output().await;
+                match tokio::time::timeout(std::time::Duration::from_secs(30), self.process.wait()).await {
+                    Ok(result) => match result {
+                        Ok(status) => {
+                            info!("Server terminated gracefully on {} with status: {:?}", self.api_url, status);
+                            return Ok(());
+                        }
+                        Err(e) => { warn!("Error waiting for server exit: {}", e); }
+                    },
+                    Err(_) => { warn!("Server did not exit within 30s, force killing"); }
+                }
+            }
+        }
+        match self.process.kill().await {
+            Ok(()) => {
+                let _ = self.process.wait().await;
+                info!("Server force-killed on {}", self.api_url);
+                Ok(())
+            }
+            Err(e) => Err(BridgeError::ServerCrash(format!("Failed to kill server: {}", e))),
+        }
+    }
+}
+
+impl Drop for ServerHandle {
+    fn drop(&mut self) { self.config_file.take(); }
+}
