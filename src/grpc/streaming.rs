@@ -15,7 +15,6 @@ use crate::backend;
 use crate::http_client::AnthropicStreamChunk;
 
 /// Generate a placeholder stream type that always yields Pending.
-#[macro_export]
 macro_rules! stub_stream {
     ($name:ident, $item:ty) => {
         pub struct $name { _marker: std::marker::PhantomData<$item> }
