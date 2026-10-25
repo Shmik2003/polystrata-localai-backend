@@ -258,7 +258,7 @@ macro_rules! stub_stream {
         }
 
         impl Stream for $name {
-            type Item = Result<$item, Status>;
+            type Item = Result<$item, tonic::Status>;
 
             fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
                 Poll::Pending
