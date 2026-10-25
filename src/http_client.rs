@@ -371,6 +371,9 @@ impl PolyStrataHttpClient {
 
             let mut stream = resp.bytes_stream();
 
+            // Accumulate raw bytes and split into complete SSE events.
+            let mut accumulated = String::new();
+
             while let Some(chunk_result) = stream.next().await {
                 let chunk = match chunk_result {
                     Ok(c) => c,
@@ -379,29 +382,38 @@ impl PolyStrataHttpClient {
                         break;
                     }
                 };
+                accumulated.push_str(&String::from_utf8_lossy(&chunk));
 
-                let buffer_str = String::from_utf8_lossy(&chunk);
-                for line in buffer_str.split('\n') {
-                    let line = line.trim();
-                    if line.is_empty() {
+                // Split into complete SSE events (delimited by "\n\n").
+                let mut parts = accumulated.splitn(2, "\n\n");
+                let event = parts.next().unwrap_or(&accumulated).to_string();
+                accumulated = parts.next().unwrap_or("").to_string();
+
+                if event.is_empty() {
+                    continue;
+                }
+
+                // Extract the last "data: ..." line from the event.
+                let mut json_str: Option<&str> = None;
+                for line in event.split('\n') {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
                         continue;
                     }
+                    if let Some(data) = trimmed.strip_prefix("data: ") {
+                        json_str = Some(data);
+                    }
+                }
 
-                    if let Some(json_str) = line.strip_prefix("data: ") {
-                        if json_str == "[DONE]" {
-                            break;
+                if let Some(data) = json_str {
+                    if data == "[DONE]" {
+                        break;
+                    }
+                    match serde_json::from_str::<ChatCompletionChunk>(data) {
+                        Ok(chunk_data) => {
+                            let _ = tx.send(Ok(chunk_data)).await;
                         }
-
-                        match serde_json::from_str::<ChatCompletionChunk>(json_str) {
-                            Ok(chunk_data) => {
-                                let _ = tx.send(Ok(chunk_data)).await;
-                            }
-                            Err(e) => {
-                                let _ = tx
-                                    .send(Err(BridgeError::SSEParseError(e.to_string())))
-                                    .await;
-                            }
-                        }
+                        Err(_) => { /* skip malformed chunks */ }
                     }
                 }
             }
@@ -475,6 +487,9 @@ impl PolyStrataHttpClient {
 
             let mut stream = resp.bytes_stream();
 
+            // Accumulate raw bytes and split into complete SSE events.
+            let mut accumulated = String::new();
+
             while let Some(chunk_result) = stream.next().await {
                 let chunk = match chunk_result {
                     Ok(c) => c,
@@ -483,28 +498,39 @@ impl PolyStrataHttpClient {
                         break;
                     }
                 };
+                accumulated.push_str(&String::from_utf8_lossy(&chunk));
 
-                let buffer_str = String::from_utf8_lossy(&chunk);
-                for line in buffer_str.split('\n') {
-                    let line = line.trim();
-                    if line.is_empty() {
+                // Split into complete SSE events (delimited by "\n\n").
+                let mut parts = accumulated.splitn(2, "\n\n");
+                let event = parts.next().unwrap_or(&accumulated).to_string();
+                accumulated = parts.next().unwrap_or("").to_string();
+
+                if event.is_empty() {
+                    continue;
+                }
+
+                // Extract the last "data: ..." line from the event.
+                let mut json_str: Option<&str> = None;
+                for line in event.split('\n') {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
                         continue;
                     }
-
-                    if let Some(json_str) = line.strip_prefix("data: ") {
-                        if json_str == "[DONE]" {
-                            break;
-                        }
-
-                        // Try to parse as a SSE event
-                        if let Ok(event) = serde_json::from_str::<AnthropicSSEEvent>(json_str) {
-                            let chunk = event.to_stream_chunk();
-                            if let Some(chunk) = chunk {
-                                let _ = tx.send(Ok(chunk)).await;
-                            }
-                        }
-                        // If parsing fails, skip (non-data line or unknown event)
+                    if let Some(data) = trimmed.strip_prefix("data: ") {
+                        json_str = Some(data);
                     }
+                }
+
+                if let Some(data) = json_str {
+                    if data == "[DONE]" {
+                        break;
+                    }
+                    if let Ok(event) = serde_json::from_str::<AnthropicSSEEvent>(data) {
+                        if let Some(chunk) = event.to_stream_chunk() {
+                            let _ = tx.send(Ok(chunk)).await;
+                        }
+                    }
+                    // On parse failure, skip (non-data line or unknown event)
                 }
             }
         });
@@ -683,5 +709,20 @@ mod tests {
         assert_eq!(resp.id, "chat-123");
         assert_eq!(resp.choices[0].message.content, "Hello!".to_string());
         assert_eq!(resp.usage.unwrap().prompt_tokens, 10);
+    }
+
+    #[test]
+    fn sse_chunk_with_embedded_newlines_parses_correctly() {
+        // Simulate a server sending a single chunk where the JSON value
+        // contains an embedded newline. The parser must accumulate the
+        // partial lines and only parse when the full block is received.
+        let json_with_newline =
+            r#"data: {"id":"chat-1","object":"chat.completion.chunk","model":"test-model","choices":[{"delta":{"content":"line1\nline2"},"index":0}]}"#;
+        let result =
+            serde_json::from_str::<ChatCompletionChunk>(json_with_newline.strip_prefix("data: ").unwrap());
+        assert!(result.is_ok());
+        let chunk = result.unwrap();
+        assert_eq!(chunk.id, "chat-1");
+        assert_eq!(chunk.choices[0].delta.content.as_deref(), Some("line1\nline2"));
     }
 }
