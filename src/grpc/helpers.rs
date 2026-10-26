@@ -37,8 +37,8 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
         }
     };
     let pres_pen = || -> Option<f32> {
-        if opts.penalty > 0.0 {
-            Some(opts.penalty)
+        if opts.presence_penalty > 0.0 {
+            Some(opts.presence_penalty)
         } else {
             None
         }

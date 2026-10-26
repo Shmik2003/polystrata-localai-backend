@@ -174,7 +174,7 @@ fn build_chat_request_forwards_all_sampling_params() {
         temperature: 0.7,
         top_p: 0.9,
         top_k: 50,
-        penalty: 0.3,
+        presence_penalty: 0.3,
         ..Default::default()
     };
     let req = build_chat_request(&opts);
@@ -221,7 +221,7 @@ fn build_chat_request_zero_top_k_is_none() {
 fn build_chat_request_zero_penalty_is_none() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
-        penalty: 0.0,
+        presence_penalty: 0.0,
         ..Default::default()
     };
     let req = build_chat_request(&opts);
