@@ -299,20 +299,37 @@ impl ServerManager {
     }
 
     #[must_use = "must await to handle potential errors"]
-    pub async fn auto_restart(&mut self, restart_delay_secs: f64) -> Result<(), BridgeError> {
-        if let Some((model_name, _)) = &self.active_server {
-            let model_name = model_name.clone();
-            self.unload_model().await?;
-            let delay = std::time::Duration::from_secs_f64(restart_delay_secs.max(1.0));
-            tracing::info!("Waiting {:.1}s before restart", delay.as_secs_f64());
-            tokio::time::sleep(delay).await;
-            self.load_model(&model_name).await?;
-            Ok(())
+    pub async fn auto_restart(&mut self, _restart_delay_secs: f64) -> Result<(), BridgeError> {
+        // Take ownership of the active server to prevent races.
+        // If another caller unloads between the health check and here,
+        // self.active_server will be None and we return an error.
+        let (model_name, handle) = match self.active_server.take() {
+            Some(pair) => pair,
+            None => {
+                return Err(BridgeError::ServerCrashRecovery(
+                    "No active server to restart".to_string(),
+                ))
+            }
+        };
+
+        // Try to kill the old process. If Arc::try_unwrap fails (health monitor
+        // still holds a clone), the health monitor will clean up the process on
+        // its next health check cycle.
+        if let Ok(mut inner_handle) = Arc::try_unwrap(handle) {
+            let _ = inner_handle.process.kill().await;
+            let _ = inner_handle.process.wait().await;
         } else {
-            Err(BridgeError::ServerCrashRecovery(
-                "No active server to restart".to_string(),
-            ))
+            tracing::debug!(
+                model = %model_name,
+                "auto_restart: Arc has extra references, deferred cleanup"
+            );
         }
+
+        // Small delay before restart
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+
+        // Reload with the same config
+        self.load_model(&model_name).await
     }
 
     pub fn active_server(&self) -> Option<&(String, Arc<super::handle::ServerHandle>)> {
