@@ -406,6 +406,14 @@ impl PolyStrataHttpClient {
                     }
                     if let Some(data) = trimmed.strip_prefix("data: ") {
                         json_str = Some(data);
+                    } else if trimmed.starts_with("id:")
+                        || trimmed.starts_with("event:")
+                        || trimmed.starts_with("retry:")
+                    {
+                        tracing::trace!(
+                            "Ignoring non-data SSE line: {}",
+                            &trimmed[..trimmed.len().min(80)]
+                        );
                     }
                 }
 
