@@ -314,3 +314,40 @@ fn build_chat_request_anthropic_detects_anthropic_format() {
     assert_eq!(req.messages.len(), 1);
     assert_eq!(req.messages[0].role, "user");
 }
+
+// ============================================================================
+// PresencePenalty field 18 tests
+// ============================================================================
+
+#[test]
+fn build_chat_request_uses_presence_penalty_from_opts() {
+    let opts = backend::PredictOptions {
+        presence_penalty: 0.4,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.presence_penalty, Some(0.4));
+}
+
+#[test]
+fn build_chat_request_presence_penalty_zero_is_none() {
+    let opts = backend::PredictOptions {
+        presence_penalty: 0.0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.presence_penalty, None);
+}
+
+#[test]
+fn build_chat_request_presence_penalty_overrides_penalty_field() {
+    // presence_penalty field 18 should be used, not penalty field 10
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        penalty: 0.9,        // field 10 — should be ignored
+        presence_penalty: 0.3, // field 18 — should be used
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.presence_penalty, Some(0.3));
+}
