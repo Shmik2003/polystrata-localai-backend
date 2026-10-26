@@ -69,7 +69,11 @@ async fn main() {
 
     let health_monitor = HealthMonitor::new(shared_manager);
 
-    let health_client = reqwest::Client::new();
+    let health_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(health_check_timeout))
+        .connect_timeout(std::time::Duration::from_secs(health_check_timeout))
+        .build()
+        .expect("failed to build health check client");
 
     tokio::spawn(async move {
         let mut interval =
