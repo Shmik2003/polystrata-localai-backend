@@ -81,7 +81,7 @@ async fn main() {
         loop {
             interval.tick().await;
 
-            if let Some((_name, handle)) = health_monitor.active_server() {
+            if let Some((_name, handle)) = health_monitor.active_server().await {
                 let health_url = handle.health_url.clone();
                 match health_client.get(&health_url).send().await {
                     Ok(resp) if resp.status().is_success() => {
