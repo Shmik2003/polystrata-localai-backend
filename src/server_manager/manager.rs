@@ -47,9 +47,17 @@ impl ServerManager {
             .map_err(|_| {
                 BridgeError::InvalidOptionsEntry("Invalid port value in Options".to_string())
             })?;
-        let host = options.get("host").ok_or_else(|| {
+        let raw_host = options.get("host").ok_or_else(|| {
             BridgeError::InvalidOptionsEntry("host is required in Options".to_string())
         })?;
+
+        // SSRF protection: only allow localhost
+        if raw_host != "localhost" && raw_host != "127.0.0.1" {
+            return Err(BridgeError::InvalidOptionsEntry(format!(
+                "host must be 'localhost' or '127.0.0.1', got '{}'", raw_host
+            )));
+        }
+        let host = raw_host;
         let engine = options
             .get("engine")
             .map(String::from)
