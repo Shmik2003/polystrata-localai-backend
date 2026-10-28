@@ -58,10 +58,18 @@ impl ServerManager {
             )));
         }
         let host = raw_host;
-        let engine = options
-            .get("engine")
-            .map(String::from)
-            .unwrap_or_else(|| "strata-poly".to_string());
+        let engine_type = if opts.r#type.is_empty() {
+            "polystrata".to_string()
+        } else {
+            opts.r#type.clone()
+        };
+
+        let engine = if engine_type == "strata" {
+            "strata".to_string()
+        } else {
+            // Default to "polystrata" which resolves to the strata-poly binary
+            "polystrata".to_string()
+        };
         let ready_timeout_secs: f64 = options
             .get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())
@@ -103,7 +111,18 @@ impl ServerManager {
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.0);
 
+        let mut default_sampling: HashMap<String, String> = HashMap::new();
+        default_sampling.insert("temperature".to_string(), "1".to_string());
+        default_sampling.insert("top_p".to_string(), "0.95".to_string());
+        default_sampling.insert("top_k".to_string(), "20".to_string());
+        for key in &["min_p", "frequency_penalty", "presence_penalty", "penalty_repeat"] {
+            if let Some(value) = options.get(*key) {
+                default_sampling.insert(key.to_string(), value.clone());
+            }
+        }
+
         debug!(model = %model_name, port = port, host = %host, engine = %engine,
+            engine_type = engine_type,
             context_length = opts.context_size.max(1) as u32, n_gpu_layers = opts.ngpu_layers,
             threads = opts.threads.max(1) as u32, batch_size = opts.n_batch.max(1) as u32,
             seed = opts.seed as u32, gpu_id = opts.main_gpu.parse::<u32>().unwrap_or(0),
@@ -132,6 +151,9 @@ impl ServerManager {
             mtp_layers,
             spec_layers,
             spec_min_p,
+            engine_type.clone(),
+            default_sampling.clone(),
+            options.clone(),
             python_exe,
             server_script,
         );

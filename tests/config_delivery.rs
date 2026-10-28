@@ -28,6 +28,9 @@ fn make_strata_config() -> ServerConfig {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     }
@@ -36,7 +39,7 @@ fn make_strata_config() -> ServerConfig {
 #[test]
 fn config_delivery_strata_produces_valid_json() {
     let config = make_strata_config();
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
 
     // Validate top-level keys
     assert!(json.get("exe").is_some());
@@ -73,10 +76,11 @@ fn config_delivery_strata_poly_produces_valid_json() {
         model_path: "/models/glm5.3.pack".to_string(),
         conversation_cache_mib: Some(1024),
         tail_skip: Some(10),
+        engine_type: "polystrata".to_string(),
         ..make_strata_config()
     };
 
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
 
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -115,14 +119,17 @@ fn config_delivery_strata_full_spec_compliance() {
         log_path: Some("/var/log/strata-qwen3.8.log".to_string()),
         cuda_version: Some(12),
         vision: true,
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
         mtp_layers: 4,
         spec_layers: 4,
         spec_min_p: 0.5,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
     };
 
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
 
     // Verify all SETUP_KEYS present
     assert!(json.get("exe").is_some());
@@ -207,6 +214,9 @@ fn config_delivery_strata_poly_full_spec_compliance() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        engine_type: "polystrata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         mtp_layers: 0,
@@ -214,7 +224,7 @@ fn config_delivery_strata_poly_full_spec_compliance() {
         spec_min_p: 0.0,
     };
 
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
 
     // Verify CWD
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
@@ -259,7 +269,7 @@ fn config_delivery_strata_poly_full_spec_compliance() {
 #[tokio::test]
 async fn config_delivery_temp_file_exists_and_cleaned_up() {
     let config = make_strata_config();
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
     let (tmpfile, path) = write_config_to_temp(&json).unwrap();
 
     // File exists

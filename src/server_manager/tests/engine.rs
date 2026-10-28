@@ -22,7 +22,7 @@ fn resolve_engine_cwd_strata_poly() {
 #[test]
 fn build_polystrata_config_strata_engine() {
     let config = strata_config();
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
     assert_eq!(json["exe"], "/home/user/Progs/PolyStrata/engine/strata");
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
     let args: Vec<&str> = json["args"]
@@ -49,7 +49,7 @@ fn build_polystrata_config_strata_engine() {
 #[test]
 fn build_polystrata_config_strata_poly_engine() {
     let config = poly_config();
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -94,10 +94,13 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         mtp_layers: 4,
         spec_layers: 4,
         spec_min_p: 0.5,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     };
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -124,6 +127,99 @@ fn write_config_to_temp_creates_valid_json() {
     assert_eq!(parsed["exe"], "/test/engine");
     drop(tmpfile);
     assert!(!std::path::Path::new(&path).exists());
+}
+
+#[test]
+fn build_polystrata_config_optional_args_forwarded() {
+    let mut config = strata_config();
+    config.engine_type = "strata".to_string();
+    let mut options: HashMap<String, String> = HashMap::new();
+    options.insert("kv".to_string(), "vram".to_string());
+    options.insert("vram_reserve_mib".to_string(), "1024".to_string());
+
+    let json = build_polystrata_config(&config, &options);
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+
+    assert!(args.contains(&"--kv"));
+    assert!(args.contains(&"vram"));
+    assert!(args.contains(&"--vram-reserve-mib"));
+    assert!(args.contains(&"1024"));
+}
+
+#[test]
+fn build_polystrata_config_optional_args_skipped_when_missing() {
+    let mut config = strata_config();
+    config.engine_type = "strata".to_string();
+    let options: HashMap<String, String> = HashMap::new();
+
+    let json = build_polystrata_config(&config, &options);
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+
+    assert!(!args.contains(&"--kv"));
+    assert!(!args.contains(&"--vram-reserve-mib"));
+}
+
+#[test]
+fn build_polystrata_config_default_sampling_in_json() {
+    let mut config = strata_config();
+    config.engine_type = "strata".to_string();
+    config.default_sampling = [
+        ("temperature".to_string(), "0.7".to_string()),
+        ("top_p".to_string(), "0.9".to_string()),
+    ].into_iter().collect();
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+    assert!(json.get("sampling").is_some());
+    assert_eq!(json["sampling"]["temperature"], "0.7");
+    assert_eq!(json["sampling"]["top_p"], "0.9");
+}
+
+#[test]
+fn build_polystrata_config_default_sampling_always_has_defaults() {
+    let config = strata_config();
+    // Defaults are set by from_model_options in manager.rs;
+    // here we set them on the config directly to test the JSON output path.
+    let mut config = config;
+    config.default_sampling = [
+        ("temperature".to_string(), "1".to_string()),
+        ("top_p".to_string(), "0.95".to_string()),
+        ("top_k".to_string(), "20".to_string()),
+    ].into_iter().collect();
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+    assert!(json.get("sampling").is_some());
+    assert_eq!(json["sampling"]["temperature"], "1");
+    assert_eq!(json["sampling"]["top_p"], "0.95");
+    assert_eq!(json["sampling"]["top_k"], "20");
+}
+
+#[test]
+fn build_polystrata_config_engine_type_strata_produces_native() {
+    // Even with a non-strata engine path, engine_type="strata" should produce --native
+    let mut config = poly_config();
+    config.engine_type = "strata".to_string();
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+
+    assert!(args.contains(&"--native"));
+    assert!(!args.contains(&"--pack"));
+    assert!(!args.contains(&"--conversation-cache-mib"));
 }
 
 

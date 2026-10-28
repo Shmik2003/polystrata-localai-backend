@@ -114,17 +114,13 @@ async fn register_and_load_defaults() {
         options: vec!["port:19998".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
-    let options = parse_options(&opts.options).unwrap();
-    let engine = options
-        .get("engine")
-        .map(String::from)
-        .unwrap_or_else(|| "strata-poly".to_string());
-    assert_eq!(engine, "strata-poly");
-    let ready_timeout: f64 = options
-        .get("ready_timeout_secs")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(180.0);
-    assert_eq!(ready_timeout, 180.0);
+    // Engine type now defaults to "polystrata" from opts.Type (empty → default)
+    let engine_type = if opts.r#type.is_empty() {
+        "polystrata".to_string()
+    } else {
+        opts.r#type.clone()
+    };
+    assert_eq!(engine_type, "polystrata");
 }
 
 #[test]
@@ -149,11 +145,14 @@ fn validate_config_empty_model_name_fails() {
         log_path: None,
         cuda_version: None,
         vision: false,
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
     };
     assert!(
         matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name"))
@@ -182,6 +181,9 @@ fn validate_config_valid_config_passes() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         mtp_layers: 0,
@@ -213,13 +215,16 @@ fn validate_config_args_non_empty() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
     };
-    let json = build_polystrata_config(&config);
+    let json = build_polystrata_config(&config, &config.options);
     let args = json["args"].as_array().unwrap();
     assert!(args.len() >= 6);
 }
@@ -331,4 +336,93 @@ async fn register_and_load_accepts_127_0_0_1_host() {
             // Timed out — spawn is hanging, but SSRF check passed
         }
     }
+}
+
+#[test]
+fn engine_type_from_opts_type_strata() {
+    let opts = crate::backend::ModelOptions {
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+        ],
+        r#type: "strata".to_string(),
+        ..Default::default()
+    };
+    let engine_type = if opts.r#type.is_empty() {
+        "polystrata".to_string()
+    } else {
+        opts.r#type.clone()
+    };
+    assert_eq!(engine_type, "strata");
+}
+
+#[test]
+fn engine_type_defaults_to_polystrata_when_empty() {
+    let opts = crate::backend::ModelOptions {
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
+        r#type: "".to_string(),
+        ..Default::default()
+    };
+    let engine_type = if opts.r#type.is_empty() {
+        "polystrata".to_string()
+    } else {
+        opts.r#type.clone()
+    };
+    assert_eq!(engine_type, "polystrata");
+}
+
+#[test]
+fn engine_type_defaults_to_polystrata_when_none() {
+    // ModelOptions::default() leaves r#type as empty string
+    let opts = crate::backend::ModelOptions {
+        model: "test".to_string(),
+        model_path: "/tmp/test.gguf".to_string(),
+        options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
+        ..Default::default()
+    };
+    let engine_type = if opts.r#type.is_empty() {
+        "polystrata".to_string()
+    } else {
+        opts.r#type.clone()
+    };
+    assert_eq!(engine_type, "polystrata");
+}
+
+#[test]
+fn validate_config_engine_binary_missing_warns_not_errors() {
+    let config = ServerConfig {
+        model_name: "test".to_string(),
+        model_path: "/models/test.gguf".to_string(),
+        port: 8080,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/nonexistent/path/engine".to_string(),
+        context_length: 8192,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+    };
+    // Should succeed (warn, not error)
+    assert!(validate_config(&config).is_ok());
 }

@@ -21,7 +21,7 @@ struct HealthResponse {
 impl ServerHandle {
     pub async fn spawn(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
         super::config_builder::validate_config(config)?;
-        let json_config = super::config_builder::build_polystrata_config(config);
+        let json_config = super::config_builder::build_polystrata_config(config, &config.options);
         let (config_file, config_path) = super::config_builder::write_config_to_temp(&json_config)?;
 
         let mut command = tokio::process::Command::new(&config.python_exe);

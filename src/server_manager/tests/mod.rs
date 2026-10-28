@@ -35,6 +35,9 @@ fn server_config_base_url() {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     };
@@ -141,6 +144,9 @@ fn server_config_from_model_options_basic() {
         0,
         0,
         0.0,
+        "strata".to_string(),
+        HashMap::new(),
+        HashMap::new(),
         "python3".to_string(),
         "serve/server.py".to_string(),
     );
@@ -188,6 +194,9 @@ fn server_config_from_model_options_min_values() {
         0,
         0,
         0.0,
+        "strata".to_string(),
+        HashMap::new(),
+        HashMap::new(),
         "python3".to_string(),
         "serve/server.py".to_string(),
     );
@@ -222,6 +231,9 @@ fn server_config_from_model_options_gpu_id() {
         0,
         0,
         0.0,
+        "strata".to_string(),
+        HashMap::new(),
+        HashMap::new(),
         "python3".to_string(),
         "serve/server.py".to_string(),
     );
@@ -249,6 +261,9 @@ fn server_config_from_model_options_gpu_id() {
         0,
         0,
         0.0,
+        "strata".to_string(),
+        HashMap::new(),
+        HashMap::new(),
         "python3".to_string(),
         "serve/server.py".to_string(),
     );

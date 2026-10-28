@@ -27,6 +27,9 @@ pub struct ServerConfig {
     pub mtp_layers: u32,
     pub spec_layers: u32,
     pub spec_min_p: f32,
+    pub engine_type: String,
+    pub default_sampling: HashMap<String, String>,
+    pub options: HashMap<String, String>,
     pub python_exe: String,
     pub server_script: String,
 }
@@ -69,6 +72,9 @@ impl ServerConfig {
         mtp_layers: u32,
         spec_layers: u32,
         spec_min_p: f32,
+        engine_type: String,
+        default_sampling: HashMap<String, String>,
+        options: HashMap<String, String>,
         python_exe: String,
         server_script: String,
     ) -> Self {
@@ -95,6 +101,9 @@ impl ServerConfig {
             mtp_layers,
             spec_layers,
             spec_min_p,
+            engine_type,
+            default_sampling,
+            options,
             python_exe,
             server_script,
         }

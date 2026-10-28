@@ -35,6 +35,31 @@ pub fn resolve_engine_cwd(engine_exe: &str) -> String {
 
 
 
+/// Known optional engine argument keys (snake_case). These are forwarded
+/// to the engine subprocess when present in the options map.
+const OPTIONAL_ENGINE_ARGS: &[&str] = &[
+    "kv",
+    "rope_scaling",
+    "rope_scale",
+    "vram_reserve_mib",
+    "expert_vram",
+    "layer_split",
+    "split_skip_if_fits",
+    "vram_elastic",
+    "vram_segment_mib",
+    "pool_workers",
+    "resident_budget_gib",
+    "resident_experts",
+    "mmap_experts",
+    "kv_resident",
+    "expert_profile_save",
+    "control_vector_scaled",
+    "control_vector_layer_range",
+    "cvec_mode",
+    "cvec_dir",
+    "ple_io",
+];
+
 pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), BridgeError> {
     if config.model_name.is_empty() {
         return Err(BridgeError::ConfigValidation(
@@ -53,16 +78,23 @@ pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), Bridg
         }
     }
 
+    if !Path::new(&config.engine).exists() {
+        warn!(
+            engine = %config.engine,
+            "engine binary does not exist (server may fail to start)"
+        );
+    }
+
     Ok(())
 }
 
-pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_json::Value {
-    let engine_type = Path::new(&config.engine)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| config.engine.clone());
+pub fn build_polystrata_config(
+    config: &super::config::ServerConfig,
+    options: &HashMap<String, String>,
+) -> serde_json::Value {
+    let is_native = config.engine_type == "strata";
 
-    let args: Vec<String> = if engine_type == "strata" {
+    let mut args: Vec<String> = if is_native {
         let mut a = vec![
             "--native".to_string(),
             config.model_path.clone(),
@@ -118,7 +150,23 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
         a
     };
 
+    // Forward optional engine arguments from options
+    for key in OPTIONAL_ENGINE_ARGS {
+        if let Some(value) = options.get(*key) {
+            let arg_name = key.replace('_', "-");
+            args.push(format!("--{}", arg_name));
+            args.push(value.clone());
+        }
+    }
+
     let cwd = resolve_engine_cwd(&config.engine);
+
+    let sampling: serde_json::Value = serde_json::Value::Object(
+        config.default_sampling
+            .iter()
+            .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+            .collect(),
+    );
 
     serde_json::json!({
         "exe": config.engine.clone(),
@@ -135,6 +183,7 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
         "env": config.env.clone(),
         "vision": config.vision,
         "cuda": config.cuda_version,
+        "sampling": sampling,
     })
 }
 

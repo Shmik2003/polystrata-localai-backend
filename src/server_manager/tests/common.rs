@@ -30,6 +30,9 @@ pub fn base_config(model_name: &str, engine: &str) -> super::super::config::Serv
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     }
@@ -77,6 +80,9 @@ pub fn strata_config() -> super::super::config::ServerConfig {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     }
@@ -107,6 +113,9 @@ pub fn poly_config() -> super::super::config::ServerConfig {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        engine_type: "polystrata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
     }
