@@ -8,13 +8,52 @@ use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
 use crate::backend;
 
 pub(crate) async fn health_impl(
-    _service: &BackendServiceImpl,
+    service: &BackendServiceImpl,
     _request: Request<backend::HealthMessage>,
 ) -> Result<Response<backend::Reply>, Status> {
-    Ok(Response::new(backend::Reply {
-        message: b"ok".to_vec(),
-        ..Default::default()
-    }))
+    let manager = service.server_manager.lock().await;
+
+    // Get the HTTP client from the running server
+    let http_client = match manager.get_http_client().await {
+        Ok(client) => client,
+        Err(_) => {
+            return Ok(Response::new(backend::Reply {
+                message: b"not ready".to_vec(),
+                ..Default::default()
+            }));
+        }
+    };
+    drop(manager);
+
+    // Make real health check with timeout
+    let health_url = http_client.health_url();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .connect_timeout(std::time::Duration::from_secs(2))
+        .build()
+        .map_err(|e| Status::internal(format!("Failed to build health client: {e}")))?;
+
+    match client.get(&health_url).send().await {
+        Ok(response) => {
+            if response.status().is_success() {
+                Ok(Response::new(backend::Reply {
+                    message: b"healthy".to_vec(),
+                    ..Default::default()
+                }))
+            } else {
+                Ok(Response::new(backend::Reply {
+                    message: format!("engine returned {}", response.status()).into_bytes(),
+                    ..Default::default()
+                }))
+            }
+        }
+        Err(e) => {
+            Ok(Response::new(backend::Reply {
+                message: format!("health check failed: {e}").into_bytes(),
+                ..Default::default()
+            }))
+        }
+    }
 }
 
 pub(crate) async fn free_impl(

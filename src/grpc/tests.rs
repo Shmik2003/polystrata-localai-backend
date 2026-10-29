@@ -24,7 +24,7 @@ fn service_creation() {
 }
 
 #[tokio::test]
-async fn health_returns_ok() {
+async fn health_returns_not_ready_without_server() {
     let manager = make_server_manager();
     let service = BackendServiceImpl::new(manager);
 
@@ -33,7 +33,7 @@ async fn health_returns_ok() {
 
     assert!(result.is_ok());
     let response = result.unwrap();
-    assert_eq!(response.into_inner().message, b"ok");
+    assert_eq!(response.into_inner().message, b"not ready");
 }
 
 #[tokio::test]
