@@ -84,6 +84,17 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
         None
     };
 
+    let logprobs = if opts.logprobs > 0 {
+        Some(opts.logprobs)
+    } else {
+        None
+    };
+    let top_logprobs = if opts.top_logprobs > 0 {
+        Some(opts.top_logprobs)
+    } else {
+        None
+    };
+
     ChatCompletionRequest {
         model: opts.model_identity.clone(),
         messages,
@@ -98,8 +109,8 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
         presence_penalty: pres_pen(),
         frequency_penalty: freq_pen(),
         min_p: min_p(),
-        logprobs: None,
-        top_logprobs: None,
+        logprobs,
+        top_logprobs,
     }
 }
 

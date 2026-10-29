@@ -387,3 +387,64 @@ fn build_chat_request_both_negative_penalties() {
     assert_eq!(req.presence_penalty, Some(-0.5));
     assert_eq!(req.frequency_penalty, Some(-0.3));
 }
+
+// ============================================================================
+// Logprobs fields (proto fields 50, 51) — must be forwarded to engine
+// ============================================================================
+
+#[test]
+fn build_chat_request_forwards_logprobs() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        logprobs: 3,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.logprobs, Some(3));
+}
+
+#[test]
+fn build_chat_request_zero_logprobs_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        logprobs: 0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.logprobs, None);
+}
+
+#[test]
+fn build_chat_request_forwards_top_logprobs() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_logprobs: 5,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.top_logprobs, Some(5));
+}
+
+#[test]
+fn build_chat_request_zero_top_logprobs_is_none() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_logprobs: 0,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.top_logprobs, None);
+}
+
+#[test]
+fn build_chat_request_forwards_both_logprobs_fields() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        logprobs: 3,
+        top_logprobs: 5,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.logprobs, Some(3));
+    assert_eq!(req.top_logprobs, Some(5));
+}
