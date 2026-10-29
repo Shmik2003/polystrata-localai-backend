@@ -351,3 +351,39 @@ fn build_chat_request_presence_penalty_overrides_penalty_field() {
     let req = build_chat_request(&opts);
     assert_eq!(req.presence_penalty, Some(0.3));
 }
+
+// ============================================================================
+// Negative Penalty values (fields 17, 18) — must be forwarded, not dropped
+// ============================================================================
+
+#[test]
+fn build_chat_request_negative_presence_penalty() {
+    let opts = backend::PredictOptions {
+        presence_penalty: -0.5,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.presence_penalty, Some(-0.5));
+}
+
+#[test]
+fn build_chat_request_negative_frequency_penalty() {
+    let opts = backend::PredictOptions {
+        frequency_penalty: -0.3,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.frequency_penalty, Some(-0.3));
+}
+
+#[test]
+fn build_chat_request_both_negative_penalties() {
+    let opts = backend::PredictOptions {
+        presence_penalty: -0.5,
+        frequency_penalty: -0.3,
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts);
+    assert_eq!(req.presence_penalty, Some(-0.5));
+    assert_eq!(req.frequency_penalty, Some(-0.3));
+}
