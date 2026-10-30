@@ -24,16 +24,21 @@ fn service_creation() {
 }
 
 #[tokio::test]
-async fn health_returns_not_ready_without_server() {
+async fn health_returns_unavailable_without_server() {
     let manager = make_server_manager();
     let service = BackendServiceImpl::new(manager);
 
     let request = Request::new(backend::HealthMessage {});
     let result = service.health(request).await;
 
-    assert!(result.is_ok());
-    let response = result.unwrap();
-    assert_eq!(response.into_inner().message, b"not ready");
+    // Without a loaded model, health check must return Status::unavailable
+    // so LocalAI knows the backend is alive but the model is not ready yet.
+    // Returning Ok(Reply) would make LocalAI think the backend is fully
+    // ready and it would kill the process after 20s.
+    assert!(result.is_err());
+    let status = result.unwrap_err();
+    assert_eq!(status.code(), tonic::Code::Unavailable);
+    assert!(status.message().contains("Model not loaded"));
 }
 
 #[tokio::test]

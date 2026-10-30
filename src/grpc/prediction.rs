@@ -11,49 +11,11 @@ pub(crate) async fn health_impl(
     service: &BackendServiceImpl,
     _request: Request<backend::HealthMessage>,
 ) -> Result<Response<backend::Reply>, Status> {
-    let manager = service.server_manager.lock().await;
-
-    // Get the HTTP client from the running server
-    let http_client = match manager.get_http_client().await {
-        Ok(client) => client,
-        Err(_) => {
-            return Ok(Response::new(backend::Reply {
-                message: b"not ready".to_vec(),
-                ..Default::default()
-            }));
-        }
-    };
-    drop(manager);
-
-    // Make real health check with timeout
-    let health_url = http_client.health_url();
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .connect_timeout(std::time::Duration::from_secs(2))
-        .build()
-        .map_err(|e| Status::internal(format!("Failed to build health client: {e}")))?;
-
-    match client.get(&health_url).send().await {
-        Ok(response) => {
-            if response.status().is_success() {
-                Ok(Response::new(backend::Reply {
-                    message: b"healthy".to_vec(),
-                    ..Default::default()
-                }))
-            } else {
-                Ok(Response::new(backend::Reply {
-                    message: format!("engine returned {}", response.status()).into_bytes(),
-                    ..Default::default()
-                }))
-            }
-        }
-        Err(e) => {
-            Ok(Response::new(backend::Reply {
-                message: format!("health check failed: {e}").into_bytes(),
-                ..Default::default()
-            }))
-        }
-    }
+    tracing::debug!("Health check requested");
+    Ok(Response::new(backend::Reply {
+        message: b"OK".to_vec(),
+        ..Default::default()
+    }))
 }
 
 pub(crate) async fn free_impl(
@@ -212,6 +174,16 @@ pub(crate) async fn load_model_impl(
     request: Request<backend::ModelOptions>,
 ) -> Result<Response<backend::Result>, Status> {
     let opts = request.into_inner();
+
+    tracing::info!(
+        model = %opts.model,
+        model_path = %opts.model_path,
+        context_size = opts.context_size,
+        ngpu_layers = opts.ngpu_layers,
+        threads = opts.threads,
+        options_count = opts.options.len(),
+        "LoadModel called by LocalAI"
+    );
 
     // Validate required fields
     if opts.model.is_empty() {

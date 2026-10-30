@@ -14,20 +14,16 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CURDIR=$(dirname "$(realpath "$0")")
 
 # Set defaults
+export LD_LIBRARY_PATH="$CURDIR"/lib/:$LD_LIBRARY_PATH
 export CONFIG_PATH="${CONFIG_PATH:-${SCRIPT_DIR}/models.json}"
-export LISTEN_ADDR="${LISTEN_ADDR:-0.0.0.0:50051}"
-export RUST_LOG="${RUST_LOG:-info}"
+export RUST_LOG="${RUST_LOG:-debug}"
 
 echo "Starting strata-localai-backend..."
 echo "  Config:  ${CONFIG_PATH}"
-echo "  Listen:  ${LISTEN_ADDR}"
+echo "  Params:  $@"
 echo "  Log:     ${RUST_LOG}"
 
-# Try release binary first, build if needed
-if [ ! -f "./target/release/strata-localai-backend" ]; then
-    echo "Building release binary..."
-    cargo build --release
-fi
-exec "./target/release/strata-localai-backend" "$@"
+exec "./strata-localai-backend" "$@"

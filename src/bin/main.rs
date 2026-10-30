@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use clap::Parser;
 use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
 use tokio::signal;
 use tracing::{info, warn};
@@ -11,6 +12,13 @@ use tracing::{info, warn};
 #[derive(Debug, serde::Deserialize)]
 struct HealthResponse {
     loaded: bool,
+}
+
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct Args {
+    #[arg(short, long, default_value = "0.0.0.0:50051")]
+    addr: String,
 }
 
 #[tokio::main]
@@ -44,8 +52,11 @@ async fn main() {
         shared_manager.clone(),
     );
 
+    // TODO: передаётся адрес через --addr, надо реализовать через Clap
     // Bind to address
-    let listen_addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:50051".to_string());
+    // let listen_addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:50051".to_string());
+    let args = Args::parse();
+    let listen_addr = args.addr;
     let addr: SocketAddr = match listen_addr.parse() {
         Ok(a) => a,
         Err(e) => {
