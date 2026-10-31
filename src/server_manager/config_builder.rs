@@ -78,6 +78,15 @@ pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), Bridg
         }
     }
 
+    if let Some(ref expert_profile) = config.expert_profile {
+        if !Path::new(expert_profile).exists() {
+            warn!(
+                expert_profile = %expert_profile,
+                "expert_profile path does not exist (may be auto-created by engine)"
+            );
+        }
+    }
+
     if !Path::new(&config.engine).exists() {
         warn!(
             engine = %config.engine,
@@ -268,5 +277,43 @@ mod tests {
 
         // Cleanup
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn validate_config_warns_on_missing_expert_profile() {
+        use crate::server_manager::config::ServerConfig;
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_path: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: Some("/nonexistent/expert_profile".to_string()),
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options: HashMap::new(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+        // Should not error — just warn (we can't easily capture warn! in tests,
+        // but the function must not return Err)
+        let result = validate_config(&config);
+        assert!(result.is_ok());
     }
 }
