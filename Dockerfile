@@ -39,6 +39,8 @@
 # -e GPUS=0,2. A volume set up for one card switches to the pair on its first start
 # on a two-card host unless GPU or GPUS pins it. LOW_RAM=on runs on one card.
 
+ARG DEBUG_BUILD=0
+
 FROM docker.io/nvidia/cuda:12.9.1-devel-ubuntu24.04 AS polybuild
 
 # STRATA_EXECV=1: setup.py replaces itself with the server, so the server is PID 1
@@ -114,6 +116,15 @@ RUN apt-get update && apt-get install -y protobuf-compiler librust-openssl-dev l
     rm -rf /var/lib/apt/lists/* && \
     apt autoclean
 
+ARG DEBUG_BUILD
+
+# (and lldb-server for debug builds)
+RUN apt-get update && \
+    if [ "$DEBUG_BUILD" = "1" ]; then apt-get install -y lldb; fi && \
+    rm -rf /var/lib/apt/lists/* && \
+    apt autoclean
+
+
 WORKDIR /app
 
 # Copy Cargo.toml and Cargo.lock for dependency caching
@@ -123,20 +134,25 @@ COPY build.rs ./
 COPY src ./src
 
 # Build the project
-RUN cargo build --release
+RUN if [ "$DEBUG_BUILD" = "1" ]; then \
+        cargo build; \
+    else \
+        cargo build --release; \
+    fi
+
+# Prepare binary for final scratch stage
+RUN if [ "$DEBUG_BUILD" = "1" ]; then \
+        cp /app/target/debug/strata-localai-backend /app/strata-binary \
+        && cp /usr/bin/lldb-server /app/lldb-server; \
+    else \
+        cp /app/target/release/strata-localai-backend /app/strata-binary \
+        && : > /app/lldb-server; \
+    fi
 
 # Stage 2: Runtime
 # FROM docker.io/busybox:latest
 FROM scratch
 
-COPY --from=builder /app/target/release/strata-localai-backend /strata-localai-backend
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libssl.so /lib/
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libssl.so.3 /lib/
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libcrypto.so /lib/
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libcrypto.so.3 /lib/
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 /lib/
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libz.so.1 /lib/
-COPY --from=builder /usr/lib/x86_64-linux-gnu/libzstd.so.1 /lib/
 COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcudart.so.12 /lib/
 COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublas.so.12 /lib/
 COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libstdc++.so.6 /lib/
@@ -144,10 +160,32 @@ COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libdl.so.2 /lib/
 COPY --from=polybuild /usr/lib/x86_64-linux-gnu/librt.so.1 /lib/
 COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublasLt.so.12 /lib/
 COPY --from=polybuild /opt/strata/.venv /venv
-COPY --from=polybuild /opt/strata/engine/strata /
-COPY --from=polybuild /opt/strata/engine/strata-vision /
+COPY --from=polybuild /opt/strata/engine/strata /polystrata
+COPY --from=polybuild /opt/strata/engine/strata-vision /polystrata-vision
 COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /lib/
 COPY --from=polybuild /opt/strata/serve /serve
 COPY --from=polybuild /opt/strata/.venv/lib/python3.12 /lib/
+COPY --from=builder /app/strata-binary /strata-localai-backend
+COPY --from=builder /app/lldb-server /lldb-server
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libssl.so /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libssl.so.3 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libcrypto.so /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libcrypto.so.3 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libz.so.1 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libzstd.so.1 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libpanel.so.6 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libncurses.so.6 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libform.so.6 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libxml2.so.2 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libedit.so.2 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libclang-cpp.so.19.1 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/liblzma.so.5 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libbsd.so.0 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libffi.so.8 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libz3.so.4 /lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libmd.so.0 /lib/
 
 COPY run.sh /run.sh

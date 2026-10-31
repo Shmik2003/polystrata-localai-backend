@@ -17,13 +17,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CURDIR=$(dirname "$(realpath "$0")")
 
 # Set defaults
-export LD_LIBRARY_PATH="$CURDIR"/lib/:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=./lib/
 export CONFIG_PATH="${CONFIG_PATH:-${SCRIPT_DIR}/models.json}"
 export RUST_LOG="${RUST_LOG:-debug}"
 
 echo "Starting strata-localai-backend..."
+echo "  Curdir:  ${CURDIR}"
 echo "  Config:  ${CONFIG_PATH}"
 echo "  Params:  $@"
 echo "  Log:     ${RUST_LOG}"
 
-exec "./strata-localai-backend" "$@"
+# Debug mode: if lldb-server is present, run the backend under it
+LLDB="./lldb-server"
+if [ -x "$LLDB" ]; then
+	echo "  LLDB:    debug build detected, starting under lldb-server"
+	exec "$LLDB" g 0.0.0.0:8888 -- ./strata-localai-backend "$@"
+else
+	exec "./strata-localai-backend" "$@"
+fi
