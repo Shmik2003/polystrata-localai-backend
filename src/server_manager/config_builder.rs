@@ -277,6 +277,71 @@ fn locate_tokenizer_script() -> std::path::PathBuf {
     std::path::PathBuf::from("tools/strata_tokenizer.py")
 }
 
+/// Extract tokenizer metadata from a GGUF file into a tokenizer directory.
+///
+/// Spawns `strata_tokenizer.py extract <gguf_path> <tokenizer_dir>` and waits
+/// for completion. Verifies that `vocab.json` exists in the target directory
+/// as a completion marker.
+///
+/// Returns:
+///   - Ok(()) on success
+///   - Err(BridgeError::TokenizerExtract(...)) on failure
+#[must_use = "result must be handled — failed extraction breaks server startup"]
+pub async fn extract_tokenizer_from_gguf(
+    gguf_path: &str,
+    tokenizer_dir: &str,
+) -> Result<(), BridgeError> {
+    let gguf_path = std::path::Path::new(gguf_path);
+    let tokenizer_dir = std::path::Path::new(tokenizer_dir);
+
+    if !gguf_path.exists() {
+        return Err(BridgeError::TokenizerExtract(format!(
+            "GGUF file not found: {}",
+            gguf_path.display()
+        )));
+    }
+
+    let script_path = locate_tokenizer_script();
+
+    let output = tokio::process::Command::new("python3")
+        .args([
+            script_path.to_string_lossy().as_ref(),
+            "extract",
+            gguf_path.to_string_lossy().as_ref(),
+            tokenizer_dir.to_string_lossy().as_ref(),
+        ])
+        .output()
+        .await
+        .map_err(|e| BridgeError::TokenizerExtract(format!("Failed to spawn strata_tokenizer.py: {e}")))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        return Err(BridgeError::TokenizerExtract(format!(
+            "strata_tokenizer.py extract failed (exit code {:?}): {}\nstdout: {}",
+            output.status.code(),
+            stderr,
+            stdout
+        )));
+    }
+
+    // Verify completion marker
+    let vocab_path = tokenizer_dir.join("vocab.json");
+    if !vocab_path.exists() {
+        return Err(BridgeError::TokenizerExtract(
+            "vocab.json not created after extraction".to_string(),
+        ));
+    }
+
+    info!(
+        gguf = %gguf_path.display(),
+        tokenizer_dir = %tokenizer_dir.display(),
+        "Tokenizer extraction completed"
+    );
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,6 +398,22 @@ mod tests {
             path.display()
         );
         assert!(path.exists(), "Located script should exist");
+    }
+
+    #[tokio::test]
+    async fn extract_tokenizer_from_gguf_returns_error_for_missing_gguf() {
+        let result = extract_tokenizer_from_gguf(
+            "/nonexistent/model.gguf",
+            "/tmp/test-tokenizer-extract-missing-gguf",
+        )
+        .await;
+        assert!(result.is_err());
+        match result {
+            Err(BridgeError::TokenizerExtract(msg)) => {
+                assert!(msg.contains("GGUF file not found"));
+            }
+            _ => panic!("Expected TokenizerExtract error, got: {:?}", result),
+        }
     }
 
     #[test]
