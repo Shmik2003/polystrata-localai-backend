@@ -246,6 +246,37 @@ pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<TokenDirStatus, Bri
     }
 }
 
+/// Locate the strata_tokenizer.py script.
+///
+/// Search order:
+/// 1. `CARGO_MANIFEST_DIR/polystrata/tools/strata_tokenizer.py`
+/// 2. `CARGO_MANIFEST_DIR/tools/strata_tokenizer.py`
+/// 3. `polystrata/tools/strata_tokenizer.py` (relative to CWD)
+/// 4. `tools/strata_tokenizer.py` (relative to CWD)
+fn locate_tokenizer_script() -> std::path::PathBuf {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+
+    // Try relative to CARGO_MANIFEST_DIR first (most reliable in build contexts)
+    if let Ok(cargo_manifest) = std::env::var("CARGO_MANIFEST_DIR") {
+        let base = std::path::PathBuf::from(cargo_manifest);
+        candidates.push(base.join("polystrata/tools/strata_tokenizer.py"));
+        candidates.push(base.join("tools/strata_tokenizer.py"));
+    }
+
+    // Then try relative to current working directory
+    candidates.push(std::path::PathBuf::from("polystrata/tools/strata_tokenizer.py"));
+    candidates.push(std::path::PathBuf::from("tools/strata_tokenizer.py"));
+
+    for candidate in &candidates {
+        if candidate.exists() {
+            return candidate.clone();
+        }
+    }
+
+    // Fallback: expect in tools/ relative to CWD
+    std::path::PathBuf::from("tools/strata_tokenizer.py")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,6 +321,18 @@ mod tests {
 
         // Cleanup
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn locate_tokenizer_script_finds_polystrata_submodule() {
+        let path = locate_tokenizer_script();
+        // In this project, the polystrata submodule exists
+        assert!(
+            path.to_string_lossy().to_string().contains("strata_tokenizer.py"),
+            "Expected path to contain 'strata_tokenizer.py', got: {}",
+            path.display()
+        );
+        assert!(path.exists(), "Located script should exist");
     }
 
     #[test]
