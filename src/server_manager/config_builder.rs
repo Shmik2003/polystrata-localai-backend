@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
 
@@ -203,4 +203,70 @@ pub fn write_config_to_temp(
     })?;
 
     Ok((tmpfile, path))
+}
+
+/// Ensure the tokenizer directory exists, creating it (and parents) if necessary.
+///
+/// If the directory already exists, returns `Ok(())` without side effects.
+/// Otherwise, creates the full directory tree using `create_dir_all` and
+/// logs the creation via `tracing::info!`.
+#[must_use = "result must be handled — failed directory creation breaks server startup"]
+pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<(), BridgeError> {
+    if !dir.exists() {
+        std::fs::create_dir_all(dir).map_err(|e| {
+            BridgeError::TokenizerDirCreate(format!(
+                "Failed to create tokenizer directory '{}': {e}",
+                dir.display()
+            ))
+        })?;
+        info!(
+            tokenizer_dir = %dir.display(),
+            "Created tokenizer directory"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ensure_tokenizer_dir_creates_missing() {
+        let tmp = std::env::temp_dir().join("strata-test-tokenizer-dir");
+        // Ensure cleanup
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        let result = ensure_tokenizer_dir(&tmp);
+        assert!(result.is_ok());
+        assert!(tmp.is_dir());
+
+        // Cleanup
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn ensure_tokenizer_dir_ignores_existing() {
+        let tmp = std::env::temp_dir().join("strata-test-tokenizer-existing");
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let result = ensure_tokenizer_dir(&tmp);
+        assert!(result.is_ok());
+
+        // Cleanup
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn ensure_tokenizer_dir_creates_nested() {
+        let tmp = std::env::temp_dir().join("strata-test-tokenizer-nested/deep/path");
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        let result = ensure_tokenizer_dir(&tmp);
+        assert!(result.is_ok());
+        assert!(tmp.is_dir());
+
+        // Cleanup
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
