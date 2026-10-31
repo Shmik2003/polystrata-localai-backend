@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
+use super::config_builder::TokenDirStatus;
 
 pub struct ServerManager {
     models: HashMap<String, super::config::ServerConfig>,
@@ -111,7 +112,6 @@ impl ServerManager {
             Some(v) => Some(v.clone()),
             None => {
                 let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
-                // Ensure the tokenizer directory exists (create if needed)
                 let status =
                     super::config_builder::ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
                 debug!(
@@ -119,6 +119,14 @@ impl ServerManager {
                     status = ?status,
                     "Tokenizer directory ready"
                 );
+                // Extract tokenizer from GGUF if directory was just created
+                if matches!(status, TokenDirStatus::Created) {
+                    super::config_builder::extract_tokenizer_from_gguf(
+                        &opts.model_path,
+                        &tokenizer_path,
+                    )
+                    .await?;
+                }
                 Some(tokenizer_path)
             }
         };
