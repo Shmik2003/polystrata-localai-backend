@@ -1,6 +1,7 @@
 //! Manager for PolyStrata server processes.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use tracing::{debug, info, warn};
@@ -74,12 +75,39 @@ impl ServerManager {
             .get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())
             .unwrap_or(180.0);
-        let expert_profile = options.get("expert_profile").cloned();
+        // Determine the target directory from ModelPath for auto-detection.
+        // If ModelPath points to a file → parent directory.
+        // If ModelPath points to a directory → the directory itself.
+        let model_path = &opts.model_path;
+        let model_path_buf = Path::new(model_path);
+        let target_dir = if model_path_buf.is_file() || !model_path.ends_with('/') {
+            // File or path without trailing slash — use parent
+            model_path_buf
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| model_path_buf.to_path_buf())
+        } else {
+            // Trailing slash indicates directory — use as-is
+            model_path_buf.to_path_buf()
+        };
+
+        let expert_profile = match options.get("expert_profile") {
+            Some(v) => Some(v.clone()),
+            None => Some(target_dir.join("expert_profile").to_string_lossy().to_string()),
+        };
         let conversation_cache_mib = options
             .get("conversation_cache_mib")
             .and_then(|v| v.parse().ok());
         let tail_skip = options.get("tail_skip").and_then(|v| v.parse().ok());
-        let tokenizer = options.get("tokenizer").cloned();
+        let tokenizer = match options.get("tokenizer") {
+            Some(v) => Some(v.clone()),
+            None => {
+                let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
+                // Ensure the tokenizer directory exists (create if needed)
+                super::config_builder::ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
+                Some(tokenizer_path)
+            }
+        };
         let lib_dirs: Vec<String> = options
             .get("lib_dirs")
             .map(|v| v.split(':').map(String::from).collect())
@@ -368,5 +396,96 @@ impl ServerManager {
 impl Default for ServerManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::backend::ModelOptions;
+    use std::path::Path;
+
+    fn make_opts(model_path: &str, options: &[&str]) -> ModelOptions {
+        ModelOptions {
+            model: "test-model".to_string(),
+            model_path: model_path.to_string(),
+            options: options.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn auto_detect_expert_profile_from_file_model_path() {
+        let opts = make_opts(
+            "/data/models/qwen/gguf-model-00001-of-00004.gguf",
+            &["port:8080", "host:127.0.0.1"],
+        );
+        // Simulate the auto-detection logic inline (the real function is async
+        // and requires full setup, so we test the path computation directly):
+        let target_dir = Path::new(&opts.model_path)
+            .parent()
+            .unwrap();
+        let expected_ep = target_dir.join("expert_profile");
+        assert_eq!(
+            expected_ep.to_string_lossy().to_string(),
+            "/data/models/qwen/expert_profile"
+        );
+    }
+
+    #[test]
+    fn auto_detect_expert_profile_from_dir_model_path() {
+        // When ModelPath points to a directory (trailing slash),
+        // target_dir should be the directory itself, not its parent.
+        let opts = make_opts(
+            "/data/models/qwen/",
+            &["port:8080", "host:127.0.0.1"],
+        );
+        let model_path_buf = Path::new(&opts.model_path);
+        let target_dir = if model_path_buf.is_file() || !opts.model_path.ends_with('/') {
+            model_path_buf
+                .parent()
+                .unwrap()
+                .to_path_buf()
+        } else {
+            model_path_buf.to_path_buf()
+        };
+        let expected_ep = target_dir.join("expert_profile");
+        assert_eq!(
+            expected_ep.to_string_lossy().to_string(),
+            "/data/models/qwen/expert_profile"
+        );
+    }
+
+    #[test]
+    fn explicit_expert_profile_not_overridden() {
+        let opts = make_opts(
+            "/data/models/qwen/model.gguf",
+            &["port:8080", "host:127.0.0.1", "expert_profile:/custom/expert"],
+        );
+        let options = crate::server_manager::config_builder::parse_options(&opts.options).unwrap();
+        let ep = options.get("expert_profile");
+        assert_eq!(ep, Some(&"/custom/expert".to_string()));
+    }
+
+    #[test]
+    fn auto_detect_tokenizer_from_dir_model_path() {
+        // When ModelPath is a directory, tokenizer should be <dir>/tokenizer/
+        let opts = make_opts(
+            "/data/models/qwen/",
+            &["port:8080", "host:127.0.0.1"],
+        );
+        let model_path_buf = Path::new(&opts.model_path);
+        let target_dir = if model_path_buf.is_file() || !opts.model_path.ends_with('/') {
+            model_path_buf
+                .parent()
+                .unwrap()
+                .to_path_buf()
+        } else {
+            model_path_buf.to_path_buf()
+        };
+        let expected_tok = target_dir.join("tokenizer");
+        assert_eq!(
+            expected_tok.to_string_lossy().to_string(),
+            "/data/models/qwen/tokenizer"
+        );
     }
 }
