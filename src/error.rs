@@ -49,6 +49,10 @@ pub enum BridgeError {
     #[error("Failed to create tokenizer directory: {0}")]
     TokenizerDirCreate(String),
 
+    /// Tokenizer extraction from GGUF failed.
+    #[error("Tokenizer extraction failed: {0}")]
+    TokenizerExtract(String),
+
     #[error("Config validation error: {0}")]
     ConfigValidation(String),
 
@@ -109,7 +113,8 @@ impl From<BridgeError> for tonic::Status {
             | BridgeError::AutoRestartHealthCheckFailed
             | BridgeError::HealthCheck(_)
             | BridgeError::ConfigBuild(_)
-            | BridgeError::TokenizerDirCreate(_) => tonic::Status::unavailable(err.to_string()),
+            | BridgeError::TokenizerDirCreate(_)
+            | BridgeError::TokenizerExtract(_) => tonic::Status::unavailable(err.to_string()),
             BridgeError::GenerationTimeout(_) => tonic::Status::deadline_exceeded(err.to_string()),
             BridgeError::ToolCallLimit(_) => tonic::Status::invalid_argument(err.to_string()),
             BridgeError::HttpError(_, _) => tonic::Status::internal(err.to_string()),
@@ -204,5 +209,12 @@ mod tests {
         let err = BridgeError::ConfigValidation("bad engine".to_string());
         let status: tonic::Status = err.into();
         assert_eq!(status.code(), tonic::Code::InvalidArgument);
+    }
+
+    #[test]
+    fn tokenizer_extract_maps_to_unavailable() {
+        let err = BridgeError::TokenizerExtract("test extraction failure".to_string());
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Unavailable);
     }
 }
