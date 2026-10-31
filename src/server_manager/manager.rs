@@ -78,16 +78,18 @@ impl ServerManager {
         // Determine the target directory from ModelPath for auto-detection.
         // If ModelPath points to a file → parent directory.
         // If ModelPath points to a directory → the directory itself.
+        // Trailing slash or explicit directory → use as-is (identical behavior
+        // for "/data/models" and "/data/models/").
         let model_path = &opts.model_path;
         let model_path_buf = Path::new(model_path);
-        let target_dir = if model_path_buf.is_file() || !model_path.ends_with('/') {
-            // File or path without trailing slash — use parent
+        let target_dir = if model_path_buf.is_file() {
+            // Existing file → use its parent directory
             model_path_buf
                 .parent()
                 .map(|p| p.to_path_buf())
                 .unwrap_or_else(|| model_path_buf.to_path_buf())
         } else {
-            // Trailing slash indicates directory — use as-is
+            // Existing directory, non-existent path, or trailing slash → use as-is
             model_path_buf.to_path_buf()
         };
 
@@ -413,17 +415,52 @@ mod tests {
         }
     }
 
+    /// Replicate the auto-detection target_dir logic for testing.
+    fn compute_target_dir(model_path: &str) -> std::path::PathBuf {
+        let model_path_buf = Path::new(model_path);
+        if model_path_buf.is_file() {
+            model_path_buf
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| model_path_buf.to_path_buf())
+        } else {
+            // Existing directory, non-existent path, or trailing slash → use as-is
+            model_path_buf.to_path_buf()
+        }
+    }
+
     #[test]
     fn auto_detect_expert_profile_from_file_model_path() {
+        // Create a real temp file so is_file() returns true
+        let tmp_file = std::env::temp_dir().join("strata-test-model-file.gguf");
+        std::fs::File::create(&tmp_file).unwrap();
+        let file_path = tmp_file.to_string_lossy().to_string();
+
         let opts = make_opts(
-            "/data/models/qwen/gguf-model-00001-of-00004.gguf",
+            &file_path,
             &["port:8080", "host:127.0.0.1"],
         );
-        // Simulate the auto-detection logic inline (the real function is async
-        // and requires full setup, so we test the path computation directly):
-        let target_dir = Path::new(&opts.model_path)
-            .parent()
-            .unwrap();
+        let target_dir = compute_target_dir(&opts.model_path);
+        let expected_ep = target_dir.join("expert_profile");
+        // Parent of a file path should be the directory containing the file
+        assert!(expected_ep.to_string_lossy().to_string().ends_with("/expert_profile"));
+        assert!(!expected_ep.to_string_lossy().to_string().ends_with(
+            format!("/strata-test-model-file.gguf/expert_profile").as_str()
+        ));
+
+        // Cleanup
+        let _ = std::fs::remove_file(&tmp_file);
+    }
+
+    #[test]
+    fn auto_detect_expert_profile_from_dir_model_path_with_trailing_slash() {
+        // When ModelPath points to a directory (trailing slash),
+        // target_dir should be the directory itself, not its parent.
+        let opts = make_opts(
+            "/data/models/qwen/",
+            &["port:8080", "host:127.0.0.1"],
+        );
+        let target_dir = compute_target_dir(&opts.model_path);
         let expected_ep = target_dir.join("expert_profile");
         assert_eq!(
             expected_ep.to_string_lossy().to_string(),
@@ -432,22 +469,14 @@ mod tests {
     }
 
     #[test]
-    fn auto_detect_expert_profile_from_dir_model_path() {
-        // When ModelPath points to a directory (trailing slash),
-        // target_dir should be the directory itself, not its parent.
+    fn auto_detect_expert_profile_from_dir_model_path_without_trailing_slash() {
+        // Non-existent directory without trailing slash — treated as directory
+        // (same behavior as with trailing slash).
         let opts = make_opts(
-            "/data/models/qwen/",
+            "/data/models/qwen",
             &["port:8080", "host:127.0.0.1"],
         );
-        let model_path_buf = Path::new(&opts.model_path);
-        let target_dir = if model_path_buf.is_file() || !opts.model_path.ends_with('/') {
-            model_path_buf
-                .parent()
-                .unwrap()
-                .to_path_buf()
-        } else {
-            model_path_buf.to_path_buf()
-        };
+        let target_dir = compute_target_dir(&opts.model_path);
         let expected_ep = target_dir.join("expert_profile");
         assert_eq!(
             expected_ep.to_string_lossy().to_string(),
@@ -467,21 +496,13 @@ mod tests {
     }
 
     #[test]
-    fn auto_detect_tokenizer_from_dir_model_path() {
+    fn auto_detect_tokenizer_from_dir_model_path_with_trailing_slash() {
         // When ModelPath is a directory, tokenizer should be <dir>/tokenizer/
         let opts = make_opts(
             "/data/models/qwen/",
             &["port:8080", "host:127.0.0.1"],
         );
-        let model_path_buf = Path::new(&opts.model_path);
-        let target_dir = if model_path_buf.is_file() || !opts.model_path.ends_with('/') {
-            model_path_buf
-                .parent()
-                .unwrap()
-                .to_path_buf()
-        } else {
-            model_path_buf.to_path_buf()
-        };
+        let target_dir = compute_target_dir(&opts.model_path);
         let expected_tok = target_dir.join("tokenizer");
         assert_eq!(
             expected_tok.to_string_lossy().to_string(),
