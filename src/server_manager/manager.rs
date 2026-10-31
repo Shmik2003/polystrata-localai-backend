@@ -55,7 +55,8 @@ impl ServerManager {
         // SSRF protection: only allow localhost
         if raw_host != "localhost" && raw_host != "127.0.0.1" {
             return Err(BridgeError::InvalidOptionsEntry(format!(
-                "host must be 'localhost' or '127.0.0.1', got '{}'", raw_host
+                "host must be 'localhost' or '127.0.0.1', got '{}'",
+                raw_host
             )));
         }
         let host = raw_host;
@@ -95,7 +96,12 @@ impl ServerManager {
 
         let expert_profile = match options.get("expert_profile") {
             Some(v) => Some(v.clone()),
-            None => Some(target_dir.join("expert_profile").to_string_lossy().to_string()),
+            None => Some(
+                target_dir
+                    .join("expert_profile")
+                    .to_string_lossy()
+                    .to_string(),
+            ),
         };
         let conversation_cache_mib = options
             .get("conversation_cache_mib")
@@ -106,7 +112,13 @@ impl ServerManager {
             None => {
                 let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
                 // Ensure the tokenizer directory exists (create if needed)
-                super::config_builder::ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
+                let status =
+                    super::config_builder::ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
+                debug!(
+                    tokenizer_dir = %tokenizer_path,
+                    status = ?status,
+                    "Tokenizer directory ready"
+                );
                 Some(tokenizer_path)
             }
         };
@@ -145,7 +157,12 @@ impl ServerManager {
         default_sampling.insert("temperature".to_string(), "1".to_string());
         default_sampling.insert("top_p".to_string(), "0.95".to_string());
         default_sampling.insert("top_k".to_string(), "20".to_string());
-        for key in &["min_p", "frequency_penalty", "presence_penalty", "penalty_repeat"] {
+        for key in &[
+            "min_p",
+            "frequency_penalty",
+            "presence_penalty",
+            "penalty_repeat",
+        ] {
             if let Some(value) = options.get(*key) {
                 default_sampling.insert(key.to_string(), value.clone());
             }
@@ -436,17 +453,18 @@ mod tests {
         std::fs::File::create(&tmp_file).unwrap();
         let file_path = tmp_file.to_string_lossy().to_string();
 
-        let opts = make_opts(
-            &file_path,
-            &["port:8080", "host:127.0.0.1"],
-        );
+        let opts = make_opts(&file_path, &["port:8080", "host:127.0.0.1"]);
         let target_dir = compute_target_dir(&opts.model_path);
         let expected_ep = target_dir.join("expert_profile");
         // Parent of a file path should be the directory containing the file
-        assert!(expected_ep.to_string_lossy().to_string().ends_with("/expert_profile"));
-        assert!(!expected_ep.to_string_lossy().to_string().ends_with(
-            format!("/strata-test-model-file.gguf/expert_profile").as_str()
-        ));
+        assert!(expected_ep
+            .to_string_lossy()
+            .to_string()
+            .ends_with("/expert_profile"));
+        assert!(!expected_ep
+            .to_string_lossy()
+            .to_string()
+            .ends_with(format!("/strata-test-model-file.gguf/expert_profile").as_str()));
 
         // Cleanup
         let _ = std::fs::remove_file(&tmp_file);
@@ -456,10 +474,7 @@ mod tests {
     fn auto_detect_expert_profile_from_dir_model_path_with_trailing_slash() {
         // When ModelPath points to a directory (trailing slash),
         // target_dir should be the directory itself, not its parent.
-        let opts = make_opts(
-            "/data/models/qwen/",
-            &["port:8080", "host:127.0.0.1"],
-        );
+        let opts = make_opts("/data/models/qwen/", &["port:8080", "host:127.0.0.1"]);
         let target_dir = compute_target_dir(&opts.model_path);
         let expected_ep = target_dir.join("expert_profile");
         assert_eq!(
@@ -472,10 +487,7 @@ mod tests {
     fn auto_detect_expert_profile_from_dir_model_path_without_trailing_slash() {
         // Non-existent directory without trailing slash — treated as directory
         // (same behavior as with trailing slash).
-        let opts = make_opts(
-            "/data/models/qwen",
-            &["port:8080", "host:127.0.0.1"],
-        );
+        let opts = make_opts("/data/models/qwen", &["port:8080", "host:127.0.0.1"]);
         let target_dir = compute_target_dir(&opts.model_path);
         let expected_ep = target_dir.join("expert_profile");
         assert_eq!(
@@ -488,7 +500,11 @@ mod tests {
     fn explicit_expert_profile_not_overridden() {
         let opts = make_opts(
             "/data/models/qwen/model.gguf",
-            &["port:8080", "host:127.0.0.1", "expert_profile:/custom/expert"],
+            &[
+                "port:8080",
+                "host:127.0.0.1",
+                "expert_profile:/custom/expert",
+            ],
         );
         let options = crate::server_manager::config_builder::parse_options(&opts.options).unwrap();
         let ep = options.get("expert_profile");
@@ -498,10 +514,7 @@ mod tests {
     #[test]
     fn auto_detect_tokenizer_from_dir_model_path_with_trailing_slash() {
         // When ModelPath is a directory, tokenizer should be <dir>/tokenizer/
-        let opts = make_opts(
-            "/data/models/qwen/",
-            &["port:8080", "host:127.0.0.1"],
-        );
+        let opts = make_opts("/data/models/qwen/", &["port:8080", "host:127.0.0.1"]);
         let target_dir = compute_target_dir(&opts.model_path);
         let expected_tok = target_dir.join("tokenizer");
         assert_eq!(

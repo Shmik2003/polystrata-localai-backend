@@ -33,8 +33,6 @@ pub fn resolve_engine_cwd(engine_exe: &str) -> String {
         })
 }
 
-
-
 /// Known optional engine argument keys (snake_case). These are forwarded
 /// to the engine subprocess when present in the options map.
 const OPTIONAL_ENGINE_ARGS: &[&str] = &[
@@ -171,7 +169,8 @@ pub fn build_polystrata_config(
     let cwd = resolve_engine_cwd(&config.engine);
 
     let sampling: serde_json::Value = serde_json::Value::Object(
-        config.default_sampling
+        config
+            .default_sampling
             .iter()
             .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
             .collect(),
@@ -214,13 +213,22 @@ pub fn write_config_to_temp(
     Ok((tmpfile, path))
 }
 
+/// Status returned by [`ensure_tokenizer_dir`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenDirStatus {
+    /// The directory already existed before the call.
+    AlreadyExists,
+    /// The directory was created during the call.
+    Created,
+}
+
 /// Ensure the tokenizer directory exists, creating it (and parents) if necessary.
 ///
-/// If the directory already exists, returns `Ok(())` without side effects.
-/// Otherwise, creates the full directory tree using `create_dir_all` and
-/// logs the creation via `tracing::info!`.
+/// If the directory already exists, returns `Ok(TokenDirStatus::AlreadyExists)`
+/// without side effects. Otherwise, creates the full directory tree using
+/// `create_dir_all`, logs the creation, and returns `Ok(TokenDirStatus::Created)`.
 #[must_use = "result must be handled — failed directory creation breaks server startup"]
-pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<(), BridgeError> {
+pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<TokenDirStatus, BridgeError> {
     if !dir.exists() {
         std::fs::create_dir_all(dir).map_err(|e| {
             BridgeError::TokenizerDirCreate(format!(
@@ -232,8 +240,10 @@ pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<(), BridgeError> {
             tokenizer_dir = %dir.display(),
             "Created tokenizer directory"
         );
+        Ok(TokenDirStatus::Created)
+    } else {
+        Ok(TokenDirStatus::AlreadyExists)
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -241,13 +251,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ensure_tokenizer_dir_creates_missing() {
+    fn ensure_tokenizer_dir_returns_created_for_missing() {
         let tmp = std::env::temp_dir().join("strata-test-tokenizer-dir");
         // Ensure cleanup
         let _ = std::fs::remove_dir_all(&tmp);
 
         let result = ensure_tokenizer_dir(&tmp);
         assert!(result.is_ok());
+        assert_eq!(result.unwrap(), TokenDirStatus::Created);
         assert!(tmp.is_dir());
 
         // Cleanup
@@ -255,24 +266,26 @@ mod tests {
     }
 
     #[test]
-    fn ensure_tokenizer_dir_ignores_existing() {
+    fn ensure_tokenizer_dir_returns_already_exists() {
         let tmp = std::env::temp_dir().join("strata-test-tokenizer-existing");
         std::fs::create_dir_all(&tmp).unwrap();
 
         let result = ensure_tokenizer_dir(&tmp);
         assert!(result.is_ok());
+        assert_eq!(result.unwrap(), TokenDirStatus::AlreadyExists);
 
         // Cleanup
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
-    fn ensure_tokenizer_dir_creates_nested() {
+    fn ensure_tokenizer_dir_returns_created_for_nested() {
         let tmp = std::env::temp_dir().join("strata-test-tokenizer-nested/deep/path");
         let _ = std::fs::remove_dir_all(&tmp);
 
         let result = ensure_tokenizer_dir(&tmp);
         assert!(result.is_ok());
+        assert_eq!(result.unwrap(), TokenDirStatus::Created);
         assert!(tmp.is_dir());
 
         // Cleanup
