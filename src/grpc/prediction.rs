@@ -6,6 +6,7 @@ use super::helpers::build_chat_request;
 use super::BackendServiceImpl;
 use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
 use crate::backend;
+use tracing::{debug, error, info, warn};
 
 pub(crate) async fn health_impl(
     service: &BackendServiceImpl,
@@ -38,6 +39,13 @@ pub(crate) async fn predict_impl(
 ) -> Result<Response<backend::Reply>, Status> {
     let opts = request.into_inner();
 
+    info!(
+        model = %opts.model_identity,
+        prompt_len = opts.prompt.len(),
+        messages_count = opts.messages.len(),
+        "Prediction request started"
+    );
+
     // Tool call limit check (NFR-4: max 8 tools)
     use super::helpers::MAX_TOOL_CALLS;
     if !opts.tools.is_empty() {
@@ -59,6 +67,8 @@ pub(crate) async fn predict_impl(
     let http_client = match http_client {
         Ok(client) => client,
         Err(_) if model_registered => {
+            warn!(
+                "Model is registered but server is not running");
             return Err(Status::unavailable(
                 "Model is registered but server is not running",
             ));
@@ -66,15 +76,25 @@ pub(crate) async fn predict_impl(
         Err(e) => return Err(e.into()),
     };
     let is_anthropic = detect_anthropic_format(&opts.metadata);
+    info!(is_anthropic = is_anthropic, "Request path selected");
     let start = std::time::Instant::now();
     let reply = if is_anthropic {
         // Anthropic path
         let chat_req = build_chat_request(&opts);
         let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
+        debug!(anthropic_request_model = %anthropic_req.model, "Building Anthropic request");
 
         let anthropic_resp = match http_client.anthropic_completion(&anthropic_req).await {
-            Ok(r) => r,
+            Ok(r) => {
+                debug!(
+                    response_len = r.content.len(),
+                    stop_reason = %r.stop_reason,
+                    "Anthropic HTTP response received"
+                );
+                r
+            }
             Err(e) => {
+                error!(error = %e, "Anthropic HTTP request failed");
                 return Err(Status::internal(format!(
                     "Anthropic HTTP request failed: {}",
                     e
@@ -116,8 +136,17 @@ pub(crate) async fn predict_impl(
     } else {
         let chat_req = build_chat_request(&opts);
         let response = match http_client.chat_completion(&chat_req).await {
-            Ok(resp) => resp,
+            Ok(resp) => {
+                debug!(
+                    choices_count = resp.choices.len(),
+                    prompt_tokens = ?resp.usage.as_ref().map(|u| u.prompt_tokens),
+                    completion_tokens = ?resp.usage.as_ref().map(|u| u.completion_tokens),
+                    "OpenAI HTTP response received"
+                );
+                resp
+            }
             Err(e) => {
+                error!(error = %e, "OpenAI HTTP request failed");
                 return Err(Status::internal(format!("HTTP request failed: {}", e)));
             }
         };
@@ -165,6 +194,13 @@ pub(crate) async fn predict_impl(
             }
         }
     };
+
+    let elapsed = start.elapsed();
+    info!(
+        model = %opts.model_identity,
+        elapsed_ms = elapsed.as_secs_f64() * 1000.0,
+        "Prediction request completed"
+    );
 
     Ok(Response::new(reply))
 }
