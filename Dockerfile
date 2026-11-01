@@ -164,6 +164,7 @@ COPY --from=polybuild /opt/strata/engine/strata /polystrata
 COPY --from=polybuild /opt/strata/engine/strata-vision /polystrata-vision
 COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /lib/
 COPY --from=polybuild /opt/strata/serve /serve
+COPY --from=polybuild /opt/strata/tools/strata_tokenizer.py /tools/
 COPY --from=polybuild /opt/strata/.venv/lib/python3.12 /lib/
 COPY --from=builder /app/strata-binary /strata-localai-backend
 COPY --from=builder /app/lldb-server /lldb-server
