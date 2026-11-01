@@ -306,9 +306,11 @@ pub async fn extract_tokenizer_from_gguf(
     let output = tokio::process::Command::new("python3")
         .args([
             script_path.to_string_lossy().as_ref(),
-            "extract",
+            "--gguf",
             gguf_path.to_string_lossy().as_ref(),
+            "--out",
             tokenizer_dir.to_string_lossy().as_ref(),
+            "--check",
         ])
         .output()
         .await
@@ -318,7 +320,7 @@ pub async fn extract_tokenizer_from_gguf(
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
         return Err(BridgeError::TokenizerExtract(format!(
-            "strata_tokenizer.py extract failed (exit code {:?}): {}\nstdout: {}",
+            "strata_tokenizer.py --gguf/--out failed (exit code {:?}): {}\nstdout: {}",
             output.status.code(),
             stderr,
             stdout
