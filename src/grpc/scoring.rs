@@ -4,12 +4,25 @@ use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
 use crate::backend;
+use tracing::{debug, error, info, warn};
 
 pub(crate) async fn embedding_impl(
     service: &BackendServiceImpl,
     request: Request<backend::PredictOptions>,
 ) -> Result<Response<backend::EmbeddingResult>, Status> {
     let opts = request.into_inner();
+    info!(
+        model = %opts.model_identity,
+        text_len = if !opts.prompt.is_empty() {
+            opts.prompt.len()
+        } else if !opts.messages.is_empty() {
+            opts.messages.last().map(|m| m.content.len()).unwrap_or(0)
+        } else {
+            0
+        },
+        "Embedding request started"
+    );
+
     let manager = service.server_manager.lock().await;
     let http_client = manager.get_http_client().await?;
     drop(manager);
@@ -41,7 +54,9 @@ pub(crate) async fn embedding_impl(
         .map_err(|e| Status::internal(format!("Embedding request failed: {}", e)))?;
 
     if !resp.status().is_success() {
+        let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
+        error!(url = %url, status = %status, "Embedding request HTTP error");
         return Err(Status::internal(format!("Embedding failed: {}", body)));
     }
 
@@ -79,6 +94,8 @@ pub(crate) async fn embedding_impl(
             .and_then(|v| v.as_i64())
             .unwrap_or(0) as i32;
 
+        info!(model = %opts.model_identity, embedding_dim = dim, "Embedding request completed");
+
         Ok(Response::new(backend::EmbeddingResult {
             embeddings,
             tokens,
@@ -98,6 +115,13 @@ pub(crate) async fn rerank_impl(
     request: Request<backend::RerankRequest>,
 ) -> Result<Response<backend::RerankResult>, Status> {
     let opts = request.into_inner();
+    info!(
+        query = %opts.query,
+        documents_count = opts.documents.len(),
+        top_n = opts.top_n,
+        "Rerank request started"
+    );
+
     let manager = service.server_manager.lock().await;
     let http_client = manager.get_http_client().await?;
     drop(manager);
@@ -107,6 +131,8 @@ pub(crate) async fn rerank_impl(
     let mut prompt_tokens: i32 = 0;
 
     for (idx, doc) in opts.documents.iter().enumerate() {
+        debug!(doc_index = idx, doc_len = doc.len(), "Processing rerank document");
+
         let chat_req = crate::http_client::ChatCompletionRequest {
             model: opts.model_identity.clone(),
             messages: vec![
@@ -139,7 +165,10 @@ pub(crate) async fn rerank_impl(
 
         let resp = match http_client.chat_completion(&chat_req).await {
             Ok(r) => r,
-            Err(_) => continue,
+            Err(e) => {
+                warn!(doc_index = idx, error = %e, "Rerank document HTTP error, skipping");
+                continue;
+            }
         };
 
         if let Some(usage) = &resp.usage {
@@ -194,6 +223,13 @@ pub(crate) async fn rerank_impl(
     if top_n > 0 && top_n < results.len() {
         results.truncate(top_n);
     }
+
+    info!(
+        query = %opts.query,
+        total_docs = opts.documents.len(),
+        ranked_docs = results.len(),
+        "Rerank request completed"
+    );
 
     Ok(Response::new(backend::RerankResult {
         usage: Some(backend::Usage {
