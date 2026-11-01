@@ -1,0 +1,69 @@
+name: qwen3.6-35b-a3b-strata
+backend: polystrata
+# Engine type derived from `backend: strata` → ModelOptions.Type = "strata"
+# (native strata-poly binary with expert parallelism support).
+#
+# Options are passed verbatim to ServerManager.register_and_load() as
+# key:value pairs (ModelOptions.Options[62]). The bridge parses them
+# into a HashMap and forwards selected keys to the PolyStrata engine
+# config JSON (see config_builder.rs → build_polystrata_config).
+#
+# Required options:
+#   port:8080          — Port for the PolyStrata HTTP server
+#   host:127.0.0.1     — Bind address (SSRF: must be localhost/127.0.0.1)
+#
+# Optional engine arguments forwarded to the engine subprocess:
+#   kv:vram              — VRAM mode for KV cache
+#   rope_scaling:linear   — RoPE scaling strategy
+#   rope_scale:1.0        — RoPE scale factor
+#   vram_reserve_mib:1024 — Reserve VRAM (MiB)
+#   expert_vram:512      — Expert VRAM allocation (MiB)
+#   layer_split:0        — Layer split index
+#   pool_workers:4       — Pool worker count
+#   resident_budget_gib:0 — Resident expert budget (GiB)
+#   resident_experts:0   — Number of resident experts
+#   mmap_experts:0       — Number of mmap-backed experts
+#   kv_resident:false    — Keep KV cache resident
+#   expert_profile:       — Expert profile name (also in expert_profile field)
+#   conversation_cache_mib: — Conversation cache size (MiB)
+#   tail_skip:0           — Tail skip sampling (0 = disabled)
+#   mtp_layers:0          — MTP (multi-token prediction) layers
+#   spec_layers:0         — Speculative decoding layers
+#   spec_min_p:0.0        — Speculative min_p threshold
+#
+# Sampling parameters (mapped to the "sampling" object in the engine
+# config JSON; only temperature, top_p, top_k are supported — see
+# config_builder.rs → build_polystrata_config):
+#   temperature:0.6      — Sampling temperature (default: 1)
+#   top_p:0.95           — Top-p threshold (default: 0.95)
+#   top_k:20             — Top-k count (default: 20)
+#   min_p:0              — Min-p threshold (NOT forwarded to engine;
+#                          use PredictOptions.MinP at request time)
+#   frequency_penalty:0  — Frequency penalty (NOT forwarded to engine)
+#   presence_penalty:0   — Presence penalty (NOT forwarded to engine)
+#   penalty_repeat:1     — Repeat penalty (NOT forwarded to engine)
+
+context_size: 64000
+threads: 8
+
+parameters:
+  # Model file path — mapped to ModelOptions.ModelPath[59].
+  # The PolyStrata server loads this GGUF file via the strata-poly binary.
+  model: llama-cpp/models/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf
+
+# Multimodal projection — mapped to ModelOptions.MMProj[41].
+# Enables vision support in the PolyStrata server.
+mmproj: llama-cpp/mmproj/Qwen3.6-35B-A3B-GGUF/mmproj-F32.gguf
+
+function:
+  # Tool parsing is handled by the bridge's structured Reply.chat_deltas.
+  # The automatic_tool_parsing_fallback setting is a no-op for this bridge
+  # (the bridge always uses native chat_deltas parsing).
+  automatic_tool_parsing_fallback: true
+
+template:
+  # use_tokenizer_template: true → PredictOptions.UseTokenizerTemplate[43]
+  # This is a per-request flag, not a model-level setting. The bridge
+  # passes it through to the PolyStrata HTTP client when building
+  # ChatCompletionRequest messages.
+  use_tokenizer_template: true
