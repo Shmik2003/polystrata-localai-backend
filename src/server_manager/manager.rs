@@ -320,8 +320,7 @@ impl ServerManager {
                         Err(rollback_err) => {
                             error!(
                                 "Switch failed and rollback also failed: switch={}, rollback={}",
-                                e,
-                                rollback_err
+                                e, rollback_err
                             );
                             return Err(BridgeError::ServerCrash(format!(
                                 "Switch to '{}' failed: {}. Rollback to '{}' also failed: {}",
@@ -398,7 +397,7 @@ impl ServerManager {
                 error!("Auto-restart: no active server");
                 return Err(BridgeError::ServerCrashRecovery(
                     "No active server to restart".to_string(),
-                ))
+                ));
             }
         };
 

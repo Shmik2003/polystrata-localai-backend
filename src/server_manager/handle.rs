@@ -29,7 +29,8 @@ impl ServerHandle {
         command
             .arg(&config.server_script)
             .arg("--engine")
-            .arg(&config.engine)
+            // .arg(&config.engine)
+            .arg("strata")
             .arg("--config")
             .arg(&config_path)
             .arg("--port")
@@ -69,7 +70,12 @@ impl ServerHandle {
             let reader = tokio::io::BufReader::new(stdout_handle);
             let mut lines = reader.lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                debug!(pid = pid, source = "stdout", "Server subprocess output: {}", line);
+                debug!(
+                    pid = pid,
+                    source = "stdout",
+                    "Server subprocess output: {}",
+                    line
+                );
             }
         });
 
@@ -79,7 +85,12 @@ impl ServerHandle {
             let reader = tokio::io::BufReader::new(stderr_handle);
             let mut lines = reader.lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                error!(pid = pid, source = "stderr", "Server subprocess error output: {}", line);
+                error!(
+                    pid = pid,
+                    source = "stderr",
+                    "Server subprocess error output: {}",
+                    line
+                );
             }
         });
 
@@ -96,8 +107,11 @@ impl ServerHandle {
         let mut health_attempts = 0u32;
         loop {
             if start.elapsed() > timeout {
-                error!(pid = pid, timeout_secs = config.ready_timeout_secs,
-                       "Server did not become ready within timeout");
+                error!(
+                    pid = pid,
+                    timeout_secs = config.ready_timeout_secs,
+                    "Server did not become ready within timeout"
+                );
                 let _ = process.kill().await;
                 return Err(BridgeError::ServerTimeout(format!(
                     "Server did not become ready within {}s",
@@ -115,9 +129,13 @@ impl ServerHandle {
                             ))
                         })?;
                         if body.loaded {
-                            info!(pid = pid, health_attempts = health_attempts,
-                                  ready_secs = start.elapsed().as_secs_f64(),
-                                  "Server ready on {}", api_url);
+                            info!(
+                                pid = pid,
+                                health_attempts = health_attempts,
+                                ready_secs = start.elapsed().as_secs_f64(),
+                                "Server ready on {}",
+                                api_url
+                            );
                             return Ok(Self {
                                 process,
                                 health_url,
@@ -126,8 +144,11 @@ impl ServerHandle {
                                 config_file: Some(config_file),
                             });
                         }
-                        debug!(pid = pid, health_attempts = health_attempts,
-                               "Server health check: not loaded yet (attempt {health_attempts})");
+                        debug!(
+                            pid = pid,
+                            health_attempts = health_attempts,
+                            "Server health check: not loaded yet (attempt {health_attempts})"
+                        );
                     } else {
                         debug!(pid = pid, status = %resp.status(),
                                "Server health check: non-success status");
