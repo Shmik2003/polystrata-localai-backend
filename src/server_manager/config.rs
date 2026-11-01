@@ -80,7 +80,7 @@ impl ServerConfig {
     ) -> Self {
         Self {
             model_name: opts.model.clone(),
-            model_path: opts.model_path.clone(),
+            model_path: opts.model_file.clone(),
             port,
             host: host.to_string(),
             ready_timeout_secs,
