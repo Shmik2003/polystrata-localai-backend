@@ -6,7 +6,7 @@ use std::sync::Arc;
 use clap::Parser;
 use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
 use tokio::signal;
-use tracing::{info, warn};
+use tracing::{debug, error, info, warn};
 
 /// Response from the PolyStrata server health endpoint.
 #[derive(Debug, serde::Deserialize)]
@@ -89,34 +89,38 @@ async fn main() {
     tokio::spawn(async move {
         let mut interval =
             tokio::time::interval(std::time::Duration::from_secs(health_check_interval));
+        let mut check_count = 0u64;
         loop {
             interval.tick().await;
+            check_count += 1;
 
             if let Some((_name, handle)) = health_monitor.active_server().await {
                 let health_url = handle.health_url.clone();
                 match health_client.get(&health_url).send().await {
                     Ok(resp) if resp.status().is_success() => {
                         let body: HealthResponse = resp.json().await.unwrap_or_else(|e| {
-                            tracing::warn!("Failed to parse health response: {e}");
+                            warn!(error = %e, health_url = %health_url, "Failed to parse health response");
                             HealthResponse { loaded: false }
                         });
                         if body.loaded {
-                            tracing::debug!("Health check passed for {health_url}");
+                            if check_count % 60 == 0 {
+                                debug!(health_url = %health_url, "Health check passed (periodic)");
+                            }
                         }
                         // If not loaded yet, keep polling (don't trigger restart)
                     }
                     Ok(_) => {
-                        tracing::warn!("Health check failed, attempting restart...");
+                        error!(health_url = %health_url, "Health check failed, attempting restart");
                         let mut mgr = health_monitor.manager.lock().await;
                         if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                            tracing::error!("Auto-restart failed: {e}");
+                            error!(health_url = %health_url, error = %e, "Auto-restart failed");
                         }
                     }
                     Err(e) => {
-                        tracing::error!("Health check connection error: {e}");
+                        error!(health_url = %health_url, error = %e, "Health check connection error");
                         let mut mgr = health_monitor.manager.lock().await;
                         if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                            tracing::error!("Auto-restart failed: {e}");
+                            error!(health_url = %health_url, error = %e, "Auto-restart failed");
                         }
                     }
                 }
