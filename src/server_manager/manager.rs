@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use tracing::{debug, info, warn};
 
-use crate::error::BridgeError;
 use super::config_builder::TokenDirStatus;
+use crate::error::BridgeError;
 
 pub struct ServerManager {
     models: HashMap<String, super::config::ServerConfig>,
@@ -82,17 +82,17 @@ impl ServerManager {
         // If ModelPath points to a directory → the directory itself.
         // Trailing slash or explicit directory → use as-is (identical behavior
         // for "/data/models" and "/data/models/").
-        let model_path = &opts.model_path;
-        let model_path_buf = Path::new(model_path);
-        let target_dir = if model_path_buf.is_file() {
+        let model_file = &opts.model_file;
+        let model_file_buf = Path::new(model_file);
+        let target_dir = if model_file_buf.is_file() {
             // Existing file → use its parent directory
-            model_path_buf
+            model_file_buf
                 .parent()
                 .map(|p| p.to_path_buf())
-                .unwrap_or_else(|| model_path_buf.to_path_buf())
+                .unwrap_or_else(|| model_file_buf.to_path_buf())
         } else {
             // Existing directory, non-existent path, or trailing slash → use as-is
-            model_path_buf.to_path_buf()
+            model_file_buf.to_path_buf()
         };
 
         let expert_profile = match options.get("expert_profile") {
@@ -122,8 +122,8 @@ impl ServerManager {
                 // Extract tokenizer from GGUF if directory was just created
                 if matches!(status, TokenDirStatus::Created) {
                     super::config_builder::extract_tokenizer_from_gguf(
-                        &opts.model_path,
-                        &tokenizer_path,
+                        &opts.model_file,
+                        &target_dir.to_string_lossy().as_ref(),
                     )
                     .await?;
                 }

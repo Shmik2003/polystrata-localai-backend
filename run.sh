@@ -18,11 +18,13 @@ CURDIR=$(dirname "$(realpath "$0")")
 
 # Set defaults
 export LD_LIBRARY_PATH=./lib/
+export PATH=./:./.venv/bin/:$PATH
 export CONFIG_PATH="${CONFIG_PATH:-${SCRIPT_DIR}/models.json}"
 export RUST_LOG="${RUST_LOG:-debug}"
 
 echo "Starting strata-localai-backend..."
 echo "  Curdir:  ${CURDIR}"
+echo "  Python3 binary:  $(which python3)"
 echo "  Config:  ${CONFIG_PATH}"
 echo "  Params:  $@"
 echo "  Log:     ${RUST_LOG}"

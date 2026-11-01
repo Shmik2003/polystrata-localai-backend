@@ -264,7 +264,9 @@ fn locate_tokenizer_script() -> std::path::PathBuf {
     }
 
     // Then try relative to current working directory
-    candidates.push(std::path::PathBuf::from("polystrata/tools/strata_tokenizer.py"));
+    candidates.push(std::path::PathBuf::from(
+        "polystrata/tools/strata_tokenizer.py",
+    ));
     candidates.push(std::path::PathBuf::from("tools/strata_tokenizer.py"));
 
     for candidate in &candidates {
@@ -314,7 +316,9 @@ pub async fn extract_tokenizer_from_gguf(
         ])
         .output()
         .await
-        .map_err(|e| BridgeError::TokenizerExtract(format!("Failed to spawn strata_tokenizer.py: {e}")))?;
+        .map_err(|e| {
+            BridgeError::TokenizerExtract(format!("Failed to spawn strata_tokenizer.py: {e}"))
+        })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -328,7 +332,7 @@ pub async fn extract_tokenizer_from_gguf(
     }
 
     // Verify completion marker
-    let vocab_path = tokenizer_dir.join("vocab.json");
+    let vocab_path = tokenizer_dir.join("tokenizer").join("vocab.json");
     if !vocab_path.exists() {
         return Err(BridgeError::TokenizerExtract(
             "vocab.json not created after extraction".to_string(),
@@ -395,7 +399,9 @@ mod tests {
         let path = locate_tokenizer_script();
         // In this project, the polystrata submodule exists
         assert!(
-            path.to_string_lossy().to_string().contains("strata_tokenizer.py"),
+            path.to_string_lossy()
+                .to_string()
+                .contains("strata_tokenizer.py"),
             "Expected path to contain 'strata_tokenizer.py', got: {}",
             path.display()
         );
@@ -468,8 +474,8 @@ mod tests {
         // We read the source directly because the script's imports (regex, etc.)
         // may not be available in all environments, which would cause --help
         // to fail before argparse even processes it.
-        let source = std::fs::read_to_string(&script_path)
-            .expect("Failed to read tokenizer script");
+        let source =
+            std::fs::read_to_string(&script_path).expect("Failed to read tokenizer script");
         assert!(
             source.contains("add_argument(\"--gguf\""),
             "Script should define --gguf argument"
