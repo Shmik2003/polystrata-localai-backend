@@ -110,10 +110,6 @@ pub fn build_polystrata_config(
             "--prefill".to_string(),
             "auto".to_string(),
         ];
-        if let Some(ref expert_profile) = config.expert_profile {
-            a.push("--expert-profile".to_string());
-            a.push(expert_profile.clone());
-        }
         if config.mtp_layers > 0 {
             a.push("--mtp".to_string());
             a.push(config.mtp_layers.to_string());
@@ -135,7 +131,7 @@ pub fn build_polystrata_config(
         a
     } else {
         let mut a = vec![
-            "--pack".to_string(),
+            "--model".to_string(),
             config.model_path.clone(),
             "--max-context".to_string(),
             config.context_length.to_string(),
@@ -156,6 +152,12 @@ pub fn build_polystrata_config(
         a.push(config.batch_size.to_string());
         a
     };
+
+    // Expert profile — shared for both engine types
+    if let Some(ref expert_profile) = config.expert_profile {
+        args.push("--expert-profile".to_string());
+        args.push(expert_profile.clone());
+    }
 
     // Forward optional engine arguments from options
     for key in OPTIONAL_ENGINE_ARGS {

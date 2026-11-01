@@ -57,16 +57,24 @@ fn build_polystrata_config_strata_poly_engine() {
         .iter()
         .map(|v| v.as_str().unwrap())
         .collect();
-    assert!(args.contains(&"--pack"));
-    assert!(args.contains(&"/models/glm5.3.pack"));
+    // FIX: --model instead of --pack
+    assert!(args.contains(&"--model"));
+    assert!(args.contains(&"/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"));
+    assert!(args.contains(&"--max-context"));
+    assert!(args.contains(&"131072"));
     assert!(args.contains(&"--conversation-cache-mib"));
-    assert!(args.contains(&"1024"));
+    assert!(args.contains(&"8192"));
     assert!(args.contains(&"--tail-skip"));
-    assert!(args.contains(&"10"));
+    assert!(args.contains(&"6"));
+    assert!(args.contains(&"--threads"));
+    assert!(args.contains(&"8"));
     assert!(args.contains(&"--batch"));
-    assert!(args.contains(&"256"));
+    assert!(args.contains(&"512"));
+    // FIX: expert-profile should now be present for polystrata
+    assert!(args.contains(&"--expert-profile"));
+    assert!(args.contains(&"/models/qwen36/expert-profile.txt"));
     assert_eq!(json["vision"], false);
-    assert!(!args.contains(&"--expert-profile"));
+    assert_eq!(json["cuda"], 12);
 }
 
 #[test]
@@ -180,8 +188,9 @@ fn build_polystrata_config_default_sampling_in_json() {
 
     let json = build_polystrata_config(&config, &HashMap::new());
     assert!(json.get("sampling").is_some());
-    assert_eq!(json["sampling"]["temperature"], "0.7");
-    assert_eq!(json["sampling"]["top_p"], "0.9");
+    // FIX: sampling values are now JSON numbers, not strings
+    assert_eq!(json["sampling"]["temperature"], 0.7);
+    assert_eq!(json["sampling"]["top_p"], 0.9);
 }
 
 #[test]
@@ -198,9 +207,10 @@ fn build_polystrata_config_default_sampling_always_has_defaults() {
 
     let json = build_polystrata_config(&config, &HashMap::new());
     assert!(json.get("sampling").is_some());
-    assert_eq!(json["sampling"]["temperature"], "1");
-    assert_eq!(json["sampling"]["top_p"], "0.95");
-    assert_eq!(json["sampling"]["top_k"], "20");
+    // FIX: sampling values are now JSON numbers, not strings
+    assert_eq!(json["sampling"]["temperature"], 1.0);
+    assert_eq!(json["sampling"]["top_p"], 0.95);
+    assert_eq!(json["sampling"]["top_k"], 20);
 }
 
 #[test]
