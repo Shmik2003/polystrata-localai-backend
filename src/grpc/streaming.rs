@@ -13,6 +13,7 @@ use super::BackendServiceImpl;
 use crate::anthropic::detect_anthropic_format;
 use crate::backend;
 use crate::http_client::AnthropicStreamChunk;
+use tracing::{debug, error, info};
 
 /// Generate a placeholder stream type that always yields Pending.
 macro_rules! stub_stream {
@@ -87,12 +88,19 @@ pub(crate) async fn predict_stream_impl(
     let manager = service.server_manager.lock().await;
     let http_client = manager.get_http_client().await?;
     let is_anthropic = detect_anthropic_format(&opts.metadata);
+    info!(
+        model = %opts.model_identity,
+        is_anthropic = is_anthropic,
+        "Streaming prediction started"
+    );
     let start = std::time::Instant::now();
     drop(manager);
     let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
     let tx_guard = tx.clone();
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let mut chunk_count = 0u32;
+        let mut error_count = 0u32;
         if is_anthropic {
             let chat_req = build_chat_request(&opts);
             let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
@@ -102,6 +110,7 @@ pub(crate) async fn predict_stream_impl(
             {
                 Ok(rx) => rx,
                 Err(e) => {
+                    error!(error = %e, "Anthropic HTTP request failed");
                     let _ = tx_guard
                         .send(Err(Status::internal(format!(
                             "Anthropic HTTP request failed: {}",
@@ -114,7 +123,10 @@ pub(crate) async fn predict_stream_impl(
             loop {
                 let chunk_result = tokio::select! {
                     chunk = stream_rx.recv() => chunk,
-                    _ = tx_guard.closed() => { tracing::debug!("Anthropic stream cancelled by client"); break; }
+                    _ = tx_guard.closed() => {
+                        info!(total_chunks = chunk_count, errors = error_count, "Anthropic stream cancelled by client");
+                        break;
+                    }
                 };
                 match chunk_result {
                     Some(Ok(chunk)) => match chunk {
@@ -131,6 +143,10 @@ pub(crate) async fn predict_stream_impl(
                                 };
                                 if tx_guard.send(Ok(reply)).await.is_err() {
                                     break;
+                                }
+                                chunk_count += 1;
+                                if chunk_count % 100 == 0 {
+                                    debug!(chunk_count, "Anthropic stream progress (100 chunks)");
                                 }
                             }
                         }
@@ -149,9 +165,15 @@ pub(crate) async fn predict_stream_impl(
                             if tx_guard.send(Ok(reply)).await.is_err() {
                                 break;
                             }
+                            chunk_count += 1;
+                            if chunk_count % 100 == 0 {
+                                debug!(chunk_count, "Anthropic stream progress (100 chunks)");
+                            }
                         }
                     },
                     Some(Err(e)) => {
+                        error_count += 1;
+                        error!(error = %e, chunk_count, "Anthropic stream chunk error");
                         let _ = tx_guard
                             .send(Err(Status::internal(format!(
                                 "Anthropic stream error: {}",
@@ -160,7 +182,10 @@ pub(crate) async fn predict_stream_impl(
                             .await;
                         break;
                     }
-                    None => break,
+                    None => {
+                        info!(total_chunks = chunk_count, errors = error_count, "Anthropic stream completed");
+                        break;
+                    }
                 }
             }
         } else {
@@ -168,6 +193,7 @@ pub(crate) async fn predict_stream_impl(
             let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
                 Ok(rx) => rx,
                 Err(e) => {
+                    error!(error = %e, "OpenAI HTTP request failed");
                     let _ = tx_guard
                         .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
                         .await;
@@ -179,7 +205,10 @@ pub(crate) async fn predict_stream_impl(
             loop {
                 let chunk_result = tokio::select! {
                     chunk = stream_rx.recv() => chunk,
-                    _ = tx_guard.closed() => { tracing::debug!("OpenAI stream cancelled by client"); break; }
+                    _ = tx_guard.closed() => {
+                        info!(total_chunks = chunk_count, errors = error_count, "OpenAI stream cancelled by client");
+                        break;
+                    }
                 };
                 match chunk_result {
                     Some(Ok(chunk)) => {
@@ -228,15 +257,24 @@ pub(crate) async fn predict_stream_impl(
                             if tx_guard.send(Ok(reply)).await.is_err() {
                                 break;
                             }
+                            chunk_count += 1;
+                            if chunk_count % 100 == 0 {
+                                debug!(chunk_count, "OpenAI stream progress (100 chunks)");
+                            }
                         }
                     }
                     Some(Err(e)) => {
+                        error_count += 1;
+                        error!(error = %e, chunk_count, "OpenAI stream chunk error");
                         let _ = tx_guard
                             .send(Err(Status::internal(format!("Stream error: {}", e))))
                             .await;
                         break;
                     }
-                    None => break,
+                    None => {
+                        info!(total_chunks = chunk_count, errors = error_count, "OpenAI stream completed");
+                        break;
+                    }
                 }
             }
             let _ = (
