@@ -264,4 +264,82 @@ fn build_polystrata_config_sampling_values_are_numbers_not_strings() {
     assert_eq!(json["sampling"]["bad_value"], 0);
 }
 
+#[test]
+fn build_polystrata_config_model_name_extracted_from_path() {
+    // model_name in ServerConfig may be a full path (from opts.model)
+    let config = ServerConfig {
+        model_name: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
+        model_path: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
+        port: 8081,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
+        context_length: 131072,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
+        engine_type: "polystrata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+    };
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+
+    // model_name should be the file stem (no extension)
+    assert_eq!(json["model_name"], "Qwen3.6-35B-A3B-UD-Q4_K_M");
+    assert_eq!(json["display_name"], "Qwen3.6-35B-A3B-UD-Q4_K_M");
+}
+
+#[test]
+fn build_polystrata_config_model_name_short_when_no_path() {
+    let config = ServerConfig {
+        model_name: "qwen3.8-flash-next".to_string(),
+        model_path: "/models/qwen3.8-flash-next.gguf".to_string(),
+        port: 8081,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
+        context_length: 8192,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
+        engine_type: "strata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+    };
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+
+    // Already a short name — should pass through unchanged
+    assert_eq!(json["model_name"], "qwen3.8-flash-next");
+}
+
 

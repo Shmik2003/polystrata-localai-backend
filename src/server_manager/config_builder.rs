@@ -95,6 +95,21 @@ pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), Bridg
     Ok(())
 }
 
+/// Extract a short model name from a path or bare identifier.
+///
+/// If the input contains a `/`, takes the file stem (last component, no extension).
+/// Otherwise returns the input unchanged.
+fn extract_model_name(name: &str) -> String {
+    if name.contains('/') {
+        Path::new(name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| name.to_string())
+    } else {
+        name.to_string()
+    }
+}
+
 pub fn build_polystrata_config(
     config: &super::config::ServerConfig,
     options: &HashMap<String, String>,
@@ -195,8 +210,8 @@ pub fn build_polystrata_config(
         "args": args,
         "cwd": cwd,
         "tokenizer": config.tokenizer.clone().unwrap_or_default(),
-        "model_name": config.model_name.clone(),
-        "display_name": config.model_name.clone(),
+        "model_name": extract_model_name(&config.model_name),
+        "display_name": extract_model_name(&config.model_name),
         "log": config.log_path.clone().unwrap_or_default(),
         "lib_dirs": config.lib_dirs.clone(),
         "port": config.port,
