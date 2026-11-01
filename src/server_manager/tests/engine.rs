@@ -342,4 +342,82 @@ fn build_polystrata_config_model_name_short_when_no_path() {
     assert_eq!(json["model_name"], "qwen3.8-flash-next");
 }
 
+#[test]
+fn build_polystrata_config_tokenizer_fallback_from_model_path() {
+    // tokenizer is None — should derive from model_path
+    let config = ServerConfig {
+        model_name: "test-model".to_string(),
+        model_path: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
+        port: 8081,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
+        context_length: 131072,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: None,  // explicitly None
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
+        engine_type: "polystrata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+    };
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+
+    // Should derive tokenizer from model_path parent dir
+    assert_eq!(json["tokenizer"], "/models/qwen36/tokenizer");
+}
+
+#[test]
+fn build_polystrata_config_tokenizer_explicit_value_used() {
+    // tokenizer is Some — should use explicit value
+    let config = ServerConfig {
+        model_name: "test-model".to_string(),
+        model_path: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
+        port: 8081,
+        host: "127.0.0.1".to_string(),
+        ready_timeout_secs: 180.0,
+        env: HashMap::new(),
+        engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
+        context_length: 131072,
+        gpu_id: 0,
+        threads: 8,
+        batch_size: 512,
+        expert_profile: None,
+        conversation_cache_mib: None,
+        tail_skip: None,
+        tokenizer: Some("/custom/path/tokenizer".to_string()),
+        lib_dirs: Vec::new(),
+        log_path: None,
+        cuda_version: None,
+        vision: false,
+        mtp_layers: 0,
+        spec_layers: 0,
+        spec_min_p: 0.0,
+        engine_type: "polystrata".to_string(),
+        default_sampling: HashMap::new(),
+        options: HashMap::new(),
+        python_exe: "python3".to_string(),
+        server_script: "serve/server.py".to_string(),
+    };
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+
+    // Should use explicit tokenizer path
+    assert_eq!(json["tokenizer"], "/custom/path/tokenizer");
+}
+
 

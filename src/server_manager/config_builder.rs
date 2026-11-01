@@ -209,7 +209,12 @@ pub fn build_polystrata_config(
         "exe": config.engine.clone(),
         "args": args,
         "cwd": cwd,
-        "tokenizer": config.tokenizer.clone().unwrap_or_default(),
+        "tokenizer": config.tokenizer.clone().unwrap_or_else(|| {
+            Path::new(&config.model_path)
+                .parent()
+                .map(|p| format!("{}/tokenizer", p.to_string_lossy()))
+                .unwrap_or_default()
+        }),
         "model_name": extract_model_name(&config.model_name),
         "display_name": extract_model_name(&config.model_name),
         "log": config.log_path.clone().unwrap_or_default(),
