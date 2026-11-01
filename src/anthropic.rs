@@ -106,7 +106,7 @@ pub fn anthropic_to_openai_messages(
     let mut result = Vec::new();
 
     if let Some(sys) = system {
-        debug!("Adding system prompt to messages");
+        debug!(system_prompt_len = sys.len(), "Adding system prompt to messages");
         result.push(ChatMessage {
             role: "system".to_string(),
             content: serde_json::Value::String(sys.to_string()),
@@ -120,6 +120,12 @@ pub fn anthropic_to_openai_messages(
         });
     }
 
+    debug!(
+        system_included = system.is_some(),
+        messages_in = messages.len(),
+        messages_out = result.len(),
+        "Anthropic to OpenAI messages conversion"
+    );
     result
 }
 
@@ -221,7 +227,13 @@ pub fn openai_response_to_anthropic(response: &ChatCompletionResponse) -> Anthro
 ///
 /// Returns `true` if `metadata["format"]` equals `"anthropic"`.
 pub fn detect_anthropic_format(metadata: &HashMap<String, String>) -> bool {
-    metadata.get("format").map(|s| s.as_str()) == Some("anthropic")
+    let result = metadata.get("format").map(|s| s.as_str()) == Some("anthropic");
+    debug!(
+        metadata_keys = ?metadata.keys().collect::<Vec<_>>(),
+        is_anthropic = result,
+        "Detecting Anthropic format"
+    );
+    result
 }
 
 /// Build an AnthropicRequest from a ChatCompletionRequest.
