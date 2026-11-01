@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 use crate::anthropic::AnthropicResponse;
 use crate::error::BridgeError;
 use crate::grpc::helpers::SSE_CHANNEL_SIZE;
+use tracing::{debug, error, info};
 
 /// A chat message in the OpenAI format.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -303,8 +304,11 @@ impl PolyStrataHttpClient {
     /// Check the health of the PolyStrata server.
     pub async fn health(&self) -> Result<bool, BridgeError> {
         let url = format!("{}/health", self.base_url);
+        info!(url = %url, "Health check request");
         let resp = self.client.get(&url).send().await?;
-        Ok(resp.status().is_success())
+        let status = resp.status();
+        debug!(url = %url, status = %status, "Health check response");
+        Ok(status.is_success())
     }
 
     /// List available models.
@@ -321,15 +325,31 @@ impl PolyStrataHttpClient {
         req: &ChatCompletionRequest,
     ) -> Result<ChatCompletionResponse, BridgeError> {
         let url = format!("{}/v1/chat/completions", self.base_url);
+        info!(
+            url = %url,
+            model = %req.model,
+            messages_count = req.messages.len(),
+            has_tools = req.tools.is_some(),
+            stream = ?req.stream,
+            max_tokens = ?req.max_tokens,
+            "Chat completion request"
+        );
         let resp = self.client.post(&url).json(req).send().await?;
 
         let status = resp.status();
         if status != 200 {
             let body = resp.text().await?;
+            error!(url = %url, status = %status, body_len = body.len(), "Chat completion HTTP error");
             return Err(BridgeError::HttpError(status.as_u16(), body));
         }
 
         let body: ChatCompletionResponse = resp.json().await?;
+        debug!(
+            url = %url, model = %body.model, choices = body.choices.len(),
+            prompt_tokens = ?body.usage.as_ref().map(|u| u.prompt_tokens),
+            completion_tokens = ?body.usage.as_ref().map(|u| u.completion_tokens),
+            "Chat completion response"
+        );
         Ok(body)
     }
 
@@ -440,15 +460,27 @@ impl PolyStrataHttpClient {
         req: &crate::anthropic::AnthropicRequest,
     ) -> Result<AnthropicResponse, BridgeError> {
         let url = format!("{}/v1/messages", self.base_url);
+        info!(
+            url = %url, model = %req.model,
+            messages_count = req.messages.len(),
+            max_tokens = req.max_tokens,
+            "Anthropic completion request"
+        );
         let resp = self.client.post(&url).json(req).send().await?;
 
         let status = resp.status();
         if status != 200 {
             let body = resp.text().await?;
+            error!(url = %url, status = %status, "Anthropic completion HTTP error");
             return Err(BridgeError::HttpError(status.as_u16(), body));
         }
 
         let body: AnthropicResponse = resp.json().await?;
+        debug!(
+            url = %url, stop_reason = %body.stop_reason,
+            content_blocks = body.content.len(),
+            "Anthropic completion response"
+        );
         Ok(body)
     }
 
