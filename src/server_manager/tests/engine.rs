@@ -232,4 +232,36 @@ fn build_polystrata_config_engine_type_strata_produces_native() {
     assert!(!args.contains(&"--conversation-cache-mib"));
 }
 
+#[test]
+fn build_polystrata_config_sampling_values_are_numbers_not_strings() {
+    let mut config = strata_config();
+    config.engine_type = "polystrata".to_string();
+    config.default_sampling = [
+        ("temperature".to_string(), "0.7".to_string()),
+        ("top_p".to_string(), "0.95".to_string()),
+        ("top_k".to_string(), "20".to_string()),
+        ("presence_penalty".to_string(), "-0.5".to_string()),
+        ("bad_value".to_string(), "not_a_number".to_string()),
+    ].into_iter().collect();
+
+    let json = build_polystrata_config(&config, &HashMap::new());
+
+    // All parseable values must be JSON numbers
+    assert!(json["sampling"]["temperature"].is_number());
+    assert_eq!(json["sampling"]["temperature"], 0.7);
+
+    assert!(json["sampling"]["top_p"].is_number());
+    assert_eq!(json["sampling"]["top_p"], 0.95);
+
+    assert!(json["sampling"]["top_k"].is_number());
+    assert_eq!(json["sampling"]["top_k"], 20);
+
+    assert!(json["sampling"]["presence_penalty"].is_number());
+    assert_eq!(json["sampling"]["presence_penalty"], -0.5);
+
+    // Unparseable values fall back to 0
+    assert!(json["sampling"]["bad_value"].is_number());
+    assert_eq!(json["sampling"]["bad_value"], 0);
+}
+
 

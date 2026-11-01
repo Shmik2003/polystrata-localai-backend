@@ -170,13 +170,25 @@ pub fn build_polystrata_config(
 
     let cwd = resolve_engine_cwd(&config.engine);
 
-    let sampling: serde_json::Value = serde_json::Value::Object(
-        config
-            .default_sampling
-            .iter()
-            .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
-            .collect(),
-    );
+    let sampling: serde_json::Value = {
+        let mut obj = serde_json::Map::new();
+        for (k, v) in &config.default_sampling {
+            let num_val = if let Ok(n) = v.parse::<i64>() {
+                // Integer value like "20"
+                serde_json::Value::Number(serde_json::Number::from(n))
+            } else if let Ok(f) = v.parse::<f64>() {
+                // Float value like "0.7" or "-0.5"
+                serde_json::Number::from_f64(f)
+                    .map(serde_json::Value::Number)
+                    .unwrap_or_else(|| serde_json::Value::Number(serde_json::Number::from(0)))
+            } else {
+                // Unparseable, fall back to 0
+                serde_json::Value::Number(serde_json::Number::from(0))
+            };
+            obj.insert(k.clone(), num_val);
+        }
+        serde_json::Value::Object(obj)
+    };
 
     serde_json::json!({
         "exe": config.engine.clone(),
