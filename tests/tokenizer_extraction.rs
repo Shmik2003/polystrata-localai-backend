@@ -56,11 +56,15 @@ async fn extract_tokenizer_creates_vocab_json() {
     // The test passes if vocab.json was created
     // In environments without the full Python setup, this may fail —
     // that's expected and the error message will indicate why.
-    if let Err(e) = result {
-        eprintln!("Extraction failed (expected if Python deps missing): {e}");
-        // Don't fail the test if Python environment is incomplete
-        return;
-    }
+    let vocab_path = out_dir.join("vocab.json");
+    assert!(
+        result.is_ok(),
+        "Tokenizer extraction should succeed when Python deps are available: {result:?}"
+    );
+    assert!(
+        vocab_path.exists(),
+        "vocab.json should exist after successful extraction"
+    );
 
     let vocab_path = out_dir.join("vocab.json");
     assert!(
