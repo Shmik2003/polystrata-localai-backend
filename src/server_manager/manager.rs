@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use super::config_builder::TokenDirStatus;
 use crate::error::BridgeError;
@@ -223,10 +223,10 @@ impl ServerManager {
         let handle = super::handle::ServerHandle::spawn(&config).await?;
         self.active_server = Some((config.model_name.clone(), Arc::new(handle)));
         info!(
-            "Model '{}' loaded on {} (engine: {})",
-            config.model_name,
-            config.base_url(),
-            engine
+            model = %config.model_name,
+            engine = %engine,
+            address = %config.base_url(),
+            "Model loaded successfully"
         );
         Ok(())
     }
@@ -293,12 +293,24 @@ impl ServerManager {
         model_name: &str,
         timeout: f64,
     ) -> Result<(), BridgeError> {
+        info!(
+            from_model = ?self.active_server.as_ref().map(|(n, _)| n.as_str()),
+            to_model = model_name,
+            "Switching model"
+        );
+
         self.drain_active(timeout).await?;
         let old_model = self.active_server.as_ref().map(|(name, _)| name.clone());
         self.unload_model().await?;
+
         match self.load_model(model_name).await {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                info!(from_model = ?old_model, to_model = model_name, "Model switch completed");
+                Ok(())
+            }
             Err(e) => {
+                warn!(from_model = ?old_model, to_model = model_name, error = %e,
+                      "Model switch failed");
                 if let Some(old) = old_model {
                     match self.load_model(&old).await {
                         Ok(()) => warn!(
@@ -306,7 +318,7 @@ impl ServerManager {
                             model_name, old, e
                         ),
                         Err(rollback_err) => {
-                            tracing::error!(
+                            error!(
                                 "Switch failed and rollback also failed: switch={}, rollback={}",
                                 e,
                                 rollback_err
@@ -383,11 +395,14 @@ impl ServerManager {
         let (model_name, handle) = match self.active_server.take() {
             Some(pair) => pair,
             None => {
+                error!("Auto-restart: no active server");
                 return Err(BridgeError::ServerCrashRecovery(
                     "No active server to restart".to_string(),
                 ))
             }
         };
+
+        info!(model = %model_name, "Auto-restart triggered");
 
         // Try to kill the old process. If Arc::try_unwrap fails (health monitor
         // still holds a clone), the health monitor will clean up the process on
@@ -396,7 +411,7 @@ impl ServerManager {
             let _ = inner_handle.process.kill().await;
             let _ = inner_handle.process.wait().await;
         } else {
-            tracing::debug!(
+            debug!(
                 model = %model_name,
                 "auto_restart: Arc has extra references, deferred cleanup"
             );
@@ -406,6 +421,7 @@ impl ServerManager {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
         // Reload with the same config
+        info!(model = %model_name, "Auto-restart: reloading model");
         self.load_model(&model_name).await
     }
 
