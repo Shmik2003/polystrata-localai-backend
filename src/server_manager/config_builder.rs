@@ -455,4 +455,32 @@ mod tests {
         let result = validate_config(&config);
         assert!(result.is_ok());
     }
+
+    #[test]
+    fn verify_python_script_accepts_flag_style_args() {
+        // Regression test: the script uses --gguf and --out flags, not a subcommand.
+        // If someone reverts to subcommand-style, argparse exits with code 2
+        // and message "unrecognized arguments: extract".
+        let script_path = locate_tokenizer_script();
+        assert!(script_path.exists(), "Script must exist for this test");
+
+        // Verify the script's argument parser defines the expected flags.
+        // We read the source directly because the script's imports (regex, etc.)
+        // may not be available in all environments, which would cause --help
+        // to fail before argparse even processes it.
+        let source = std::fs::read_to_string(&script_path)
+            .expect("Failed to read tokenizer script");
+        assert!(
+            source.contains("add_argument(\"--gguf\""),
+            "Script should define --gguf argument"
+        );
+        assert!(
+            source.contains("add_argument(\"--out\""),
+            "Script should define --out argument"
+        );
+        assert!(
+            source.contains("add_argument(\"--check\""),
+            "Script should define --check argument"
+        );
+    }
 }
