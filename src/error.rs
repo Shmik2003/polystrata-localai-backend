@@ -233,4 +233,48 @@ mod tests {
         let status: tonic::Status = err.into();
         assert_eq!(status.code(), tonic::Code::Unavailable);
     }
+
+    #[test]
+    fn server_exit_maps_to_unavailable() {
+        let err = BridgeError::ServerExit {
+            exit_code: 1,
+            details: "abnormal exit".to_string(),
+        };
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Unavailable);
+        assert!(status.message().contains("1"));
+    }
+
+    #[test]
+    fn server_signal_maps_to_unavailable() {
+        let err = BridgeError::ServerSignal {
+            signal: 9,
+            details: "killed by SIGKILL".to_string(),
+        };
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Unavailable);
+        assert!(status.message().contains("9"));
+    }
+
+    #[test]
+    fn server_exit_display() {
+        let err = BridgeError::ServerExit {
+            exit_code: 137,
+            details: "OOM killed".to_string(),
+        };
+        let display = format!("{}", err);
+        assert!(display.contains("137"));
+        assert!(display.contains("OOM killed"));
+    }
+
+    #[test]
+    fn server_signal_display() {
+        let err = BridgeError::ServerSignal {
+            signal: 11,
+            details: "segmentation fault".to_string(),
+        };
+        let display = format!("{}", err);
+        assert!(display.contains("11"));
+        assert!(display.contains("segmentation fault"));
+    }
 }
