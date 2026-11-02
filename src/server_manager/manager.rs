@@ -99,7 +99,7 @@ impl ServerManager {
             Some(v) => Some(v.clone()),
             None => Some(
                 target_dir
-                    .join("expert_profile")
+                    .join("expert_profile.txt")
                     .to_string_lossy()
                     .to_string(),
             ),

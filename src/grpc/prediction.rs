@@ -62,7 +62,7 @@ pub(crate) async fn predict_impl(
     }
     let manager = service.server_manager.lock().await;
 
-    // Check if the server has crashed (exit code captured by try_wait in get_server_crash_info)
+    // Check if the server has crashed (exit code captured instantly by watcher task)
     if let Some(exit_info) = manager.get_server_crash_info().await {
         if !exit_info.was_clean {
             let status_msg = if let Some(signal) = exit_info.signal {

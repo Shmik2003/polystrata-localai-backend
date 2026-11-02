@@ -94,7 +94,7 @@ async fn main() {
             interval.tick().await;
             check_count += 1;
 
-            // First, check if the server has already exited (captured by try_wait)
+            // First, check if the server has already exited (captured by watcher task)
             let mgr = health_monitor.manager.lock().await;
             if let Some(exit_info) = mgr.get_server_crash_info().await {
                 if !exit_info.was_clean {
