@@ -13,7 +13,7 @@ use super::BackendServiceImpl;
 use crate::anthropic::detect_anthropic_format;
 use crate::backend;
 use crate::http_client::AnthropicStreamChunk;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 /// Generate a placeholder stream type that always yields Pending.
 macro_rules! stub_stream {
@@ -85,7 +85,33 @@ pub(crate) async fn predict_stream_impl(
             }
         }
     }
+
+    // Check if the server has crashed (exit code captured by watcher task)
     let manager = service.server_manager.lock().await;
+    if let Some(exit_info) = manager.get_server_crash_info().await {
+        if !exit_info.was_clean {
+            let status_msg = if let Some(signal) = exit_info.signal {
+                format!(
+                    "PolyStrata server killed by signal {} (exit code {})",
+                    signal,
+                    exit_info.exit_code
+                )
+            } else {
+                format!(
+                    "PolyStrata server exited with code {}",
+                    exit_info.exit_code
+                )
+            };
+            drop(manager);
+            warn!(
+                exit_code = exit_info.exit_code,
+                signal = ?exit_info.signal,
+                "Server crashed. Returning UNAVAILABLE to LocalAI (streaming)."
+            );
+            return Err(Status::unavailable(status_msg));
+        }
+    }
+
     let http_client = manager.get_http_client().await?;
     let is_anthropic = detect_anthropic_format(&opts.metadata);
     info!(
