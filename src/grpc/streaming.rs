@@ -126,7 +126,6 @@ pub(crate) async fn predict_stream_impl(
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
-        let mut error_count = 0u32;
         if is_anthropic {
             let chat_req = build_chat_request(&opts);
             let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
@@ -150,7 +149,7 @@ pub(crate) async fn predict_stream_impl(
                 let chunk_result = tokio::select! {
                     chunk = stream_rx.recv() => chunk,
                     _ = tx_guard.closed() => {
-                        info!(total_chunks = chunk_count, errors = error_count, "Anthropic stream cancelled by client");
+                        info!(total_chunks = chunk_count, "Anthropic stream cancelled by client");
                         break;
                     }
                 };
@@ -198,7 +197,6 @@ pub(crate) async fn predict_stream_impl(
                         }
                     },
                     Some(Err(e)) => {
-                        error_count += 1;
                         error!(error = %e, chunk_count, "Anthropic stream chunk error");
                         let _ = tx_guard
                             .send(Err(Status::internal(format!(
@@ -209,7 +207,7 @@ pub(crate) async fn predict_stream_impl(
                         break;
                     }
                     None => {
-                        info!(total_chunks = chunk_count, errors = error_count, "Anthropic stream completed");
+                        info!(total_chunks = chunk_count, "Anthropic stream completed");
                         break;
                     }
                 }
@@ -232,7 +230,7 @@ pub(crate) async fn predict_stream_impl(
                 let chunk_result = tokio::select! {
                     chunk = stream_rx.recv() => chunk,
                     _ = tx_guard.closed() => {
-                        info!(total_chunks = chunk_count, errors = error_count, "OpenAI stream cancelled by client");
+                        info!(total_chunks = chunk_count, "OpenAI stream cancelled by client");
                         break;
                     }
                 };
@@ -290,7 +288,6 @@ pub(crate) async fn predict_stream_impl(
                         }
                     }
                     Some(Err(e)) => {
-                        error_count += 1;
                         error!(error = %e, chunk_count, "OpenAI stream chunk error");
                         let _ = tx_guard
                             .send(Err(Status::internal(format!("Stream error: {}", e))))
@@ -298,7 +295,7 @@ pub(crate) async fn predict_stream_impl(
                         break;
                     }
                     None => {
-                        info!(total_chunks = chunk_count, errors = error_count, "OpenAI stream completed");
+                        info!(total_chunks = chunk_count, "OpenAI stream completed");
                         break;
                     }
                 }

@@ -328,15 +328,6 @@ impl ServerHandle {
 
         Err(BridgeError::ServerCrash("Failed to terminate server".to_string()))
     }
-
-    /// Shutdown the exit notification channel, dropping the sender held
-    /// by this handle. The watcher task retains its own sender clone,
-    /// so it can still notify about process exits after this call.
-    ///
-    /// This is called by the health monitor when it takes over the handle.
-    pub(super) fn shutdown_exit_channel(&mut self) {
-        self.exit_tx.take();
-    }
 }
 
 impl Drop for ServerHandle {
