@@ -94,6 +94,25 @@ async fn main() {
             interval.tick().await;
             check_count += 1;
 
+            // First, check if the server has already exited (captured by try_wait)
+            let mgr = health_monitor.manager.lock().await;
+            if let Some(exit_info) = mgr.get_server_crash_info().await {
+                if !exit_info.was_clean {
+                    warn!(
+                        exit_code = exit_info.exit_code,
+                        signal = ?exit_info.signal,
+                        "PolyStrata server exited. Triggering immediate restart."
+                    );
+                    drop(mgr);
+                    let mut mgr = health_monitor.manager.lock().await;
+                    if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
+                        error!(error = %e, "Auto-restart after exit failed");
+                    }
+                    continue;
+                }
+            }
+            drop(mgr);
+
             if let Some((_name, handle)) = health_monitor.active_server().await {
                 let health_url = handle.health_url.clone();
                 match health_client.get(&health_url).send().await {

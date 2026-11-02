@@ -2,9 +2,40 @@
 
 use tokio::io::AsyncBufReadExt;
 use tokio::process::Child;
+use tokio::sync::mpsc;
+#[cfg(unix)]
+use std::os::unix::process::ExitStatusExt;
 use tracing::{debug, error, info, warn};
 
 use crate::error::BridgeError;
+
+/// Captured exit information from a terminated PolyStrata subprocess.
+#[derive(Debug, Clone)]
+pub struct ExitInfo {
+    /// The process exit code (0 = success, non-zero = error).
+    /// On Unix, signal-based deaths use negative codes.
+    pub exit_code: i32,
+    /// The signal that terminated the process (Unix only, None on Windows).
+    pub signal: Option<i32>,
+    /// When the process exited.
+    pub exited_at: std::time::SystemTime,
+    /// Whether the process exited cleanly (exit code 0).
+    pub was_clean: bool,
+}
+
+impl ExitInfo {
+    pub(super) fn from_status(status: &std::process::ExitStatus) -> Self {
+        Self {
+            exit_code: status.code().unwrap_or(-1),
+            #[cfg(unix)]
+            signal: status.signal(),
+            #[cfg(not(unix))]
+            signal: None,
+            exited_at: std::time::SystemTime::now(),
+            was_clean: status.code() == Some(0),
+        }
+    }
+}
 
 pub struct ServerHandle {
     pub process: Child,
@@ -12,6 +43,11 @@ pub struct ServerHandle {
     pub api_url: String,
     pub config: super::config::ServerConfig,
     config_file: Option<tempfile::NamedTempFile>,
+
+    /// Exit notification channel sender. The exit channel is used by terminate()
+    /// to notify callers when the server exits. Proactive exit detection is
+    /// handled by get_server_crash_info() which uses try_wait().
+    pub(super) exit_tx: Option<mpsc::UnboundedSender<ExitInfo>>,
 }
 
 #[derive(serde::Deserialize)]
@@ -61,8 +97,8 @@ impl ServerHandle {
             .spawn()
             .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {e}")))?;
 
-        let pid = process.id().unwrap_or(0);
-        info!(pid = pid, "Server process spawned");
+        let pid = process.id();
+        info!(pid = ?pid, "Server process spawned");
 
         // Capture and log subprocess stdout
         let stdout_handle = process.stdout.take().expect("stdout piped");
@@ -96,6 +132,14 @@ impl ServerHandle {
 
         let health_url = config.health_url();
         let api_url = config.api_url();
+
+        // Create exit notification channel.
+        // The exit channel is used by terminate() to notify callers when the
+        // server exits. Proactive exit detection is handled by
+        // get_server_crash_info() which uses try_wait() in the health monitor
+        // and prediction handlers.
+        let (exit_tx, _exit_rx) = mpsc::unbounded_channel::<ExitInfo>();
+
         let start = std::time::Instant::now();
         let timeout = std::time::Duration::from_secs_f64(config.ready_timeout_secs);
 
@@ -142,6 +186,7 @@ impl ServerHandle {
                                 api_url,
                                 config: config.clone(),
                                 config_file: Some(config_file),
+                                exit_tx: Some(exit_tx),
                             });
                         }
                         debug!(
@@ -182,7 +227,12 @@ impl ServerHandle {
                 {
                     Ok(result) => match result {
                         Ok(status) => {
-                            info!(pid = pid, exit_code = ?status.code(), "Server terminated gracefully");
+                            let exit_code = status.code();
+                            info!(pid = pid, exit_code = ?exit_code, "Server terminated gracefully");
+                            if let Some(tx) = self.exit_tx.as_mut() {
+                                let exit_info = ExitInfo::from_status(&status);
+                                let _ = tx.send(exit_info);
+                            }
                             return Ok(());
                         }
                         Err(e) => warn!(pid = pid, error = %e, "Error waiting for server exit"),
@@ -193,7 +243,14 @@ impl ServerHandle {
         }
         match self.process.kill().await {
             Ok(()) => {
-                let _ = self.process.wait().await;
+                let status = self.process.wait().await.ok();
+                if let Some(s) = &status {
+                    info!(exit_code = ?s.code(), "Server force-killed");
+                    if let Some(tx) = self.exit_tx.as_mut() {
+                        let exit_info = ExitInfo::from_status(s);
+                        let _ = tx.send(exit_info);
+                    }
+                }
                 info!("Server force-killed on {}", self.api_url);
                 Ok(())
             }

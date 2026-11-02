@@ -9,7 +9,7 @@ use crate::backend;
 use tracing::{debug, error, info, warn};
 
 pub(crate) async fn health_impl(
-    service: &BackendServiceImpl,
+    _service: &BackendServiceImpl,
     _request: Request<backend::HealthMessage>,
 ) -> Result<Response<backend::Reply>, Status> {
     tracing::debug!("Health check requested");
@@ -61,6 +61,21 @@ pub(crate) async fn predict_impl(
         }
     }
     let manager = service.server_manager.lock().await;
+
+    // Check if the server has crashed (exit code captured by try_wait in get_server_crash_info)
+    if let Some(exit_info) = manager.get_server_crash_info().await {
+        if !exit_info.was_clean {
+            let status_msg = if let Some(signal) = exit_info.signal {
+                format!("PolyStrata server killed by signal {} (exit code {})", signal, exit_info.exit_code)
+            } else {
+                format!("PolyStrata server exited with code {}", exit_info.exit_code)
+            };
+            drop(manager);
+            warn!(exit_code = exit_info.exit_code, signal = ?exit_info.signal, "Server crashed. Returning UNAVAILABLE to LocalAI.");
+            return Err(Status::unavailable(status_msg));
+        }
+    }
+
     let model_registered = !manager.list_models().is_empty();
     let http_client = manager.get_http_client().await;
     drop(manager);

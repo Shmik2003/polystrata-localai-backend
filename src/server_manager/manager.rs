@@ -407,7 +407,28 @@ impl ServerManager {
         // still holds a clone), the health monitor will clean up the process on
         // its next health check cycle.
         if let Ok(mut inner_handle) = Arc::try_unwrap(handle) {
-            let _ = inner_handle.process.kill().await;
+            // Check if process already exited before killing
+            match inner_handle.process.try_wait() {
+                Ok(Some(status)) => {
+                    let exit_info = super::handle::ExitInfo::from_status(&status);
+                    warn!(
+                        model = %model_name,
+                        exit_code = exit_info.exit_code,
+                        signal = ?exit_info.signal,
+                        "Server already exited before auto_restart. Capturing exit code."
+                    );
+                    if let Some(tx) = inner_handle.exit_tx.take() {
+                        let _ = tx.send(exit_info);
+                    }
+                }
+                Ok(None) => {
+                    // Process still running - kill it
+                    let _ = inner_handle.process.kill().await;
+                }
+                Err(e) => {
+                    warn!("Error waiting for server exit during auto_restart: {}", e);
+                }
+            }
             let _ = inner_handle.process.wait().await;
         } else {
             debug!(
@@ -426,6 +447,37 @@ impl ServerManager {
 
     pub fn active_server(&self) -> Option<&(String, Arc<super::handle::ServerHandle>)> {
         self.active_server.as_ref()
+    }
+
+    /// Check if the active server process has exited and capture its exit code.
+    /// Returns Some(ExitInfo) if the process has exited, None otherwise.
+    pub async fn get_server_crash_info(&self) -> Option<super::handle::ExitInfo> {
+        let (_name, handle) = self.active_server.as_ref()?;
+        let mut inner_handle = match Arc::try_unwrap(handle.clone()) {
+            Ok(h) => h,
+            Err(_) => return None,
+        };
+        // Check if the process has already exited
+        match inner_handle.process.try_wait() {
+            Ok(Some(status)) => {
+                let exit_info = super::handle::ExitInfo::from_status(&status);
+                warn!(
+                    model = %_name,
+                    exit_code = exit_info.exit_code,
+                    signal = ?exit_info.signal,
+                    "Server already exited before health check. Capturing exit code."
+                );
+                if let Some(tx) = inner_handle.exit_tx.take() {
+                    let _ = tx.send(exit_info.clone());
+                }
+                Some(exit_info)
+            }
+            Ok(None) => None,
+            Err(e) => {
+                warn!("Error checking server exit status: {}", e);
+                None
+            }
+        }
     }
 
     pub fn get_active_config(&self) -> Option<&super::config::ServerConfig> {

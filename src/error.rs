@@ -76,6 +76,20 @@ pub enum BridgeError {
     #[error("SSE parse error: {0}")]
     SSEParseError(String),
 
+    /// Server process exited with a non-zero code.
+    #[error("Server exited with code {exit_code}: {details}")]
+    ServerExit {
+        exit_code: i32,
+        details: String,
+    },
+
+    /// Server crashed and was terminated by a signal.
+    #[error("Server killed by signal {signal}: {details}")]
+    ServerSignal {
+        signal: i32,
+        details: String,
+    },
+
     /// HTTP request error (network, timeout, etc.).
     #[error("HTTP request error: {0}")]
     HttpRequest(#[source] reqwest::Error),
@@ -114,7 +128,9 @@ impl From<BridgeError> for tonic::Status {
             | BridgeError::HealthCheck(_)
             | BridgeError::ConfigBuild(_)
             | BridgeError::TokenizerDirCreate(_)
-            | BridgeError::TokenizerExtract(_) => tonic::Status::unavailable(err.to_string()),
+            | BridgeError::TokenizerExtract(_)
+            | BridgeError::ServerExit { .. }
+            | BridgeError::ServerSignal { .. } => tonic::Status::unavailable(err.to_string()),
             BridgeError::GenerationTimeout(_) => tonic::Status::deadline_exceeded(err.to_string()),
             BridgeError::ToolCallLimit(_) => tonic::Status::invalid_argument(err.to_string()),
             BridgeError::HttpError(_, _) => tonic::Status::internal(err.to_string()),
