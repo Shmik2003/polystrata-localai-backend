@@ -466,27 +466,8 @@ impl ServerManager {
     /// Returns Some(ExitInfo) if the process has exited, None otherwise.
     pub async fn get_server_crash_info(&self) -> Option<super::handle::ExitInfo> {
         let (_name, handle) = self.active_server.as_ref()?;
-        let mut inner_handle = match Arc::try_unwrap(handle.clone()) {
-            Ok(h) => h,
-            Err(_) => return None,
-        };
-        // Check shared exit info state (updated by the watcher task on process exit).
-        {
-            let exit_info_guard = inner_handle.exit_info.read().await;
-            if let Some(ref exit_info) = *exit_info_guard {
-                warn!(
-                    model = %_name,
-                    exit_code = exit_info.exit_code,
-                    signal = ?exit_info.signal,
-                    "Server already exited before health check. Capturing exit code."
-                );
-                if let Some(tx) = inner_handle.exit_tx.take() {
-                    let _ = tx.send(exit_info.clone());
-                }
-                return Some(exit_info.clone());
-            }
-        }
-        None
+        let exit_info = handle.exit_info.read().await;
+        exit_info.clone()
     }
 
     pub fn get_active_config(&self) -> Option<&super::config::ServerConfig> {
