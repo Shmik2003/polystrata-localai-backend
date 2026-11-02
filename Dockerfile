@@ -60,6 +60,7 @@ COPY ./polystrata .
 # refuses anything below 75. BUILD_VISION=0 skips the image encoder build.
 ARG CUDA_ARCHITECTURES=70;75;80;86;89;120
 ARG BUILD_VISION=1
+ARG STRATA_ISA_FLOOR=avx
 ENV STRATA_CUDA=12
 
 RUN python3 -m venv .venv \
@@ -78,16 +79,17 @@ import setup
 llama = setup.get_llama_cpp()
 nvcc, _ = setup.find_nvcc()
 arch = os.environ.get("CUDA_ARCHITECTURES", "75;80;86;89;120").strip().strip('"').replace(",", ";")
+avx_support = os.environ.get("STRATA_ISA_FLOOR", "none")
 vision = "gpu" if os.environ.get("BUILD_VISION", "1") == "1" else "none"
 
 setup.cmake_build(setup.ROOT, setup.ROOT / "build", "strata",
     ["-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_Q6K_EXPERTS=ON", "-DSTRATA_MMQ_KQUANTS=ON", "-DSTRATA_EXPERIMENTAL_SM60=ON", "-DSTRATA_BUILD_TESTS=OFF",
-     f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DCMAKE_CUDA_COMPILER={nvcc}",
+     f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DCMAKE_CUDA_COMPILER={nvcc}", f"-DSTRATA_ISA_FLOOR={avx_support}",
      f"-DSTRATA_GGML_DIR={llama}"], None, "build-strata.bat")
 if vision != "none":
     setup.cmake_build(setup.ROOT / "tools" / "vision", setup.ROOT / "build-vision", "strata-vision",
         [f"-DLLAMA_DIR={llama}", "-DSTRATA_VISION_CUDA=ON", "-DSTRATA_EXPERIMENTAL_SM60=ON", "-DSTRATA_PORTABLE=OFF",
-         f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DCMAKE_CUDA_COMPILER={nvcc}"], None, "build-vision.bat")
+         f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DCMAKE_CUDA_COMPILER={nvcc}", f"-DSTRATA_ISA_FLOOR={avx_support}"], None, "build-vision.bat")
 
 eng = setup.ROOT / "engine"
 eng.mkdir(exist_ok=True)
@@ -162,7 +164,8 @@ COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublasLt.
 COPY --from=polybuild /opt/strata/.venv /.venv
 COPY --from=polybuild /opt/strata/engine/strata /polystrata
 COPY --from=polybuild /opt/strata/engine/strata-vision /polystrata-vision
-COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /lib/
+# COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /lib/
+COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /
 COPY --from=polybuild /opt/strata/serve /serve
 COPY --from=polybuild /opt/strata/tools/ /tools/
 COPY --from=polybuild /opt/strata/.venv/lib/python3.12 /lib/python3.12

@@ -76,7 +76,7 @@ impl ServerManager {
         let ready_timeout_secs: f64 = options
             .get("ready_timeout_secs")
             .and_then(|v| v.parse().ok())
-            .unwrap_or(180.0);
+            .unwrap_or(1200.0);
         // Determine the target directory from ModelPath for auto-detection.
         // If ModelPath points to a file → parent directory.
         // If ModelPath points to a directory → the directory itself.

@@ -44,7 +44,7 @@ impl ServerConfig {
     }
 
     pub fn api_url(&self) -> String {
-        format!("{}/v1/chat/completions", self.base_url())
+        format!("{}", self.base_url())
     }
 
     pub fn cwd(&self) -> String {
