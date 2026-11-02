@@ -407,10 +407,10 @@ impl ServerManager {
         // still holds a clone), the health monitor will clean up the process on
         // its next health check cycle.
         if let Ok(mut inner_handle) = Arc::try_unwrap(handle) {
-            // Check if process already exited before killing
-            match inner_handle.process.try_wait() {
-                Ok(Some(status)) => {
-                    let exit_info = super::handle::ExitInfo::from_status(&status);
+            // Check if process already exited by reading shared exit info state.
+            {
+                let exit_info_guard = inner_handle.exit_info.read().await;
+                if let Some(ref exit_info) = *exit_info_guard {
                     warn!(
                         model = %model_name,
                         exit_code = exit_info.exit_code,
@@ -418,18 +418,31 @@ impl ServerManager {
                         "Server already exited before auto_restart. Capturing exit code."
                     );
                     if let Some(tx) = inner_handle.exit_tx.take() {
-                        let _ = tx.send(exit_info);
+                        let _ = tx.send(exit_info.clone());
                     }
                 }
-                Ok(None) => {
-                    // Process still running - kill it
-                    let _ = inner_handle.process.kill().await;
-                }
-                Err(e) => {
-                    warn!("Error waiting for server exit during auto_restart: {}", e);
+            }
+
+            // Kill the process (process is owned by the watcher task).
+            if let Some(pid) = inner_handle.pid {
+                #[cfg(unix)]
+                {
+                    let _ = tokio::process::Command::new("kill")
+                        .arg("-KILL")
+                        .arg(pid.to_string())
+                        .output()
+                        .await;
                 }
             }
-            let _ = inner_handle.process.wait().await;
+
+            // Wait for exit notification from the watcher task.
+            if let Some(ref mut rx) = inner_handle.exit_rx {
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_secs(30),
+                    rx.recv(),
+                )
+                .await;
+            }
         } else {
             debug!(
                 model = %model_name,
@@ -457,10 +470,10 @@ impl ServerManager {
             Ok(h) => h,
             Err(_) => return None,
         };
-        // Check if the process has already exited
-        match inner_handle.process.try_wait() {
-            Ok(Some(status)) => {
-                let exit_info = super::handle::ExitInfo::from_status(&status);
+        // Check shared exit info state (updated by the watcher task on process exit).
+        {
+            let exit_info_guard = inner_handle.exit_info.read().await;
+            if let Some(ref exit_info) = *exit_info_guard {
                 warn!(
                     model = %_name,
                     exit_code = exit_info.exit_code,
@@ -470,14 +483,10 @@ impl ServerManager {
                 if let Some(tx) = inner_handle.exit_tx.take() {
                     let _ = tx.send(exit_info.clone());
                 }
-                Some(exit_info)
-            }
-            Ok(None) => None,
-            Err(e) => {
-                warn!("Error checking server exit status: {}", e);
-                None
+                return Some(exit_info.clone());
             }
         }
+        None
     }
 
     pub fn get_active_config(&self) -> Option<&super::config::ServerConfig> {

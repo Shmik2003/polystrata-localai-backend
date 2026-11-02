@@ -1,8 +1,9 @@
 //! Handle to a running PolyStrata server process.
 
+use std::sync::Arc;
 use tokio::io::AsyncBufReadExt;
-use tokio::process::Child;
 use tokio::sync::mpsc;
+use tokio::sync::RwLock;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use tracing::{debug, error, info, warn};
@@ -38,15 +39,19 @@ impl ExitInfo {
 }
 
 pub struct ServerHandle {
-    pub process: Child,
     pub health_url: String,
     pub api_url: String,
     pub config: super::config::ServerConfig,
     config_file: Option<tempfile::NamedTempFile>,
+    pub(super) pid: Option<u32>,
 
-    /// Exit notification channel sender. The exit channel is used by terminate()
-    /// to notify callers when the server exits. Proactive exit detection is
-    /// handled by get_server_crash_info() which uses try_wait().
+    /// Shared exit info state, updated by the watcher task when the process exits.
+    pub exit_info: Arc<RwLock<Option<ExitInfo>>>,
+
+    /// Exit notification channel receiver.
+    pub(super) exit_rx: Option<mpsc::UnboundedReceiver<ExitInfo>>,
+
+    /// Exit notification channel sender.
     pub(super) exit_tx: Option<mpsc::UnboundedSender<ExitInfo>>,
 }
 
@@ -133,12 +138,37 @@ impl ServerHandle {
         let health_url = config.health_url();
         let api_url = config.api_url();
 
-        // Create exit notification channel.
-        // The exit channel is used by terminate() to notify callers when the
-        // server exits. Proactive exit detection is handled by
-        // get_server_crash_info() which uses try_wait() in the health monitor
-        // and prediction handlers.
-        let (exit_tx, _exit_rx) = mpsc::unbounded_channel::<ExitInfo>();
+        // Create shared exit info state and exit notification channel.
+        let exit_info: Arc<RwLock<Option<ExitInfo>>> = Arc::new(RwLock::new(None));
+        let (exit_tx, exit_rx) = mpsc::unbounded_channel::<ExitInfo>();
+
+        // Clone handles for the watcher task.
+        let watcher_exit_info = exit_info.clone();
+        let watcher_exit_tx = exit_tx.clone();
+
+        // Spawn watcher task that monitors process exit.
+        // The watcher takes ownership of the Child process, calls wait(),
+        // and stores the exit info in the shared state.
+        tokio::spawn(async move {
+            match process.wait().await {
+                Ok(status) => {
+                    let exit_info_val = ExitInfo::from_status(&status);
+                    *watcher_exit_info.write().await = Some(exit_info_val.clone());
+                    let _ = watcher_exit_tx.send(exit_info_val);
+                }
+                Err(e) => {
+                    warn!(error = %e, "Watcher: process wait failed");
+                    let synthetic = ExitInfo {
+                        exit_code: -1,
+                        signal: None,
+                        exited_at: std::time::SystemTime::now(),
+                        was_clean: false,
+                    };
+                    *watcher_exit_info.write().await = Some(synthetic.clone());
+                    let _ = watcher_exit_tx.send(synthetic);
+                }
+            }
+        });
 
         let start = std::time::Instant::now();
         let timeout = std::time::Duration::from_secs_f64(config.ready_timeout_secs);
@@ -156,7 +186,18 @@ impl ServerHandle {
                     timeout_secs = config.ready_timeout_secs,
                     "Server did not become ready within timeout"
                 );
-                let _ = process.kill().await;
+                // Force kill the process on timeout.
+                // The watcher task owns the Child, so we use the kill command.
+                #[cfg(unix)]
+                {
+                    if let Some(pid) = pid {
+                        let _ = tokio::process::Command::new("kill")
+                            .arg("-KILL")
+                            .arg(pid.to_string())
+                            .output()
+                            .await;
+                    }
+                }
                 return Err(BridgeError::ServerTimeout(format!(
                     "Server did not become ready within {}s",
                     config.ready_timeout_secs
@@ -181,11 +222,13 @@ impl ServerHandle {
                                 api_url
                             );
                             return Ok(Self {
-                                process,
                                 health_url,
                                 api_url,
                                 config: config.clone(),
                                 config_file: Some(config_file),
+                                pid,
+                                exit_info,
+                                exit_rx: Some(exit_rx),
                                 exit_tx: Some(exit_tx),
                             });
                         }
@@ -211,7 +254,7 @@ impl ServerHandle {
     #[must_use = "must await to handle potential errors"]
     pub async fn terminate(&mut self) -> Result<(), BridgeError> {
         self.config_file.take();
-        let pid = self.process.id();
+        let pid = self.pid;
 
         if let Some(pid) = pid {
             info!(pid = pid, "Sending SIGTERM to server process");
@@ -222,43 +265,77 @@ impl ServerHandle {
                     .arg(pid.to_string())
                     .output()
                     .await;
-                match tokio::time::timeout(std::time::Duration::from_secs(30), self.process.wait())
+
+                // Wait for exit notification from the watcher task.
+                if let Some(ref mut rx) = self.exit_rx {
+                    match tokio::time::timeout(
+                        std::time::Duration::from_secs(30),
+                        rx.recv(),
+                    )
                     .await
-                {
-                    Ok(result) => match result {
-                        Ok(status) => {
-                            let exit_code = status.code();
-                            info!(pid = pid, exit_code = ?exit_code, "Server terminated gracefully");
-                            if let Some(tx) = self.exit_tx.as_mut() {
-                                let exit_info = ExitInfo::from_status(&status);
-                                let _ = tx.send(exit_info);
-                            }
+                    {
+                        Ok(Some(_)) => {
+                            info!(pid = pid, "Server terminated gracefully");
                             return Ok(());
                         }
-                        Err(e) => warn!(pid = pid, error = %e, "Error waiting for server exit"),
-                    },
-                    Err(_) => error!(pid = pid, "Server did not exit within 30s, force killing"),
-                }
-            }
-        }
-        match self.process.kill().await {
-            Ok(()) => {
-                let status = self.process.wait().await.ok();
-                if let Some(s) = &status {
-                    info!(exit_code = ?s.code(), "Server force-killed");
-                    if let Some(tx) = self.exit_tx.as_mut() {
-                        let exit_info = ExitInfo::from_status(s);
-                        let _ = tx.send(exit_info);
+                        Ok(None) => {
+                            warn!(pid = pid, "Exit channel closed unexpectedly");
+                        }
+                        Err(_) => {
+                            error!(pid = pid, "Server did not exit within 30s, force killing");
+                        }
                     }
                 }
-                info!("Server force-killed on {}", self.api_url);
-                Ok(())
             }
-            Err(e) => Err(BridgeError::ServerCrash(format!(
-                "Failed to kill server: {}",
-                e
-            ))),
         }
+
+        // Force kill with SIGKILL.
+        if let Some(pid) = pid {
+            info!(pid = pid, "Sending SIGKILL to server process");
+            #[cfg(unix)]
+            {
+                let _ = tokio::process::Command::new("kill")
+                    .arg("-KILL")
+                    .arg(pid.to_string())
+                    .output()
+                    .await;
+            }
+
+            if let Some(ref mut rx) = self.exit_rx {
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(30),
+                    rx.recv(),
+                )
+                .await
+                {
+                    Ok(Some(_)) => {
+                        info!(pid = pid, "Server force-killed");
+                        return Ok(());
+                    }
+                    Ok(None) => {
+                        return Err(BridgeError::ServerCrash(
+                            "Exit channel closed unexpectedly".to_string(),
+                        ));
+                    }
+                    Err(_) => {
+                        return Err(BridgeError::ServerCrash(
+                            "Server did not exit after SIGKILL".to_string(),
+                        ));
+                    }
+                }
+            }
+        }
+
+        Err(BridgeError::ServerCrash("Failed to terminate server".to_string()))
+    }
+
+    /// Shutdown the exit notification channel, dropping the sender held
+    /// by this handle. The watcher task retains its own sender clone,
+    /// so it can still notify about process exits after this call.
+    ///
+    /// This is called by the health monitor when it takes over the handle.
+    pub(super) fn shutdown_exit_channel(&mut self) {
+        self.exit_tx.take();
     }
 }
 
