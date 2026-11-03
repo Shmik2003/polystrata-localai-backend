@@ -500,3 +500,32 @@ fn build_polystrata_config_share_webui_non_true_treated_as_false() {
     assert_eq!(json["host"].as_str(), Some("127.0.0.1"),
         "share_webui=1 (not 'true') should be treated as false, preserving host");
 }
+
+#[test]
+fn build_polystrata_config_ignore_batch_and_share_webui_combined() {
+    let config = poly_config();
+    let mut options: HashMap<String, String> = HashMap::new();
+    options.insert("ignore_batch".to_string(), "true".to_string());
+    options.insert("share_webui".to_string(), "true".to_string());
+
+    let json = build_polystrata_config(&config, &options);
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+
+    // --batch must NOT be present
+    assert!(!args.contains(&"--batch"),
+        "ignore_batch=true should omit --batch even with share_webui=true");
+
+    // host must be 0.0.0.0
+    assert_eq!(json["host"].as_str(), Some("0.0.0.0"),
+        "share_webui=true should set host to 0.0.0.0 even with ignore_batch=true");
+
+    // Other args must still be present (args array integrity)
+    assert!(args.contains(&"--model"));
+    assert!(args.contains(&"--max-context"));
+    assert!(args.contains(&"--threads"));
+}
