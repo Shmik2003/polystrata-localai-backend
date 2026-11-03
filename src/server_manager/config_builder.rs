@@ -119,7 +119,7 @@ pub fn build_polystrata_config(
     let mut args: Vec<String> = if is_native {
         let mut a = vec![
             "--native".to_string(),
-            config.model_path.clone(),
+            config.model_file.clone(),
             "--max-context".to_string(),
             config.context_length.to_string(),
             "--prefill".to_string(),
@@ -147,7 +147,7 @@ pub fn build_polystrata_config(
     } else {
         let mut a = vec![
             "--model".to_string(),
-            config.model_path.clone(),
+            config.model_file.clone(),
             "--max-context".to_string(),
             config.context_length.to_string(),
             "--prefill".to_string(),
@@ -210,7 +210,7 @@ pub fn build_polystrata_config(
         "args": args,
         "cwd": cwd,
         "tokenizer": config.tokenizer.clone().unwrap_or_else(|| {
-            Path::new(&config.model_path)
+            Path::new(&config.model_file)
                 .parent()
                 .map(|p| format!("{}/tokenizer", p.to_string_lossy()))
                 .unwrap_or_default()
@@ -463,7 +463,7 @@ mod tests {
         use crate::server_manager::config::ServerConfig;
         let config = ServerConfig {
             model_name: "test".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
             port: 8080,
             host: "127.0.0.1".to_string(),
             ready_timeout_secs: 180.0,

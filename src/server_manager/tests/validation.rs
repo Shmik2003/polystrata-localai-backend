@@ -135,7 +135,7 @@ async fn register_and_load_defaults() {
 fn validate_config_empty_model_name_fails() {
     let config = ServerConfig {
         model_name: "".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -171,7 +171,7 @@ fn validate_config_empty_model_name_fails() {
 fn validate_config_valid_config_passes() {
     let config = ServerConfig {
         model_name: "qwen3.8".to_string(),
-        model_path: "/models/qwen3.8.gguf".to_string(),
+        model_file: "/models/qwen3.8.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -205,7 +205,7 @@ fn validate_config_valid_config_passes() {
 fn validate_config_args_non_empty() {
     let config = ServerConfig {
         model_name: "test".to_string(),
-        model_path: "/models/test.gguf".to_string(),
+        model_file: "/models/test.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -410,7 +410,7 @@ fn engine_type_defaults_to_polystrata_when_none() {
 fn validate_config_engine_binary_missing_warns_not_errors() {
     let config = ServerConfig {
         model_name: "test".to_string(),
-        model_path: "/models/test.gguf".to_string(),
+        model_file: "/models/test.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,

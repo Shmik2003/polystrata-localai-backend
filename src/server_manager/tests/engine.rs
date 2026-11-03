@@ -81,7 +81,7 @@ fn build_polystrata_config_strata_poly_engine() {
 fn build_polystrata_config_strata_with_speculative_decoding() {
     let config = ServerConfig {
         model_name: "qwen3.8".to_string(),
-        model_path: "/models/qwen3.8.gguf".to_string(),
+        model_file: "/models/qwen3.8.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -269,7 +269,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
     // model_name in ServerConfig may be a full path (from opts.model)
     let config = ServerConfig {
         model_name: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
-        model_path: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
+        model_file: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
         port: 8081,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -308,7 +308,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
 fn build_polystrata_config_model_name_short_when_no_path() {
     let config = ServerConfig {
         model_name: "qwen3.8-flash-next".to_string(),
-        model_path: "/models/qwen3.8-flash-next.gguf".to_string(),
+        model_file: "/models/qwen3.8-flash-next.gguf".to_string(),
         port: 8081,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -347,7 +347,7 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
     // tokenizer is None — should derive from model_path
     let config = ServerConfig {
         model_name: "test-model".to_string(),
-        model_path: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
+        model_file: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
         port: 8081,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -386,7 +386,7 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
     // tokenizer is Some — should use explicit value
     let config = ServerConfig {
         model_name: "test-model".to_string(),
-        model_path: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
+        model_file: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
         port: 8081,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,

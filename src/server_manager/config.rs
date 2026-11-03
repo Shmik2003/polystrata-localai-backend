@@ -6,7 +6,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub model_name: String,
-    pub model_path: String,
+    pub model_file: String,
     pub port: u16,
     pub host: String,
     pub ready_timeout_secs: f64,
@@ -76,7 +76,7 @@ impl ServerConfig {
     ) -> Self {
         Self {
             model_name: opts.model.clone(),
-            model_path: opts.model_file.clone(),
+            model_file: opts.model_file.clone(),
             port,
             host: host.to_string(),
             ready_timeout_secs,

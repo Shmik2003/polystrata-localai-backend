@@ -14,7 +14,7 @@ use common::make_opts;
 fn server_config_base_url() {
     let config = ServerConfig {
         model_name: "test-model".to_string(),
-        model_path: "/tmp".to_string(),
+        model_file: "/tmp".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -147,7 +147,7 @@ fn server_config_from_model_options_basic() {
         "serve/server.py".to_string(),
     );
     assert_eq!(config.model_name, "test-model");
-    assert_eq!(config.model_path, "/models/test.gguf/test-model");
+    assert_eq!(config.model_file, "/models/test.gguf/test-model");
     assert_eq!(config.port, 9000);
     assert_eq!(config.host, "0.0.0.0");
     assert_eq!(config.engine, "strata");

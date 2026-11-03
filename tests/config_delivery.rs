@@ -7,7 +7,7 @@ use strata_localai_backend::server_manager::{
 fn make_strata_config() -> ServerConfig {
     ServerConfig {
         model_name: "qwen3.8".to_string(),
-        model_path: "/models/qwen3.8-flash-next-Q2_0-00001-of-00004.gguf".to_string(),
+        model_file: "/models/qwen3.8-flash-next-Q2_0-00001-of-00004.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -73,7 +73,7 @@ fn config_delivery_strata_produces_valid_json() {
 fn config_delivery_strata_poly_produces_valid_json() {
     let config = ServerConfig {
         engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
-        model_path: "/models/glm5.3.pack".to_string(),
+        model_file: "/models/glm5.3.pack".to_string(),
         conversation_cache_mib: Some(1024),
         tail_skip: Some(10),
         engine_type: "polystrata".to_string(),
@@ -101,7 +101,7 @@ fn config_delivery_strata_poly_produces_valid_json() {
 fn config_delivery_strata_full_spec_compliance() {
     let config = ServerConfig {
         model_name: "qwen3.8-flash-next".to_string(),
-        model_path: "/models/qwen3.8-flash-next-Q2_0-00001-of-00004.gguf".to_string(),
+        model_file: "/models/qwen3.8-flash-next-Q2_0-00001-of-00004.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -196,7 +196,7 @@ fn config_delivery_strata_full_spec_compliance() {
 fn config_delivery_strata_poly_full_spec_compliance() {
     let config = ServerConfig {
         model_name: "glm5.3-flash".to_string(),
-        model_path: "/models/glm5.3.pack".to_string(),
+        model_file: "/models/glm5.3.pack".to_string(),
         port: 8081,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,

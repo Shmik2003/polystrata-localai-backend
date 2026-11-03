@@ -9,7 +9,7 @@ use crate::backend::ModelOptions;
 pub fn base_config(model_name: &str, engine: &str) -> super::super::config::ServerConfig {
     super::super::config::ServerConfig {
         model_name: model_name.to_string(),
-        model_path: "/models/test.gguf".to_string(),
+        model_file: "/models/test.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -60,7 +60,7 @@ pub fn make_opts(model: &str, model_path: &str, options: Vec<&str>) -> ModelOpti
 pub fn strata_config() -> super::super::config::ServerConfig {
     super::super::config::ServerConfig {
         model_name: "qwen3.8".to_string(),
-        model_path: "/models/qwen3.8.gguf".to_string(),
+        model_file: "/models/qwen3.8.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -93,7 +93,7 @@ pub fn strata_config() -> super::super::config::ServerConfig {
 pub fn poly_config() -> super::super::config::ServerConfig {
     super::super::config::ServerConfig {
         model_name: "qwen3.6-35b-a3b-ud-q4_k_m".to_string(),
-        model_path: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
+        model_file: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
         port: 8081,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
