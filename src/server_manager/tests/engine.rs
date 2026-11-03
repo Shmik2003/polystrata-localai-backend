@@ -420,4 +420,23 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
     assert_eq!(json["tokenizer"], "/custom/path/tokenizer");
 }
 
+#[test]
+fn build_polystrata_config_ignore_batch_strata_omits_batch() {
+    let config = strata_config();
+    let mut options: HashMap<String, String> = HashMap::new();
+    options.insert("ignore_batch".to_string(), "true".to_string());
+
+    let json = build_polystrata_config(&config, &options);
+    let args: Vec<&str> = json["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+
+    // --batch must NOT be present in args
+    assert!(!args.contains(&"--batch"),
+        "ignore_batch=true should omit --batch from args, but found: {:?}", args);
+}
+
 
