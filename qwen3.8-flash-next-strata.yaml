@@ -8,6 +8,7 @@ backend: strata
 #   expert_vram:512      — Expert VRAM allocation (MiB)
 #   layer_split:0        — Layer split index
 #   pool_workers:4       — Pool worker count
+#   reasoning_budget_tokens:4096 — Max thinking tokens per request (0 or omitted: no cap)
 # Sampling parameters (always present in engine config with defaults:
 #   temperature=1, top_p=0.95, top_k=20; optional overrides below):
 #   temperature:0.7      — Sampling temperature (default: 1)

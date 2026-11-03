@@ -56,6 +56,7 @@ const OPTIONAL_ENGINE_ARGS: &[&str] = &[
     "cvec_mode",
     "cvec_dir",
     "ple_io",
+    "reasoning_budget_tokens",
 ];
 
 pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), BridgeError> {
@@ -222,28 +223,46 @@ pub fn build_polystrata_config(
         serde_json::Value::Object(obj)
     };
 
-    serde_json::json!({
-        "exe": config.engine.clone(),
-        "args": args,
-        "cwd": cwd,
-        "tokenizer": config.tokenizer.clone().unwrap_or_else(|| {
+    let mut config_json: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+    config_json.insert("exe".to_string(), serde_json::json!(config.engine.clone()));
+    config_json.insert("args".to_string(), serde_json::json!(args));
+    config_json.insert("cwd".to_string(), serde_json::json!(cwd));
+    config_json.insert(
+        "tokenizer".to_string(),
+        serde_json::json!(config.tokenizer.clone().unwrap_or_else(|| {
             Path::new(&config.model_file)
                 .parent()
                 .map(|p| format!("{}/tokenizer", p.to_string_lossy()))
                 .unwrap_or_default()
-        }),
-        "model_name": extract_model_name(&config.model_name),
-        "display_name": extract_model_name(&config.model_name),
-        "log": config.log_path.clone().unwrap_or_default(),
-        "lib_dirs": config.lib_dirs.clone(),
-        "port": config.port,
-        "host": engine_host,
-        "gpu": config.gpu_id,
-        "env": config.env.clone(),
-        "vision": config.vision,
-        "cuda": config.cuda_version,
-        "sampling": sampling,
-    })
+        })),
+    );
+    config_json.insert("model_name".to_string(), serde_json::json!(extract_model_name(&config.model_name)));
+    config_json.insert("display_name".to_string(), serde_json::json!(extract_model_name(&config.model_name)));
+    config_json.insert("log".to_string(), serde_json::json!(config.log_path.clone().unwrap_or_default()));
+    config_json.insert("lib_dirs".to_string(), serde_json::json!(config.lib_dirs.clone()));
+    config_json.insert("port".to_string(), serde_json::json!(config.port));
+    config_json.insert("host".to_string(), serde_json::json!(engine_host));
+    config_json.insert("gpu".to_string(), serde_json::json!(config.gpu_id));
+    config_json.insert("env".to_string(), serde_json::json!(config.env.clone()));
+    config_json.insert("vision".to_string(), serde_json::json!(config.vision));
+    config_json.insert("cuda".to_string(), serde_json::json!(config.cuda_version));
+    config_json.insert("sampling".to_string(), sampling);
+
+    // #123: reasoning_budget_tokens as a model-level default.
+    // When present in options (positive integer), included in the config
+    // so the PolyStrata server applies it to every request.
+    if let Some(raw) = options.get("reasoning_budget_tokens") {
+        if let Ok(budget) = raw.parse::<i64>() {
+            if budget > 0 {
+                config_json.insert(
+                    "reasoning_budget_tokens".to_string(),
+                    serde_json::json!(budget),
+                );
+            }
+        }
+    }
+
+    serde_json::Value::Object(config_json)
 }
 
 pub fn write_config_to_temp(
@@ -538,6 +557,213 @@ mod tests {
         assert!(
             source.contains("add_argument(\"--check\""),
             "Script should define --check argument"
+        );
+    }
+
+    #[test]
+    fn build_polystrata_config_includes_reasoning_budget_tokens() {
+        // #123: reasoning_budget_tokens from options should appear in the JSON config.
+        use crate::server_manager::config::ServerConfig;
+        let mut options = HashMap::new();
+        options.insert("reasoning_budget_tokens".to_string(), "512".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options: options.clone(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+        let json = build_polystrata_config(&config, &options);
+        let budget = json.get("reasoning_budget_tokens").expect(
+            "reasoning_budget_tokens should be present in the config JSON",
+        );
+        assert_eq!(budget.as_i64(), Some(512));
+    }
+
+    #[test]
+    fn build_polystrata_config_omits_reasoning_budget_tokens_when_zero() {
+        // Zero or negative values should not appear in the config.
+        use crate::server_manager::config::ServerConfig;
+        let mut options = HashMap::new();
+        options.insert("reasoning_budget_tokens".to_string(), "0".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options: options.clone(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+        let json = build_polystrata_config(&config, &options);
+        assert!(
+            json.get("reasoning_budget_tokens").is_none(),
+            "reasoning_budget_tokens should be omitted when 0"
+        );
+    }
+
+    #[test]
+    fn build_polystrata_config_omits_reasoning_budget_tokens_when_negative() {
+        use crate::server_manager::config::ServerConfig;
+        let mut options = HashMap::new();
+        options.insert("reasoning_budget_tokens".to_string(), "-1".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options: options.clone(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+        let json = build_polystrata_config(&config, &options);
+        assert!(
+            json.get("reasoning_budget_tokens").is_none(),
+            "reasoning_budget_tokens should be omitted when negative"
+        );
+    }
+
+    #[test]
+    fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
+        use crate::server_manager::config::ServerConfig;
+        let options = HashMap::new();
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+        let json = build_polystrata_config(&config, &HashMap::new());
+        assert!(
+            json.get("reasoning_budget_tokens").is_none(),
+            "reasoning_budget_tokens should be omitted when not in options"
+        );
+    }
+
+    #[test]
+    fn build_polystrata_config_omits_reasoning_budget_tokens_when_non_integer() {
+        use crate::server_manager::config::ServerConfig;
+        // Non-integer values should be silently ignored.
+        let mut options = HashMap::new();
+        options.insert("reasoning_budget_tokens".to_string(), "abc".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options: options.clone(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+        };
+        let json = build_polystrata_config(&config, &options);
+        assert!(
+            json.get("reasoning_budget_tokens").is_none(),
+            "reasoning_budget_tokens should be omitted when non-integer"
         );
     }
 }

@@ -30,6 +30,7 @@ backend: polystrata
 #   mtp_layers:0          — MTP (multi-token prediction) layers
 #   spec_layers:0         — Speculative decoding layers
 #   spec_min_p:0.0        — Speculative min_p threshold
+#   reasoning_budget_tokens:4096 — Max thinking tokens per request (0 or omitted: no cap)
 #
 # Sampling parameters (mapped to the "sampling" object in the engine
 # config JSON; only temperature, top_p, top_k are supported — see
