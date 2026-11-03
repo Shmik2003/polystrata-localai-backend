@@ -458,4 +458,45 @@ fn build_polystrata_config_ignore_batch_polystrata_omits_batch() {
         "ignore_batch=true should omit --batch from args, but found: {:?}", args);
 }
 
+#[test]
+fn build_polystrata_config_share_webui_strata_sets_host_to_0000() {
+    let config = strata_config();
+    let mut options: HashMap<String, String> = HashMap::new();
+    options.insert("share_webui".to_string(), "true".to_string());
 
+    let json = build_polystrata_config(&config, &options);
+    assert_eq!(json["host"].as_str(), Some("0.0.0.0"),
+        "share_webui=true should set host to 0.0.0.0 in JSON config");
+}
+
+#[test]
+fn build_polystrata_config_share_webui_polystrata_sets_host_to_0000() {
+    let config = poly_config();
+    let mut options: HashMap<String, String> = HashMap::new();
+    options.insert("share_webui".to_string(), "true".to_string());
+
+    let json = build_polystrata_config(&config, &options);
+    assert_eq!(json["host"].as_str(), Some("0.0.0.0"),
+        "share_webui=true should set host to 0.0.0.0 in JSON config");
+}
+
+#[test]
+fn build_polystrata_config_share_webui_false_preserves_host() {
+    let config = strata_config();
+    let options: HashMap<String, String> = HashMap::new();
+
+    let json = build_polystrata_config(&config, &options);
+    assert_eq!(json["host"].as_str(), Some("127.0.0.1"),
+        "share_webui not set should preserve config.host (127.0.0.1)");
+}
+
+#[test]
+fn build_polystrata_config_share_webui_non_true_treated_as_false() {
+    let config = strata_config();
+    let mut options: HashMap<String, String> = HashMap::new();
+    options.insert("share_webui".to_string(), "1".to_string());
+
+    let json = build_polystrata_config(&config, &options);
+    assert_eq!(json["host"].as_str(), Some("127.0.0.1"),
+        "share_webui=1 (not 'true') should be treated as false, preserving host");
+}
