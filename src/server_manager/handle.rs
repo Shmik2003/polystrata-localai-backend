@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use tokio::io::AsyncBufReadExt;
+use tokio::sync::broadcast;
 use tokio::sync::mpsc;
 use tokio::sync::RwLock;
 #[cfg(unix)]
@@ -53,6 +54,9 @@ pub struct ServerHandle {
 
     /// Exit notification channel sender.
     pub(super) exit_tx: Option<mpsc::UnboundedSender<ExitInfo>>,
+
+    /// Broadcast channel for exit notifications (multi-consumer).
+    pub(super) exit_broadcast_tx: Option<broadcast::Sender<ExitInfo>>,
 }
 
 #[derive(serde::Deserialize)]
@@ -141,10 +145,12 @@ impl ServerHandle {
         // Create shared exit info state and exit notification channel.
         let exit_info: Arc<RwLock<Option<ExitInfo>>> = Arc::new(RwLock::new(None));
         let (exit_tx, exit_rx) = mpsc::unbounded_channel::<ExitInfo>();
+        let (exit_broadcast_tx, _) = broadcast::channel::<ExitInfo>(16);
 
         // Clone handles for the watcher task.
         let watcher_exit_info = exit_info.clone();
         let watcher_exit_tx = exit_tx.clone();
+        let watcher_exit_broadcast = exit_broadcast_tx.clone();
 
         // Spawn watcher task that monitors process exit.
         // The watcher takes ownership of the Child process, calls wait(),
@@ -154,7 +160,8 @@ impl ServerHandle {
                 Ok(status) => {
                     let exit_info_val = ExitInfo::from_status(&status);
                     *watcher_exit_info.write().await = Some(exit_info_val.clone());
-                    let _ = watcher_exit_tx.send(exit_info_val);
+                    let _ = watcher_exit_tx.send(exit_info_val.clone());
+                    let _ = watcher_exit_broadcast.send(exit_info_val);
                 }
                 Err(e) => {
                     warn!(error = %e, "Watcher: process wait failed");
@@ -165,7 +172,8 @@ impl ServerHandle {
                         was_clean: false,
                     };
                     *watcher_exit_info.write().await = Some(synthetic.clone());
-                    let _ = watcher_exit_tx.send(synthetic);
+                    let _ = watcher_exit_tx.send(synthetic.clone());
+                    let _ = watcher_exit_broadcast.send(synthetic);
                 }
             }
         });
@@ -230,6 +238,7 @@ impl ServerHandle {
                                 exit_info,
                                 exit_rx: Some(exit_rx),
                                 exit_tx: Some(exit_tx),
+                                exit_broadcast_tx: Some(exit_broadcast_tx),
                             });
                         }
                         debug!(

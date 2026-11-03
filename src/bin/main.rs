@@ -4,8 +4,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use clap::Parser;
-use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
+use strata_localai_backend::server_manager::{handle::ExitInfo, HealthMonitor, ServerManager};
 use tokio::signal;
+use tokio::sync::broadcast;
 use tracing::{debug, error, info, warn};
 
 /// Response from the PolyStrata server health endpoint.
@@ -87,59 +88,80 @@ async fn main() {
         .expect("failed to build health check client");
 
     tokio::spawn(async move {
-        let mut interval =
-            tokio::time::interval(std::time::Duration::from_secs(health_check_interval));
         let mut check_count = 0u64;
+        #[allow(unused_assignments)]
+        let mut exit_rx: Option<broadcast::Receiver<ExitInfo>> = None;
+
         loop {
-            interval.tick().await;
-            check_count += 1;
+            // Get a fresh exit receiver before each select
+            exit_rx = health_monitor.exit_receiver().await;
 
-            // First, check if the server has already exited (captured by watcher task)
-            let mgr = health_monitor.manager.lock().await;
-            if let Some(exit_info) = mgr.get_server_crash_info().await {
-                if !exit_info.was_clean {
-                    warn!(
-                        exit_code = exit_info.exit_code,
-                        signal = ?exit_info.signal,
-                        "PolyStrata server exited. Triggering immediate restart."
-                    );
-                    drop(mgr);
-                    let mut mgr = health_monitor.manager.lock().await;
-                    if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                        error!(error = %e, "Auto-restart after exit failed");
+            tokio::select! {
+                // Priority 1: Exit notification — react immediately
+                result = async {
+                    if let Some(ref mut rx) = exit_rx {
+                        rx.recv().await
+                    } else {
+                        // No active server; return a dummy error so select picks the other branch
+                        Err(broadcast::error::RecvError::Lagged(0))
                     }
-                    continue;
-                }
-            }
-            drop(mgr);
-
-            if let Some((_name, handle)) = health_monitor.active_server().await {
-                let health_url = handle.health_url.clone();
-                match health_client.get(&health_url).send().await {
-                    Ok(resp) if resp.status().is_success() => {
-                        let body: HealthResponse = resp.json().await.unwrap_or_else(|e| {
-                            warn!(error = %e, health_url = %health_url, "Failed to parse health response");
-                            HealthResponse { loaded: false }
-                        });
-                        if body.loaded {
-                            if check_count % 60 == 0 {
-                                debug!(health_url = %health_url, "Health check passed (periodic)");
+                } => {
+                    match result {
+                        Ok(exit_info) => {
+                            if !exit_info.was_clean {
+                                warn!(
+                                    exit_code = exit_info.exit_code,
+                                    signal = ?exit_info.signal,
+                                    "PolyStrata server exited. Triggering immediate restart."
+                                );
+                                let mut mgr = health_monitor.manager.lock().await;
+                                if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
+                                    error!(error = %e, "Auto-restart after exit failed");
+                                }
                             }
+                            // Loop continues, re-subscribes at top
+                            continue;
                         }
-                        // If not loaded yet, keep polling (don't trigger restart)
-                    }
-                    Ok(_) => {
-                        error!(health_url = %health_url, "Health check failed, attempting restart");
-                        let mut mgr = health_monitor.manager.lock().await;
-                        if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                            error!(health_url = %health_url, error = %e, "Auto-restart failed");
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            // No receiver — fall through to interval
+                        }
+                        Err(broadcast::error::RecvError::Closed) => {
+                            debug!("Exit broadcast channel closed");
                         }
                     }
-                    Err(e) => {
-                        error!(health_url = %health_url, error = %e, "Health check connection error");
-                        let mut mgr = health_monitor.manager.lock().await;
-                        if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                            error!(health_url = %health_url, error = %e, "Auto-restart failed");
+                }
+                // Priority 2: Periodic health check (fallback)
+                _ = tokio::time::sleep(std::time::Duration::from_secs(health_check_interval)) => {
+                    check_count += 1;
+
+                    if let Some((_name, handle)) = health_monitor.active_server().await {
+                        let health_url = handle.health_url.clone();
+                        match health_client.get(&health_url).send().await {
+                            Ok(resp) if resp.status().is_success() => {
+                                let body: HealthResponse = resp.json().await.unwrap_or_else(|e| {
+                                    warn!(error = %e, health_url = %health_url, "Failed to parse health response");
+                                    HealthResponse { loaded: false }
+                                });
+                                if body.loaded {
+                                    if check_count % 60 == 0 {
+                                        debug!(health_url = %health_url, "Health check passed (periodic)");
+                                    }
+                                }
+                            }
+                            Ok(_) => {
+                                error!(health_url = %health_url, "Health check failed, attempting restart");
+                                let mut mgr = health_monitor.manager.lock().await;
+                                if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
+                                    error!(health_url = %health_url, error = %e, "Auto-restart failed");
+                                }
+                            }
+                            Err(e) => {
+                                error!(health_url = %health_url, error = %e, "Health check connection error");
+                                let mut mgr = health_monitor.manager.lock().await;
+                                if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
+                                    error!(health_url = %health_url, error = %e, "Auto-restart failed");
+                                }
+                            }
                         }
                     }
                 }
