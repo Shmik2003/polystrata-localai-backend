@@ -136,7 +136,7 @@ impl ServerHandle {
         });
 
         let health_url = config.health_url();
-        let api_url = config.api_url();
+        let api_url = config.base_url();
 
         // Create shared exit info state and exit notification channel.
         let exit_info: Arc<RwLock<Option<ExitInfo>>> = Arc::new(RwLock::new(None));

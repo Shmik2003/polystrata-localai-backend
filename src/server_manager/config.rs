@@ -43,10 +43,6 @@ impl ServerConfig {
         format!("{}/health", self.base_url())
     }
 
-    pub fn api_url(&self) -> String {
-        format!("{}", self.base_url())
-    }
-
     pub fn cwd(&self) -> String {
         super::config_builder::resolve_engine_cwd(&self.engine)
     }
