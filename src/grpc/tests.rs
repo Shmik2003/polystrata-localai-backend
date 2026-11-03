@@ -24,21 +24,20 @@ fn service_creation() {
 }
 
 #[tokio::test]
-async fn health_returns_unavailable_without_server() {
+async fn health_returns_ok_when_bridge_works() {
     let manager = make_server_manager();
     let service = BackendServiceImpl::new(manager);
 
     let request = Request::new(backend::HealthMessage {});
     let result = service.health(request).await;
 
-    // Without a loaded model, health check must return Status::unavailable
-    // so LocalAI knows the backend is alive but the model is not ready yet.
-    // Returning Ok(Reply) would make LocalAI think the backend is fully
-    // ready and it would kill the process after 20s.
-    assert!(result.is_err());
-    let status = result.unwrap_err();
-    assert_eq!(status.code(), tonic::Code::Unavailable);
-    assert!(status.message().contains("Model not loaded"));
+    // Health check returns OK when the gRPC bridge itself is alive.
+    // LocalAI uses this to detect if the bridge process is running,
+    // NOT to check if the PolyStrata server is loaded.
+    // The bridge always returns OK for its own health check.
+    assert!(result.is_ok());
+    let reply = result.unwrap().into_inner();
+    assert_eq!(reply.message, b"OK");
 }
 
 #[tokio::test]
