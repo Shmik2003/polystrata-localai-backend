@@ -7,9 +7,10 @@ use std::process::Command;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use tokio::sync::RwLock;
+use strata_localai_backend::server_manager::handle::ExitInfo;
 
 /// Helper: create an ExitInfo from a real process exit status.
-/// Mirrors ExitInfo::from_status() for testing without importing the internal module.
+/// Delegates to the real ExitInfo struct (imported above).
 fn make_exit_info(status: &std::process::ExitStatus) -> ExitInfo {
     ExitInfo {
         exit_code: status.code().unwrap_or(-1),
@@ -20,15 +21,6 @@ fn make_exit_info(status: &std::process::ExitStatus) -> ExitInfo {
         exited_at: std::time::SystemTime::now(),
         was_clean: status.code() == Some(0),
     }
-}
-
-/// The ExitInfo struct mirrors the one in handle.rs for testing.
-#[derive(Debug, Clone)]
-struct ExitInfo {
-    exit_code: i32,
-    signal: Option<i32>,
-    exited_at: std::time::SystemTime,
-    was_clean: bool,
 }
 
 /// Test 1: Clean exit (code 0) produces was_clean = true.
