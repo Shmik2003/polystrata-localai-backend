@@ -115,6 +115,7 @@ pub fn build_polystrata_config(
     options: &HashMap<String, String>,
 ) -> serde_json::Value {
     let is_native = config.engine_type == "strata";
+    let ignore_batch = options.get("ignore_batch").map(|v| v == "true").unwrap_or(false);
 
     let mut args: Vec<String> = if is_native {
         let mut a = vec![
@@ -141,8 +142,10 @@ pub fn build_polystrata_config(
         }
         a.push("--threads".to_string());
         a.push(config.threads.to_string());
-        a.push("--batch".to_string());
-        a.push(config.batch_size.to_string());
+        if !ignore_batch {
+            a.push("--batch".to_string());
+            a.push(config.batch_size.to_string());
+        }
         a
     } else {
         let mut a = vec![
@@ -163,8 +166,10 @@ pub fn build_polystrata_config(
         }
         a.push("--threads".to_string());
         a.push(config.threads.to_string());
-        a.push("--batch".to_string());
-        a.push(config.batch_size.to_string());
+        if !ignore_batch {
+            a.push("--batch".to_string());
+            a.push(config.batch_size.to_string());
+        }
         a
     };
 
