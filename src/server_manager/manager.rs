@@ -422,9 +422,11 @@ impl ServerManager {
                         signal = ?exit_info.signal,
                         "Server already exited before auto_restart. Capturing exit code."
                     );
-                    if let Some(tx) = inner_handle.exit_tx.take() {
-                        let _ = tx.send(exit_info.clone());
-                    }
+                    // The watcher task already sent on exit_tx (handle.rs:163).
+                    // The rx.recv() below (line 444) will receive that message.
+                    // The health monitor uses the broadcast channel, not mpsc.
+                    // gRPC handlers read exit_info directly, not from this channel.
+                    // No separate send is needed here.
                 }
             }
 
