@@ -38,6 +38,11 @@ impl ServerManager {
                 "ModelPath is required".to_string(),
             ));
         }
+        if opts.model_file.is_empty() {
+            return Err(BridgeError::InvalidOptionsEntry(
+                "ModelFile is required".to_string(),
+            ));
+        }
 
         let options = super::config_builder::parse_options(&opts.options)?;
         let port: u16 = options

@@ -229,6 +229,7 @@ pub(crate) async fn load_model_impl(
     tracing::info!(
         model = %opts.model,
         model_path = %opts.model_path,
+        model_file = %opts.model_file,
         context_size = opts.context_size,
         ngpu_layers = opts.ngpu_layers,
         threads = opts.threads,
@@ -245,6 +246,11 @@ pub(crate) async fn load_model_impl(
     if opts.model_path.is_empty() {
         return Err(Status::invalid_argument(
             "ModelPath is required".to_string(),
+        ));
+    }
+    if opts.model_file.is_empty() {
+        return Err(Status::invalid_argument(
+            "ModelFile is required".to_string(),
         ));
     }
 
