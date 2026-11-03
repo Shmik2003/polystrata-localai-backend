@@ -116,6 +116,18 @@ pub fn build_polystrata_config(
 ) -> serde_json::Value {
     let is_native = config.engine_type == "strata";
     let ignore_batch = options.get("ignore_batch").map(|v| v == "true").unwrap_or(false);
+    let share_webui = options.get("share_webui").map(|v| v == "true").unwrap_or(false);
+    let engine_host = if share_webui {
+        "0.0.0.0".to_string()
+    } else {
+        config.host.clone()
+    };
+    tracing::debug!(
+        ignore_batch = ignore_batch,
+        share_webui = share_webui,
+        "Optional parameters parsed for model '{}'",
+        config.model_name
+    );
 
     let mut args: Vec<String> = if is_native {
         let mut a = vec![
@@ -225,7 +237,7 @@ pub fn build_polystrata_config(
         "log": config.log_path.clone().unwrap_or_default(),
         "lib_dirs": config.lib_dirs.clone(),
         "port": config.port,
-        "host": config.host.clone(),
+        "host": engine_host,
         "gpu": config.gpu_id,
         "env": config.env.clone(),
         "vision": config.vision,
