@@ -9,7 +9,8 @@ async fn register_and_load_empty_model_name() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         ..Default::default()
     };
     let result = manager.register_and_load(&opts).await;
@@ -26,6 +27,7 @@ async fn register_and_load_empty_model_path() {
     let opts = crate::backend::ModelOptions {
         model: "test-model".to_string(),
         model_path: "".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
@@ -42,7 +44,8 @@ async fn register_and_load_missing_port_or_host() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["host:127.0.0.1".to_string()],
         ..Default::default()
     };
@@ -51,7 +54,8 @@ async fn register_and_load_missing_port_or_host() {
     }));
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:8080".to_string()],
         ..Default::default()
     };
@@ -65,7 +69,8 @@ async fn register_and_load_invalid_port() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:notanumber".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
@@ -79,7 +84,8 @@ async fn register_and_load_options_invalid_format() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["invalid_no_colon".to_string()],
         ..Default::default()
     };
@@ -93,7 +99,8 @@ async fn register_and_load_invalid_entry_in_middle() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec![
             "port:8080".to_string(),
             "host:127.0.0.1".to_string(),
@@ -110,7 +117,8 @@ async fn register_and_load_invalid_entry_in_middle() {
 async fn register_and_load_defaults() {
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:19998".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
@@ -263,7 +271,8 @@ async fn register_and_load_rejects_non_localhost_host() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec![
             "port:5000".to_string(),
             "host:evil.com".to_string(),
@@ -285,7 +294,8 @@ async fn register_and_load_accepts_localhost_host() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec![
             "port:5001".to_string(),
             "host:localhost".to_string(),
@@ -314,7 +324,8 @@ async fn register_and_load_accepts_127_0_0_1_host() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec![
             "port:5002".to_string(),
             "host:127.0.0.1".to_string(),
@@ -342,7 +353,8 @@ async fn register_and_load_accepts_127_0_0_1_host() {
 fn engine_type_from_opts_type_strata() {
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec![
             "port:8080".to_string(),
             "host:127.0.0.1".to_string(),
@@ -362,7 +374,8 @@ fn engine_type_from_opts_type_strata() {
 fn engine_type_defaults_to_polystrata_when_empty() {
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
         r#type: "".to_string(),
         ..Default::default()
@@ -380,7 +393,8 @@ fn engine_type_defaults_to_polystrata_when_none() {
     // ModelOptions::default() leaves r#type as empty string
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
+        model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };

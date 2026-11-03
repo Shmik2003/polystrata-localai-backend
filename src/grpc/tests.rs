@@ -63,7 +63,8 @@ async fn load_model_nonexistent() {
 
     let request = Request::new(backend::ModelOptions {
         model: "nonexistent".to_string(),
-        model_path: "/nonexistent/path".to_string(),
+        model_path: "/nonexistent".to_string(),
+        model_file: "/nonexistent/model".to_string(),
         ..Default::default()
     });
     let result = service.load_model(request).await;

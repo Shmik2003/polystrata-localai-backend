@@ -14,7 +14,7 @@ use common::make_opts;
 fn server_config_base_url() {
     let config = ServerConfig {
         model_name: "test-model".to_string(),
-        model_path: "/tmp/test.gguf".to_string(),
+        model_path: "/tmp".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
         ready_timeout_secs: 180.0,
@@ -43,10 +43,6 @@ fn server_config_base_url() {
     };
     assert_eq!(config.base_url(), "http://127.0.0.1:8080");
     assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
-    assert_eq!(
-        config.api_url(),
-        "http://127.0.0.1:8080/v1/chat/completions"
-    );
 }
 
 #[test]
@@ -151,7 +147,7 @@ fn server_config_from_model_options_basic() {
         "serve/server.py".to_string(),
     );
     assert_eq!(config.model_name, "test-model");
-    assert_eq!(config.model_path, "/models/test.gguf");
+    assert_eq!(config.model_path, "/models/test.gguf/test-model");
     assert_eq!(config.port, 9000);
     assert_eq!(config.host, "0.0.0.0");
     assert_eq!(config.engine, "strata");

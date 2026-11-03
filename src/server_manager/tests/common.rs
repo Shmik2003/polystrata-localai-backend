@@ -43,6 +43,7 @@ pub fn make_opts(model: &str, model_path: &str, options: Vec<&str>) -> ModelOpti
     ModelOptions {
         model: model.to_string(),
         model_path: model_path.to_string(),
+        model_file: format!("{}/{}", model_path, model).to_string(),
         context_size: 8192,
         ngpu_layers: -1,
         threads: 4,

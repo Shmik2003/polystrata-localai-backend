@@ -497,6 +497,7 @@ mod tests {
         ModelOptions {
             model: "test-model".to_string(),
             model_path: model_path.to_string(),
+            model_file: format!("{}/{}", model_path, "test-model").to_string(),
             options: options.iter().map(|s| s.to_string()).collect(),
             ..Default::default()
         }
