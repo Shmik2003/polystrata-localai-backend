@@ -99,7 +99,7 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
         model: opts.model_identity.clone(),
         messages,
         tools,
-        stream: None,
+        stream: Some(true),
         max_tokens,
         temperature: temp(),
         top_p: top_p(),
@@ -118,13 +118,13 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
 pub const IMAGE_PAD: &str = "<|image|>";
 
 /// Default maximum number of tokens to generate when not specified.
-pub const DEFAULT_MAX_TOKENS: i32 = 256;
+pub const DEFAULT_MAX_TOKENS: i32 = 10240;
 
 /// Maximum number of tool calls allowed per prediction request.
-pub const MAX_TOOL_CALLS: u32 = 8;
+pub const MAX_TOOL_CALLS: u32 = 64;
 
 /// Size of the SSE channel for streaming responses.
-pub const SSE_CHANNEL_SIZE: usize = 256;
+pub const SSE_CHANNEL_SIZE: usize = 10240;
 
 /// Infer model family from a config file name.
 pub fn infer_model_family(config_file: &str) -> String {
