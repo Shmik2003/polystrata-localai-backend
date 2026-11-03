@@ -68,7 +68,16 @@ impl ServerHandle {
     pub async fn spawn(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
         super::config_builder::validate_config(config)?;
         let json_config = super::config_builder::build_polystrata_config(config, &config.options);
+        let config_json = serde_json::to_string_pretty(&json_config)
+            .expect("serialize polystrata config to JSON");
         let (config_file, config_path) = super::config_builder::write_config_to_temp(&json_config)?;
+
+        debug!(
+            model = %config.model_name,
+            config_path = %config_path,
+            config = %config_json,
+            "PolyStrata config"
+        );
 
         let mut command = tokio::process::Command::new(&config.python_exe);
         command
