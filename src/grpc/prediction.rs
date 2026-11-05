@@ -95,7 +95,7 @@ pub(crate) async fn predict_impl(
     let start = std::time::Instant::now();
     let reply = if is_anthropic {
         // Anthropic path
-        let chat_req = build_chat_request(&opts);
+        let chat_req = build_chat_request(&opts, false);
         let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
         debug!(anthropic_request_model = %anthropic_req.model, "Building Anthropic request");
 
@@ -149,7 +149,7 @@ pub(crate) async fn predict_impl(
             ..Default::default()
         }
     } else {
-        let chat_req = build_chat_request(&opts);
+        let chat_req = build_chat_request(&opts, false);
         let response = match http_client.chat_completion(&chat_req).await {
             Ok(resp) => {
                 debug!(

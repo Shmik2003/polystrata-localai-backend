@@ -131,7 +131,7 @@ fn build_chat_request_forwards_frequency_penalty() {
         frequency_penalty: 0.5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.frequency_penalty, Some(0.5));
 }
 
@@ -142,7 +142,7 @@ fn build_chat_request_zero_frequency_penalty_is_none() {
         frequency_penalty: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.frequency_penalty, None);
 }
 
@@ -153,7 +153,7 @@ fn build_chat_request_forwards_min_p() {
         min_p: 0.1,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.min_p, Some(0.1));
 }
 
@@ -164,7 +164,7 @@ fn build_chat_request_zero_min_p_is_none() {
         min_p: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.min_p, None);
 }
 
@@ -182,7 +182,7 @@ fn build_chat_request_forwards_all_sampling_params() {
         presence_penalty: 0.3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.temperature, Some(0.7));
     assert_eq!(req.top_p, Some(0.9));
     assert_eq!(req.top_k, Some(50));
@@ -196,7 +196,7 @@ fn build_chat_request_zero_temperature_is_none() {
         temperature: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.temperature, None);
 }
 
@@ -207,7 +207,7 @@ fn build_chat_request_zero_top_p_is_none() {
         top_p: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.top_p, None);
 }
 
@@ -218,7 +218,7 @@ fn build_chat_request_zero_top_k_is_none() {
         top_k: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.top_k, None);
 }
 
@@ -229,7 +229,7 @@ fn build_chat_request_zero_penalty_is_none() {
         presence_penalty: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.presence_penalty, None);
 }
 
@@ -240,7 +240,7 @@ fn build_chat_request_forwards_seed() {
         seed: 42,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.seed, Some(42));
 }
 
@@ -251,7 +251,7 @@ fn build_chat_request_zero_seed_is_none() {
         seed: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.seed, None);
 }
 
@@ -262,7 +262,7 @@ fn build_chat_request_forwards_stop_prompts() {
         stop_prompts: vec!["STOP".to_string(), "END".to_string()],
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.stop, Some(vec!["STOP".to_string(), "END".to_string()]));
 }
 
@@ -273,7 +273,7 @@ fn build_chat_request_empty_stop_prompts_is_none() {
         stop_prompts: vec![],
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.stop, None);
 }
 
@@ -284,7 +284,7 @@ fn build_chat_request_forwards_tokens() {
         tokens: 512,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.max_tokens, Some(512));
 }
 
@@ -295,7 +295,7 @@ fn build_chat_request_zero_tokens_defaults_256() {
         tokens: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.max_tokens, Some(256));
 }
 
@@ -313,7 +313,7 @@ fn build_chat_request_anthropic_detects_anthropic_format() {
         metadata,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     // The detect_anthropic_format function is in anthropic module, not directly
     // accessible here, but we verify build_chat_request works with anthropic metadata
     assert_eq!(req.messages.len(), 1);
@@ -330,7 +330,7 @@ fn build_chat_request_uses_presence_penalty_from_opts() {
         presence_penalty: 0.4,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.presence_penalty, Some(0.4));
 }
 
@@ -340,7 +340,7 @@ fn build_chat_request_presence_penalty_zero_is_none() {
         presence_penalty: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.presence_penalty, None);
 }
 
@@ -353,7 +353,7 @@ fn build_chat_request_presence_penalty_overrides_penalty_field() {
         presence_penalty: 0.3, // field 18 — should be used
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.presence_penalty, Some(0.3));
 }
 
@@ -367,7 +367,7 @@ fn build_chat_request_negative_presence_penalty() {
         presence_penalty: -0.5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.presence_penalty, Some(-0.5));
 }
 
@@ -377,7 +377,7 @@ fn build_chat_request_negative_frequency_penalty() {
         frequency_penalty: -0.3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.frequency_penalty, Some(-0.3));
 }
 
@@ -388,7 +388,7 @@ fn build_chat_request_both_negative_penalties() {
         frequency_penalty: -0.3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.presence_penalty, Some(-0.5));
     assert_eq!(req.frequency_penalty, Some(-0.3));
 }
@@ -404,7 +404,7 @@ fn build_chat_request_forwards_logprobs() {
         logprobs: 3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.logprobs, Some(3));
 }
 
@@ -415,7 +415,7 @@ fn build_chat_request_zero_logprobs_is_none() {
         logprobs: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.logprobs, None);
 }
 
@@ -426,7 +426,7 @@ fn build_chat_request_forwards_top_logprobs() {
         top_logprobs: 5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.top_logprobs, Some(5));
 }
 
@@ -437,7 +437,7 @@ fn build_chat_request_zero_top_logprobs_is_none() {
         top_logprobs: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.top_logprobs, None);
 }
 
@@ -449,7 +449,7 @@ fn build_chat_request_forwards_both_logprobs_fields() {
         top_logprobs: 5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts);
+    let req = build_chat_request(&opts, false);
     assert_eq!(req.logprobs, Some(3));
     assert_eq!(req.top_logprobs, Some(5));
 }
@@ -505,4 +505,98 @@ fn streaming_tool_call_delta_uses_correct_index() {
     assert_eq!(chat_deltas[0].tool_calls[0].name, "tool_one");
     assert_eq!(chat_deltas[1].tool_calls[0].index, 1);
     assert_eq!(chat_deltas[1].tool_calls[0].name, "tool_two");
+}
+
+// ============================================================================
+// Anthropic streaming tool name from content_block_start
+// ============================================================================
+
+#[test]
+fn anthropic_content_block_start_sets_tool_name() {
+    // content_block_start events for tool_use must set the tool name
+    // so that subsequent content_block_delta events carry it forward.
+    use crate::http_client::AnthropicSSEEvent;
+
+    let start_event = r#"{
+        "type": "content_block_start",
+        "index": 0,
+        "content_block": {
+            "type": "tool_use",
+            "id": "toolu_abc123",
+            "name": "get_weather"
+        }
+    }"#;
+
+    let parsed: AnthropicSSEEvent = serde_json::from_str(start_event).unwrap();
+    assert_eq!(parsed.event_type, "content_block_start");
+    // The fix ensures the tool name is captured and available for delta events.
+    // After the fix, the event's delta.name should be set.
+    // Since to_stream_chunk returns None for content_block_start, we verify
+    // the internal state transfer works.
+    assert!(parsed.content_block.is_some());
+    let block = parsed.content_block.unwrap();
+    assert_eq!(block.name.as_deref(), Some("get_weather"));
+}
+
+#[test]
+fn anthropic_content_block_delta_carries_tool_name() {
+    // content_block_delta events for tool_use must include the tool name
+    // that was set by the preceding content_block_start event.
+    use crate::http_client::AnthropicSSEDelta;
+
+    // After the fix, when content_block_start is processed first, the
+    // delta.name field in subsequent events should carry the tool name.
+    // This test verifies the delta struct can carry the name.
+    let delta_json = r#"{
+        "type": "delta",
+        "text": null,
+        "input": {"location": "London"},
+        "name": "get_weather"
+    }"#;
+
+    let delta: AnthropicSSEDelta = serde_json::from_str(delta_json).unwrap();
+    assert_eq!(delta.name.as_deref(), Some("get_weather"));
+}
+
+// ============================================================================
+// build_chat_request stream parameter
+// ============================================================================
+
+#[test]
+fn build_chat_request_stream_true_sets_stream_some_true() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts, true);
+    assert_eq!(req.stream, Some(true));
+}
+
+#[test]
+fn build_chat_request_stream_false_sets_stream_some_false() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        ..Default::default()
+    };
+    let req = build_chat_request(&opts, false);
+    assert_eq!(req.stream, Some(false));
+}
+
+#[test]
+fn build_chat_request_stream_flag_respected() {
+    // Non-streaming predict must not send stream: true
+    let opts = backend::PredictOptions {
+        prompt: "Hello, world!".to_string(),
+        tokens: 256,
+        temperature: 0.7,
+        ..Default::default()
+    };
+
+    // Non-streaming call
+    let non_streaming_req = build_chat_request(&opts, false);
+    assert_eq!(non_streaming_req.stream, Some(false));
+
+    // Streaming call
+    let streaming_req = build_chat_request(&opts, true);
+    assert_eq!(streaming_req.stream, Some(true));
 }

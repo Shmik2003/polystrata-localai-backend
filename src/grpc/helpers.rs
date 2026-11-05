@@ -7,7 +7,7 @@ use crate::http_client::{ChatCompletionRequest, ChatMessage, ToolDef};
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
 /// and produce `None` in the request (relying on server-side defaults).
-pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionRequest {
+pub fn build_chat_request(opts: &backend::PredictOptions, stream: bool) -> ChatCompletionRequest {
     let temp = || -> Option<f32> {
         if opts.temperature > 0.0 {
             Some(opts.temperature)
@@ -99,7 +99,7 @@ pub fn build_chat_request(opts: &backend::PredictOptions) -> ChatCompletionReque
         model: opts.model_identity.clone(),
         messages,
         tools,
-        stream: Some(true),
+        stream: Some(stream),
         max_tokens,
         temperature: temp(),
         top_p: top_p(),

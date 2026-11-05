@@ -533,6 +533,7 @@ impl PolyStrataHttpClient {
 
             // Accumulate raw bytes and split into complete SSE events.
             let mut accumulated = String::new();
+            let mut current_tool_name: Option<String> = None;
 
             while let Some(chunk_result) = stream.next().await {
                 let chunk = match chunk_result {
@@ -573,6 +574,23 @@ impl PolyStrataHttpClient {
                         break;
                     }
                     if let Ok(event) = serde_json::from_str::<AnthropicSSEEvent>(data) {
+                        // Track tool name from content_block_start for use in subsequent deltas
+                        if event.event_type == "content_block_start" {
+                            if let Some(block) = &event.content_block {
+                                if block.event_type == "tool_use" {
+                                    current_tool_name = block.name.clone();
+                                }
+                            }
+                        }
+                        // Inject captured tool name into delta events
+                        let mut event = event;
+                        if event.event_type == "content_block_delta" {
+                            if let Some(ref mut delta) = event.delta {
+                                if delta.name.is_none() {
+                                    delta.name = current_tool_name.clone();
+                                }
+                            }
+                        }
                         if let Some(chunk) = event.to_stream_chunk() {
                             let _ = tx.send(Ok(chunk)).await;
                         }
@@ -607,10 +625,10 @@ impl PolyStrataHttpClient {
 
 /// An SSE event from the Anthropic streaming API.
 #[derive(Debug, Clone, Deserialize)]
-struct AnthropicSSEEvent {
+pub(crate) struct AnthropicSSEEvent {
     /// The event type (message_start, content_block_start, content_block_delta, content_block_stop, message_delta, message_stop).
     #[serde(rename = "type")]
-    event_type: String,
+    pub(crate) event_type: String,
     /// The content block (for content_block_start / content_block_delta).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_block: Option<AnthropicSSEContentBlock>,
@@ -621,7 +639,7 @@ struct AnthropicSSEEvent {
 
 #[derive(Debug, Clone, Deserialize)]
 #[allow(dead_code)]
-struct AnthropicSSEContentBlock {
+pub(crate) struct AnthropicSSEContentBlock {
     #[serde(rename = "type")]
     event_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -634,7 +652,7 @@ struct AnthropicSSEContentBlock {
 
 #[derive(Debug, Clone, Deserialize)]
 #[allow(dead_code)]
-struct AnthropicSSEDelta {
+pub(crate) struct AnthropicSSEDelta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

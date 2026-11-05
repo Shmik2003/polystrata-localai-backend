@@ -127,7 +127,7 @@ pub(crate) async fn predict_stream_impl(
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
         if is_anthropic {
-            let chat_req = build_chat_request(&opts);
+            let chat_req = build_chat_request(&opts, true);
             let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
             let mut stream_rx = match http_client
                 .anthropic_completion_stream(&anthropic_req)
@@ -213,7 +213,7 @@ pub(crate) async fn predict_stream_impl(
                 }
             }
         } else {
-            let chat_req = build_chat_request(&opts);
+            let chat_req = build_chat_request(&opts, true);
             let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
                 Ok(rx) => rx,
                 Err(e) => {
