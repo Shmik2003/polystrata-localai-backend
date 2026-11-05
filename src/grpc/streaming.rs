@@ -251,12 +251,12 @@ pub(crate) async fn predict_stream_impl(
                                 });
                             }
                             if let Some(tool_calls) = &delta.tool_calls {
-                                for tc in tool_calls {
+                                for (i, tc) in tool_calls.iter().enumerate() {
                                     chat_deltas.push(backend::ChatDelta {
                                         content: String::new(),
                                         reasoning_content: String::new(),
                                         tool_calls: vec![backend::ToolCallDelta {
-                                            index: 0,
+                                            index: i as i32,
                                             id: tc.id.clone(),
                                             name: tc.function.name.clone(),
                                             arguments: tc.function.arguments.clone(),
