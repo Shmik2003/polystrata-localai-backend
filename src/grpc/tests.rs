@@ -461,7 +461,8 @@ fn build_chat_request_forwards_both_logprobs_fields() {
 #[test]
 fn streaming_tool_call_delta_uses_correct_index() {
     // Simulate what streaming.rs does when processing an OpenAI SSE chunk
-    // containing multiple tool calls. Each tool call delta must have an
+    // containing multiple tool calls. All tool calls are consolidated into a
+    // single ChatDelta with multiple ToolCallDelta entries, each with an
     // index matching its position in the tool_calls array (0, 1, 2…).
 
     let tool_calls = [
@@ -483,28 +484,30 @@ fn streaming_tool_call_delta_uses_correct_index() {
         },
     ];
 
-    // This is the pattern from streaming.rs:253-265.
-    // The correct implementation uses the loop index.
-    let chat_deltas: Vec<crate::backend::ChatDelta> = tool_calls
+    // This is the pattern from streaming.rs:253-270 (consolidated).
+    let tool_call_deltas: Vec<crate::backend::ToolCallDelta> = tool_calls
         .iter()
         .enumerate()
-        .map(|(i, tc)| crate::backend::ChatDelta {
-            content: String::new(),
-            reasoning_content: String::new(),
-            tool_calls: vec![crate::backend::ToolCallDelta {
-                index: i as i32,  // <-- THE FIX: use enumerate index, not 0
-                id: tc.id.clone(),
-                name: tc.function.name.clone(),
-                arguments: tc.function.arguments.clone(),
-            }],
+        .map(|(i, tc)| crate::backend::ToolCallDelta {
+            index: i as i32,
+            id: tc.id.clone(),
+            name: tc.function.name.clone(),
+            arguments: tc.function.arguments.clone(),
         })
         .collect();
 
-    assert_eq!(chat_deltas.len(), 2);
+    let chat_deltas = vec![crate::backend::ChatDelta {
+        content: String::new(),
+        reasoning_content: String::new(),
+        tool_calls: tool_call_deltas,
+    }];
+
+    assert_eq!(chat_deltas.len(), 1);
+    assert_eq!(chat_deltas[0].tool_calls.len(), 2);
     assert_eq!(chat_deltas[0].tool_calls[0].index, 0);
     assert_eq!(chat_deltas[0].tool_calls[0].name, "tool_one");
-    assert_eq!(chat_deltas[1].tool_calls[0].index, 1);
-    assert_eq!(chat_deltas[1].tool_calls[0].name, "tool_two");
+    assert_eq!(chat_deltas[0].tool_calls[1].index, 1);
+    assert_eq!(chat_deltas[0].tool_calls[1].name, "tool_two");
 }
 
 // ============================================================================

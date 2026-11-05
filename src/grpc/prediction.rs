@@ -185,9 +185,21 @@ pub(crate) async fn predict_impl(
             let content = &choice.message.content;
             let mut chat_deltas = Vec::new();
             if let Some(tool_calls) = &choice.message.tool_calls {
-                for tc in tool_calls {
-                    chat_deltas.push(BackendServiceImpl::tool_call_to_chat_delta(tc));
-                }
+                let tool_call_deltas: Vec<backend::ToolCallDelta> = tool_calls
+                    .iter()
+                    .enumerate()
+                    .map(|(i, tc)| backend::ToolCallDelta {
+                        index: i as i32,
+                        id: tc.id.clone(),
+                        name: tc.function.name.clone(),
+                        arguments: tc.function.arguments.clone(),
+                    })
+                    .collect();
+                chat_deltas.push(backend::ChatDelta {
+                    content: String::new(),
+                    reasoning_content: String::new(),
+                    tool_calls: tool_call_deltas,
+                });
             }
             backend::Reply {
                 message: content.clone().into_bytes(),

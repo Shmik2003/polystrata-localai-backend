@@ -242,28 +242,32 @@ pub(crate) async fn predict_stream_impl(
                         }
                         for choice in &chunk.choices {
                             let delta = &choice.delta;
-                            let mut chat_deltas: Vec<backend::ChatDelta> = Vec::new();
-                            if !delta.content.as_ref().is_some_and(|c| c.is_empty()) {
-                                chat_deltas.push(backend::ChatDelta {
-                                    content: delta.content.clone().unwrap_or_default(),
-                                    reasoning_content: String::new(),
-                                    tool_calls: Vec::new(),
-                                });
-                            }
+
+                            // Build a single ChatDelta per chunk that contains all
+                            // tool-call deltas.  LocalAI's C++ parser expects one
+                            // ChatDelta per Reply; sending multiple ChatDelta entries
+                            // caused the parser to only surface the first one, making
+                            // subsequent tool calls appear empty.
+                            let mut tool_call_deltas: Vec<backend::ToolCallDelta> =
+                                Vec::new();
                             if let Some(tool_calls) = &delta.tool_calls {
                                 for (i, tc) in tool_calls.iter().enumerate() {
-                                    chat_deltas.push(backend::ChatDelta {
-                                        content: String::new(),
-                                        reasoning_content: String::new(),
-                                        tool_calls: vec![backend::ToolCallDelta {
-                                            index: i as i32,
-                                            id: tc.id.clone(),
-                                            name: tc.function.name.clone(),
-                                            arguments: tc.function.arguments.clone(),
-                                        }],
+                                    debug!(
+                                        tc_index = i,
+                                        tc_id = %tc.id,
+                                        tc_name = %tc.function.name,
+                                        tc_args_len = tc.function.arguments.len(),
+                                        "Tool call from OpenAI stream"
+                                    );
+                                    tool_call_deltas.push(backend::ToolCallDelta {
+                                        index: i as i32,
+                                        id: tc.id.clone(),
+                                        name: tc.function.name.clone(),
+                                        arguments: tc.function.arguments.clone(),
                                     });
                                 }
                             }
+
                             let content = delta.content.clone().unwrap_or_default();
                             let token_generation_ms = if total_completion_tokens > 0 {
                                 (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
@@ -271,11 +275,15 @@ pub(crate) async fn predict_stream_impl(
                                 0.0
                             };
                             let reply = backend::Reply {
-                                message: content.into_bytes(),
+                                message: content.clone().into_bytes(),
                                 tokens: 1,
                                 timing_prompt_processing: prompt_processing_ms,
                                 timing_token_generation: token_generation_ms,
-                                chat_deltas,
+                                chat_deltas: vec![backend::ChatDelta {
+                                    content,
+                                    reasoning_content: String::new(),
+                                    tool_calls: tool_call_deltas,
+                                }],
                                 ..Default::default()
                             };
                             if tx_guard.send(Ok(reply)).await.is_err() {

@@ -48,6 +48,7 @@ impl BackendServiceImpl {
     }
 
     /// Convert an OpenAI-style tool call to a ChatDelta containing tool_calls.
+    #[allow(dead_code)]
     pub fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> crate::backend::ChatDelta {
         crate::backend::ChatDelta {
             content: String::new(),
