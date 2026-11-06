@@ -3,9 +3,24 @@
 use crate::backend;
 use crate::backend::backend_server::Backend;
 use crate::server_manager::ServerManager;
+use openai_oxide::types::chat::{DeltaFunctionCall, DeltaToolCall};
 use tonic::Request;
 
 use super::*;
+
+/// Compare f64 values that may have f32→f64 precision loss.
+/// Proto fields are f32; when cast to f64 they retain f32 precision,
+/// which differs from the literal f64 value. Round to 6 decimal places.
+fn assert_option_f64_eq(left: Option<f64>, right: Option<f64>) {
+    let round6 = |v: f64| (v * 1_000_000.0).round() / 1_000_000.0;
+    match (left, right) {
+        (Some(l), Some(r)) => {
+            assert_eq!(round6(l), round6(r), "f64 values differ beyond f32 precision");
+        }
+        (None, None) => {}
+        (l, r) => panic!("Option mismatch: left={l:?}, right={r:?}"),
+    }
+}
 
 fn make_server_manager() -> ServerManager {
     // Models are registered on demand via register_and_load()
@@ -146,27 +161,8 @@ fn build_chat_request_zero_frequency_penalty_is_none() {
     assert_eq!(req.frequency_penalty, None);
 }
 
-#[test]
-fn build_chat_request_forwards_min_p() {
-    let opts = backend::PredictOptions {
-        prompt: "test".to_string(),
-        min_p: 0.1,
-        ..Default::default()
-    };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.min_p, Some(0.1));
-}
-
-#[test]
-fn build_chat_request_zero_min_p_is_none() {
-    let opts = backend::PredictOptions {
-        prompt: "test".to_string(),
-        min_p: 0.0,
-        ..Default::default()
-    };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.min_p, None);
-}
+// min_p is a LocalAI-specific parameter not supported by the OpenAI API
+// and has been removed from the request builder
 
 // ============================================================================
 // Additional build_chat_request parameter handling
@@ -178,15 +174,13 @@ fn build_chat_request_forwards_all_sampling_params() {
         prompt: "test".to_string(),
         temperature: 0.7,
         top_p: 0.9,
-        top_k: 50,
         presence_penalty: 0.3,
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.temperature, Some(0.7));
-    assert_eq!(req.top_p, Some(0.9));
-    assert_eq!(req.top_k, Some(50));
-    assert_eq!(req.presence_penalty, Some(0.3));
+    assert_option_f64_eq(req.temperature, Some(0.7));
+    assert_option_f64_eq(req.top_p, Some(0.9));
+    assert_option_f64_eq(req.presence_penalty, Some(0.3));
 }
 
 #[test]
@@ -213,13 +207,8 @@ fn build_chat_request_zero_top_p_is_none() {
 
 #[test]
 fn build_chat_request_zero_top_k_is_none() {
-    let opts = backend::PredictOptions {
-        prompt: "test".to_string(),
-        top_k: 0,
-        ..Default::default()
-    };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.top_k, None);
+    // top_k is a LocalAI-specific parameter not supported by the OpenAI API
+    // and has been removed from the request builder
 }
 
 #[test]
@@ -263,7 +252,8 @@ fn build_chat_request_forwards_stop_prompts() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.stop, Some(vec!["STOP".to_string(), "END".to_string()]));
+    // Stop::Multiple contains the vector; check via pattern match (Stop lacks PartialEq)
+    assert!(matches!(req.stop, Some(openai_oxide::types::chat::Stop::Multiple(ref v)) if v == &vec!["STOP".to_string(), "END".to_string()]));
 }
 
 #[test]
@@ -274,7 +264,7 @@ fn build_chat_request_empty_stop_prompts_is_none() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.stop, None);
+    assert!(req.stop.is_none());
 }
 
 #[test]
@@ -285,18 +275,18 @@ fn build_chat_request_forwards_tokens() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.max_tokens, Some(512));
+    assert_eq!(req.max_completion_tokens, Some(512));
 }
 
 #[test]
-fn build_chat_request_zero_tokens_defaults_256() {
+fn build_chat_request_zero_tokens_defaults_10240() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
         tokens: 0,
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.max_tokens, Some(256));
+    assert_eq!(req.max_completion_tokens, Some(10240));
 }
 
 // ============================================================================
@@ -310,7 +300,7 @@ fn build_chat_request_uses_presence_penalty_from_opts() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.presence_penalty, Some(0.4));
+    assert_option_f64_eq(req.presence_penalty, Some(0.4));
 }
 
 #[test]
@@ -333,7 +323,7 @@ fn build_chat_request_presence_penalty_overrides_penalty_field() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.presence_penalty, Some(0.3));
+    assert_option_f64_eq(req.presence_penalty, Some(0.3));
 }
 
 // ============================================================================
@@ -347,7 +337,7 @@ fn build_chat_request_negative_presence_penalty() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.presence_penalty, Some(-0.5));
+    assert_option_f64_eq(req.presence_penalty, Some(-0.5));
 }
 
 #[test]
@@ -357,7 +347,7 @@ fn build_chat_request_negative_frequency_penalty() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.frequency_penalty, Some(-0.3));
+    assert_option_f64_eq(req.frequency_penalty, Some(-0.3));
 }
 
 #[test]
@@ -368,8 +358,8 @@ fn build_chat_request_both_negative_penalties() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.presence_penalty, Some(-0.5));
-    assert_eq!(req.frequency_penalty, Some(-0.3));
+    assert_option_f64_eq(req.presence_penalty, Some(-0.5));
+    assert_option_f64_eq(req.frequency_penalty, Some(-0.3));
 }
 
 // ============================================================================
@@ -384,7 +374,8 @@ fn build_chat_request_forwards_logprobs() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.logprobs, Some(3));
+    // logprobs is a bool in openai_types: Some(true) when logprobs > 0
+    assert_eq!(req.logprobs, Some(true));
 }
 
 #[test]
@@ -429,7 +420,8 @@ fn build_chat_request_forwards_both_logprobs_fields() {
         ..Default::default()
     };
     let req = build_chat_request(&opts, false);
-    assert_eq!(req.logprobs, Some(3));
+    // logprobs is a bool in openai_types: Some(true) when logprobs > 0
+    assert_eq!(req.logprobs, Some(true));
     assert_eq!(req.top_logprobs, Some(5));
 }
 
@@ -445,33 +437,35 @@ fn streaming_tool_call_delta_uses_correct_index() {
     // index matching its position in the tool_calls array (0, 1, 2…).
 
     let tool_calls = [
-        crate::http_client::ToolCall {
-            id: "call_1".to_string(),
-            r#type: "function".to_string(),
-            function: crate::http_client::FunctionCall {
-                name: "tool_one".to_string(),
-                arguments: r#"{"a":1}"#.to_string(),
-            },
+        DeltaToolCall {
+            index: 0,
+            id: Some("call_1".to_string()),
+            type_: Some("function".to_string()),
+            function: Some(DeltaFunctionCall {
+                name: Some("tool_one".to_string()),
+                arguments: Some(r#"{"a":1}"#.to_string()),
+            }),
         },
-        crate::http_client::ToolCall {
-            id: "call_2".to_string(),
-            r#type: "function".to_string(),
-            function: crate::http_client::FunctionCall {
-                name: "tool_two".to_string(),
-                arguments: r#"{"b":2}"#.to_string(),
-            },
+        DeltaToolCall {
+            index: 1,
+            id: Some("call_2".to_string()),
+            type_: Some("function".to_string()),
+            function: Some(DeltaFunctionCall {
+                name: Some("tool_two".to_string()),
+                arguments: Some(r#"{"b":2}"#.to_string()),
+            }),
         },
     ];
 
-    // This is the pattern from streaming.rs:253-270 (consolidated).
+    // This is the pattern from streaming.rs: extract fields safely and build deltas.
     let tool_call_deltas: Vec<crate::backend::ToolCallDelta> = tool_calls
         .iter()
         .enumerate()
         .map(|(i, tc)| crate::backend::ToolCallDelta {
             index: i as i32,
-            id: tc.id.clone(),
-            name: tc.function.name.clone(),
-            arguments: tc.function.arguments.clone(),
+            id: tc.id.as_deref().unwrap_or("").to_string(),
+            name: tc.function.as_ref().and_then(|f| f.name.as_deref()).unwrap_or("").to_string(),
+            arguments: tc.function.as_ref().and_then(|f| f.arguments.as_deref()).unwrap_or("").to_string(),
         })
         .collect();
 
