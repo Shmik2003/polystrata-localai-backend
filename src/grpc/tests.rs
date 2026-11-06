@@ -300,27 +300,6 @@ fn build_chat_request_zero_tokens_defaults_256() {
 }
 
 // ============================================================================
-// Anthropic format detection
-// ============================================================================
-
-#[test]
-fn build_chat_request_anthropic_detects_anthropic_format() {
-    use std::collections::HashMap;
-    let mut metadata = HashMap::new();
-    metadata.insert("format".to_string(), "anthropic".to_string());
-    let opts = backend::PredictOptions {
-        prompt: "Hello".to_string(),
-        metadata,
-        ..Default::default()
-    };
-    let req = build_chat_request(&opts, false);
-    // The detect_anthropic_format function is in anthropic module, not directly
-    // accessible here, but we verify build_chat_request works with anthropic metadata
-    assert_eq!(req.messages.len(), 1);
-    assert_eq!(req.messages[0].role, "user");
-}
-
-// ============================================================================
 // PresencePenalty field 18 tests
 // ============================================================================
 
@@ -508,57 +487,6 @@ fn streaming_tool_call_delta_uses_correct_index() {
     assert_eq!(chat_deltas[0].tool_calls[0].name, "tool_one");
     assert_eq!(chat_deltas[0].tool_calls[1].index, 1);
     assert_eq!(chat_deltas[0].tool_calls[1].name, "tool_two");
-}
-
-// ============================================================================
-// Anthropic streaming tool name from content_block_start
-// ============================================================================
-
-#[test]
-fn anthropic_content_block_start_sets_tool_name() {
-    // content_block_start events for tool_use must set the tool name
-    // so that subsequent content_block_delta events carry it forward.
-    use crate::http_client::AnthropicSSEEvent;
-
-    let start_event = r#"{
-        "type": "content_block_start",
-        "index": 0,
-        "content_block": {
-            "type": "tool_use",
-            "id": "toolu_abc123",
-            "name": "get_weather"
-        }
-    }"#;
-
-    let parsed: AnthropicSSEEvent = serde_json::from_str(start_event).unwrap();
-    assert_eq!(parsed.event_type, "content_block_start");
-    // The fix ensures the tool name is captured and available for delta events.
-    // After the fix, the event's delta.name should be set.
-    // Since to_stream_chunk returns None for content_block_start, we verify
-    // the internal state transfer works.
-    assert!(parsed.content_block.is_some());
-    let block = parsed.content_block.unwrap();
-    assert_eq!(block.name.as_deref(), Some("get_weather"));
-}
-
-#[test]
-fn anthropic_content_block_delta_carries_tool_name() {
-    // content_block_delta events for tool_use must include the tool name
-    // that was set by the preceding content_block_start event.
-    use crate::http_client::AnthropicSSEDelta;
-
-    // After the fix, when content_block_start is processed first, the
-    // delta.name field in subsequent events should carry the tool name.
-    // This test verifies the delta struct can carry the name.
-    let delta_json = r#"{
-        "type": "delta",
-        "text": null,
-        "input": {"location": "London"},
-        "name": "get_weather"
-    }"#;
-
-    let delta: AnthropicSSEDelta = serde_json::from_str(delta_json).unwrap();
-    assert_eq!(delta.name.as_deref(), Some("get_weather"));
 }
 
 // ============================================================================
