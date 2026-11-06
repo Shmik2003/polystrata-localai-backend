@@ -142,8 +142,8 @@ pub(crate) async fn predict_stream_impl(
             match chunk_result {
                 Some(Ok(chunk)) => {
                     if let Some(usage) = &chunk.usage {
-                        total_prompt_tokens = usage.prompt_tokens as i32;
-                        total_completion_tokens = usage.completion_tokens as i32;
+                        total_prompt_tokens = usage.prompt_tokens.unwrap_or(0) as i32;
+                        total_completion_tokens = usage.completion_tokens.unwrap_or(0) as i32;
                     }
                     for choice in &chunk.choices {
                         let delta = &choice.delta;

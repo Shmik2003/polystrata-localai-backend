@@ -2,6 +2,10 @@
 
 use tonic::{Request, Response, Status};
 
+use openai_oxide::types::chat::{
+    ChatCompletionMessageParam, ChatCompletionRequest, Stop, UserContent,
+};
+
 use super::helpers::{create_tool_format, infer_model_family, IMAGE_PAD};
 use super::BackendServiceImpl;
 use crate::backend;
@@ -17,32 +21,25 @@ pub(crate) async fn score_impl(
 
     let mut candidates = Vec::new();
     for candidate in &opts.candidates {
-        let chat_req = crate::http_client::ChatCompletionRequest {
-            model: opts.model_identity.clone(),
-            messages: vec![
-                crate::http_client::ChatMessage {
-                    role: "user".to_string(),
-                    content: opts.prompt.clone().into(),
+        let chat_req = ChatCompletionRequest::new(
+            opts.model_identity.clone(),
+            vec![
+                ChatCompletionMessageParam::User {
+                    content: UserContent::Text(opts.prompt.clone()),
+                    name: None,
                 },
-                crate::http_client::ChatMessage {
-                    role: "assistant".to_string(),
-                    content: candidate.clone().into(),
+                ChatCompletionMessageParam::Assistant {
+                    content: Some(candidate.clone()),
+                    name: None,
+                    tool_calls: None,
+                    refusal: None,
                 },
             ],
-            tools: None,
-            stream: Some(false),
-            max_tokens: Some(1),
-            temperature: Some(0.0),
-            top_p: None,
-            top_k: None,
-            stop: None,
-            seed: Some(0),
-            presence_penalty: None,
-            min_p: None,
-            frequency_penalty: None,
-            logprobs: Some(1),
-            top_logprobs: Some(1),
-        };
+        )
+        .max_completion_tokens(1)
+        .temperature(0.0)
+        .stop(Stop::Single("</tool_call>".to_string()))
+        .seed(0);
         let resp = match http_client.chat_completion(&chat_req).await {
             Ok(r) => r,
             Err(e) => {
@@ -59,17 +56,12 @@ pub(crate) async fn score_impl(
 
         let log_prob = if let Some(choice) = resp.choices.first() {
             if let Some(ref lp) = choice.logprobs {
-                if let Some(first) = lp.content.first() {
-                    first.logprob
-                } else {
-                    f64::NEG_INFINITY
-                }
-            } else if let Some(ref msg_lp) = choice.message.logprobs {
-                if let Some(first) = msg_lp.token_logprobs.first() {
-                    *first
-                } else if !msg_lp.token_logprobs.is_empty() {
-                    let sum: f64 = msg_lp.token_logprobs.iter().sum();
-                    sum / msg_lp.token_logprobs.len() as f64
+                if let Some(ref content) = lp.content {
+                    if let Some(first) = content.first() {
+                        first.logprob
+                    } else {
+                        f64::NEG_INFINITY
+                    }
                 } else {
                     f64::NEG_INFINITY
                 }

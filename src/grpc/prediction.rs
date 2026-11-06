@@ -111,12 +111,12 @@ pub(crate) async fn predict_impl(
     let prompt_tokens = response
         .usage
         .as_ref()
-        .map(|u| u.prompt_tokens)
+        .map(|u| u.prompt_tokens.unwrap_or(0) as u32)
         .unwrap_or(0);
     let completion_tokens = response
         .usage
         .as_ref()
-        .map(|u| u.completion_tokens)
+        .map(|u| u.completion_tokens.unwrap_or(0) as u32)
         .unwrap_or(0);
     let mut metrics = service.metrics.lock().await;
     metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());

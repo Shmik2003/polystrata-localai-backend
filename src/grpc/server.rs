@@ -18,7 +18,6 @@ use std::sync::Arc;
 
 use tokio::sync::Mutex;
 
-use crate::http_client::ToolCall as HttpClientToolCall;
 use crate::metrics::MetricsCollector;
 use crate::server_manager::ServerManager;
 
@@ -44,21 +43,6 @@ impl BackendServiceImpl {
         Self {
             server_manager,
             metrics: Arc::new(Mutex::new(MetricsCollector::new())),
-        }
-    }
-
-    /// Convert an OpenAI-style tool call to a ChatDelta containing tool_calls.
-    #[allow(dead_code)]
-    pub fn tool_call_to_chat_delta(tc: &HttpClientToolCall) -> crate::backend::ChatDelta {
-        crate::backend::ChatDelta {
-            content: String::new(),
-            reasoning_content: String::new(),
-            tool_calls: vec![crate::backend::ToolCallDelta {
-                index: 0,
-                id: tc.id.clone(),
-                name: tc.function.name.clone(),
-                arguments: tc.function.arguments.clone(),
-            }],
         }
     }
 }
