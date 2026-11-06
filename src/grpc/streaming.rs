@@ -64,7 +64,7 @@ pub type PredictStreamStreamReal =
 /// This is the only real streaming type; all other stream types are stubs.
 pub type PredictStreamStream = Pin<Box<dyn Stream<Item = Result<backend::Reply, Status>> + Send>>;
 
-/// SSE streaming chat completion with Anthropic and OpenAI paths.
+/// SSE streaming chat completion with OpenAI path.
 pub(crate) async fn predict_stream_impl(
     service: &BackendServiceImpl,
     request: Request<backend::PredictOptions>,
