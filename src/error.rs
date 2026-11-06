@@ -68,6 +68,15 @@ pub enum BridgeError {
     #[error("Server health check failed during auto-restart")]
     AutoRestartHealthCheckFailed,
 
+    /// OpenAI API error with structured fields.
+    #[error("OpenAI API error (status {status}): {message}")]
+    OpenAIError {
+        status: u16,
+        message: String,
+        type_: Option<String>,
+        code: Option<String>,
+    },
+
     /// HTTP error from the PolyStrata server.
     #[error("HTTP error {0}: {1}")]
     HttpError(u16, String),
@@ -107,6 +116,35 @@ impl From<std::io::Error> for BridgeError {
     }
 }
 
+impl From<openai_oxide::OpenAIError> for BridgeError {
+    fn from(err: openai_oxide::OpenAIError) -> Self {
+        match err {
+            openai_oxide::OpenAIError::ApiError {
+                status,
+                message,
+                type_,
+                code,
+                ..
+            } => BridgeError::OpenAIError {
+                status,
+                message,
+                type_,
+                code,
+            },
+            openai_oxide::OpenAIError::RequestError(e) => BridgeError::HttpRequest(e),
+            openai_oxide::OpenAIError::JsonError(e) => {
+                BridgeError::SSEParseError(e.to_string())
+            }
+            openai_oxide::OpenAIError::StreamError(msg) => {
+                BridgeError::SSEParseError(msg)
+            }
+            openai_oxide::OpenAIError::InvalidArgument(msg) => {
+                BridgeError::SSEParseError(msg)
+            }
+        }
+    }
+}
+
 impl From<BridgeError> for tonic::Status {
     fn from(err: BridgeError) -> Self {
         match err {
@@ -134,6 +172,15 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::GenerationTimeout(_) => tonic::Status::deadline_exceeded(err.to_string()),
             BridgeError::ToolCallLimit(_) => tonic::Status::invalid_argument(err.to_string()),
             BridgeError::HttpError(_, _) => tonic::Status::internal(err.to_string()),
+            BridgeError::OpenAIError { status, message, .. } => {
+                if *status >= 500 {
+                    tonic::Status::internal(message.clone())
+                } else if *status >= 400 {
+                    tonic::Status::invalid_argument(message.clone())
+                } else {
+                    tonic::Status::internal(message.clone())
+                }
+            }
             BridgeError::SSEParseError(_) => tonic::Status::data_loss(err.to_string()),
         }
     }
