@@ -444,7 +444,6 @@ impl PolyStrataHttpClient {
                     }
                     match serde_json::from_str::<ChatCompletionChunk>(data) {
                         Ok(chunk_data) => {
-                            println!("{:?}", chunk_data.choices);
                             let _ = tx.send(Ok(chunk_data)).await;
                         }
                         Err(_) => {
