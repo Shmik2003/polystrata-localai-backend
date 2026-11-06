@@ -21,7 +21,6 @@ The Rust gRPC service manages PolyStrata HTTP server processes as child processe
 - **Model switching** — Switch between models without restarting the bridge
 - **Vision** — Forward images in OpenAI `image_url` format to PolyStrata server
 - **Tool calling** — Send/receive tool calls in OpenAI format
-- **Anthropic API** — Accept Anthropic Messages API format, forward to PolyStrata `/v1/messages`
 - **Streaming** — SSE streaming support via `PredictStream` RPC
 - **Metrics** — Generation and GPU metrics via `GetMetrics` RPC
 - **Auto-discovery** — Model registry auto-discovers models from config files
