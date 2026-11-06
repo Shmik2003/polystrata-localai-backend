@@ -1,117 +1,124 @@
 //! Helper functions: build_chat_request, model family inference, tool format.
 
 use crate::backend;
-use crate::http_client::{ChatCompletionRequest, ChatMessage, ToolDef};
+use openai_oxide::types::chat::{
+    ChatCompletionMessageParam, ChatCompletionRequest, Stop, UserContent,
+};
+use openai_oxide::types::chat::Tool as OpenAITool;
 
 /// Build a ChatCompletionRequest from PredictOptions.
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
 /// and produce `None` in the request (relying on server-side defaults).
 pub fn build_chat_request(opts: &backend::PredictOptions, stream: bool) -> ChatCompletionRequest {
-    let temp = || -> Option<f32> {
+    let temp = || -> Option<f64> {
         if opts.temperature > 0.0 {
-            Some(opts.temperature)
+            Some(opts.temperature as f64)
         } else {
             None
         }
     };
-    let top_p = || -> Option<f32> {
+    let top_p = || -> Option<f64> {
         if opts.top_p > 0.0 {
-            Some(opts.top_p)
+            Some(opts.top_p as f64)
         } else {
             None
         }
     };
-    let top_k = || -> Option<i32> {
-        if opts.top_k > 0 {
-            Some(opts.top_k)
-        } else {
-            None
-        }
-    };
-    let min_p = || -> Option<f32> {
-        if opts.min_p > 0.0 {
-            Some(opts.min_p)
-        } else {
-            None
-        }
-    };
-    let pres_pen = || -> Option<f32> {
+    let pres_pen = || -> Option<f64> {
         if opts.presence_penalty != 0.0 {
-            Some(opts.presence_penalty)
+            Some(opts.presence_penalty as f64)
         } else {
             None
         }
     };
-    let freq_pen = || -> Option<f32> {
+    let freq_pen = || -> Option<f64> {
         if opts.frequency_penalty != 0.0 {
-            Some(opts.frequency_penalty)
+            Some(opts.frequency_penalty as f64)
         } else {
             None
         }
     };
 
-    let mut messages: Vec<ChatMessage> = Vec::new();
+    let mut messages: Vec<ChatCompletionMessageParam> = Vec::new();
     if !opts.messages.is_empty() {
         for msg in &opts.messages {
-            messages.push(ChatMessage {
-                role: msg.role.clone(),
-                content: serde_json::json!(msg.content),
+            messages.push(match msg.role.as_str() {
+                "system" => ChatCompletionMessageParam::System {
+                    content: msg.content.to_string(),
+                    name: None,
+                },
+                "assistant" => ChatCompletionMessageParam::Assistant {
+                    content: Some(msg.content.to_string()),
+                    name: None,
+                    tool_calls: None,
+                    refusal: None,
+                },
+                _ => ChatCompletionMessageParam::User {
+                    content: UserContent::Text(msg.content.to_string()),
+                    name: None,
+                },
             });
         }
     } else if !opts.prompt.is_empty() {
-        messages.push(ChatMessage {
-            role: "user".to_string(),
-            content: serde_json::json!(opts.prompt),
+        messages.push(ChatCompletionMessageParam::User {
+            content: UserContent::Text(opts.prompt.to_string()),
+            name: None,
         });
     }
 
     let tools = if !opts.tools.is_empty() {
-        serde_json::from_str::<Vec<ToolDef>>(&opts.tools).ok()
+        serde_json::from_str::<Vec<OpenAITool>>(&opts.tools)
+            .ok()
+            .map(|ts| ts.into_iter().collect())
     } else {
         None
     };
 
     let max_tokens = if opts.tokens > 0 {
-        Some(opts.tokens)
+        Some(opts.tokens as i64)
     } else {
-        Some(DEFAULT_MAX_TOKENS)
+        Some(DEFAULT_MAX_TOKENS as i64)
     };
-    let seed = if opts.seed > 0 { Some(opts.seed) } else { None };
+    let seed = if opts.seed > 0 { Some(opts.seed as i64) } else { None };
     let stop = if !opts.stop_prompts.is_empty() {
-        Some(opts.stop_prompts.clone())
+        Some(Stop::Multiple(opts.stop_prompts.clone()))
     } else {
         None
     };
 
-    let logprobs = if opts.logprobs > 0 {
-        Some(opts.logprobs)
-    } else {
-        None
-    };
-    let top_logprobs = if opts.top_logprobs > 0 {
-        Some(opts.top_logprobs)
-    } else {
-        None
-    };
+    let mut req = ChatCompletionRequest::new(opts.model_identity.clone(), messages);
 
-    ChatCompletionRequest {
-        model: opts.model_identity.clone(),
-        messages,
-        tools,
-        stream: Some(stream),
-        max_tokens,
-        temperature: temp(),
-        top_p: top_p(),
-        top_k: top_k(),
-        stop,
-        seed,
-        presence_penalty: pres_pen(),
-        frequency_penalty: freq_pen(),
-        min_p: min_p(),
-        logprobs,
-        top_logprobs,
+    // Builder methods (set fields non-None)
+    if let Some(t) = temp() {
+        req = req.temperature(t);
     }
+    if let Some(tp) = top_p() {
+        req = req.top_p(tp);
+    }
+    if let Some(s) = stop {
+        req = req.stop(s);
+    }
+    if let Some(s) = seed {
+        req = req.seed(s);
+    }
+    if let Some(m) = max_tokens {
+        req = req.max_completion_tokens(m);
+    }
+
+    // Fields without builder methods — set directly
+    req.stream = Some(stream);
+    if let Some(p) = pres_pen() {
+        req.presence_penalty = Some(p);
+    }
+    if let Some(f) = freq_pen() {
+        req.frequency_penalty = Some(f);
+    }
+    req.logprobs = (opts.logprobs > 0).then(|| true);
+    req.top_logprobs = (opts.top_logprobs > 0).then(|| opts.top_logprobs as u8);
+    req.tools = tools;
+
+    req
 }
 
 /// Default media marker for multimodal inputs.

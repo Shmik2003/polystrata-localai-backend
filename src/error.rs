@@ -131,7 +131,9 @@ impl From<openai_oxide::OpenAIError> for BridgeError {
                 type_,
                 code,
             },
-            openai_oxide::OpenAIError::RequestError(e) => BridgeError::HttpRequest(e),
+            openai_oxide::OpenAIError::RequestError(e) => {
+                BridgeError::SSEParseError(e.to_string())
+            }
             openai_oxide::OpenAIError::JsonError(e) => {
                 BridgeError::SSEParseError(e.to_string())
             }
@@ -173,9 +175,9 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::ToolCallLimit(_) => tonic::Status::invalid_argument(err.to_string()),
             BridgeError::HttpError(_, _) => tonic::Status::internal(err.to_string()),
             BridgeError::OpenAIError { status, message, .. } => {
-                if *status >= 500 {
+                if status >= 500 {
                     tonic::Status::internal(message.clone())
-                } else if *status >= 400 {
+                } else if status >= 400 {
                     tonic::Status::invalid_argument(message.clone())
                 } else {
                     tonic::Status::internal(message.clone())
