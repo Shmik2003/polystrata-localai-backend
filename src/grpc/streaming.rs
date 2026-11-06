@@ -157,18 +157,29 @@ pub(crate) async fn predict_stream_impl(
                             Vec::new();
                         if let Some(tool_calls) = &delta.tool_calls {
                             for (i, tc) in tool_calls.iter().enumerate() {
+                                let tc_id = tc.id.as_deref().unwrap_or("");
+                                let tc_name = tc
+                                    .function
+                                    .as_ref()
+                                    .and_then(|f| f.name.as_deref())
+                                    .unwrap_or("");
+                                let tc_args = tc
+                                    .function
+                                    .as_ref()
+                                    .and_then(|f| f.arguments.as_deref())
+                                    .unwrap_or("");
                                 debug!(
                                     tc_index = i,
-                                    tc_id = %tc.id,
-                                    tc_name = %tc.function.name,
-                                    tc_args_len = tc.function.arguments.len(),
+                                    tc_id = %tc_id,
+                                    tc_name = %tc_name,
+                                    tc_args_len = tc_args.len(),
                                     "Tool call from OpenAI stream"
                                 );
                                 tool_call_deltas.push(backend::ToolCallDelta {
                                     index: i as i32,
-                                    id: tc.id.clone(),
-                                    name: tc.function.name.clone(),
-                                    arguments: tc.function.arguments.clone(),
+                                    id: tc_id.to_string(),
+                                    name: tc_name.to_string(),
+                                    arguments: tc_args.to_string(),
                                 });
                             }
                         }
