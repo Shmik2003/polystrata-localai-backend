@@ -123,7 +123,7 @@ pub(crate) async fn predict_impl(
     drop(metrics);
 
     let reply = if let Some(choice) = response.choices.first() {
-        let content = &choice.message.content;
+        let content = choice.message.content.as_deref().unwrap_or("");
         let mut chat_deltas = Vec::new();
         if let Some(tool_calls) = &choice.message.tool_calls {
             let tool_call_deltas: Vec<backend::ToolCallDelta> = tool_calls
@@ -143,7 +143,7 @@ pub(crate) async fn predict_impl(
             });
         }
         backend::Reply {
-            message: content.clone().into_bytes(),
+            message: content.to_string().into_bytes(),
             tokens: completion_tokens as i32,
             prompt_tokens: prompt_tokens as i32,
             timing_prompt_processing: 0.0,
