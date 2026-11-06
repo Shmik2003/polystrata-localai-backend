@@ -4,7 +4,6 @@ use tonic::{Request, Response, Status};
 
 use super::helpers::build_chat_request;
 use super::BackendServiceImpl;
-use crate::anthropic::{detect_anthropic_format, AnthropicContentBlock};
 use crate::backend;
 use tracing::{debug, error, info, warn};
 
@@ -90,135 +89,76 @@ pub(crate) async fn predict_impl(
         }
         Err(e) => return Err(e.into()),
     };
-    let is_anthropic = detect_anthropic_format(&opts.metadata);
-    info!(is_anthropic = is_anthropic, "Request path selected");
     let start = std::time::Instant::now();
-    let reply = if is_anthropic {
-        // Anthropic path
-        let chat_req = build_chat_request(&opts, false);
-        let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
-        debug!(anthropic_request_model = %anthropic_req.model, "Building Anthropic request");
-
-        let anthropic_resp = match http_client.anthropic_completion(&anthropic_req).await {
-            Ok(r) => {
-                debug!(
-                    response_len = r.content.len(),
-                    stop_reason = %r.stop_reason,
-                    "Anthropic HTTP response received"
-                );
-                r
-            }
-            Err(e) => {
-                error!(error = %e, "Anthropic HTTP request failed");
-                return Err(Status::internal(format!(
-                    "Anthropic HTTP request failed: {}",
-                    e
-                )));
-            }
-        };
-
-        // Convert Anthropic response to gRPC Reply
-        let mut content_parts = Vec::new();
-        for block in &anthropic_resp.content {
-            match block {
-                AnthropicContentBlock::Text { text } => {
-                    content_parts.push(text.clone());
-                }
-                AnthropicContentBlock::ToolUse { name, input, .. } => {
-                    let args_json = serde_json::to_string(&input).unwrap_or_default();
-                    content_parts.push(format!("[TOOL_USE: {} {}]", name, args_json));
-                }
-            }
+    let chat_req = build_chat_request(&opts, false);
+    let response = match http_client.chat_completion(&chat_req).await {
+        Ok(resp) => {
+            debug!(
+                choices_count = resp.choices.len(),
+                prompt_tokens = ?resp.usage.as_ref().map(|u| u.prompt_tokens),
+                completion_tokens = ?resp.usage.as_ref().map(|u| u.completion_tokens),
+                "OpenAI HTTP response received"
+            );
+            resp
         }
-        let content = content_parts.join("");
-        let elapsed = start.elapsed();
-        let elapsed_secs = elapsed.as_secs_f64();
-        // Record metrics for Anthropic path (same as OpenAI path)
-        // Anthropic response doesn't provide token counts, estimate from content length
-        let prompt_tokens = 0u32; // Not available from Anthropic non-streaming response
-        let completion_tokens = content.chars().count() as u32;
-        let mut metrics = service.metrics.lock().await;
-        metrics.record_generation(prompt_tokens, completion_tokens, elapsed_secs);
-        drop(metrics);
+        Err(e) => {
+            error!(error = %e, "OpenAI HTTP request failed");
+            return Err(Status::internal(format!("HTTP request failed: {}", e)));
+        }
+    };
+    let elapsed = start.elapsed();
+    let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+    let prompt_tokens = response
+        .usage
+        .as_ref()
+        .map(|u| u.prompt_tokens)
+        .unwrap_or(0);
+    let completion_tokens = response
+        .usage
+        .as_ref()
+        .map(|u| u.completion_tokens)
+        .unwrap_or(0);
+    let mut metrics = service.metrics.lock().await;
+    metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
+    drop(metrics);
+
+    let reply = if let Some(choice) = response.choices.first() {
+        let content = &choice.message.content;
+        let mut chat_deltas = Vec::new();
+        if let Some(tool_calls) = &choice.message.tool_calls {
+            let tool_call_deltas: Vec<backend::ToolCallDelta> = tool_calls
+                .iter()
+                .enumerate()
+                .map(|(i, tc)| backend::ToolCallDelta {
+                    index: i as i32,
+                    id: tc.id.clone(),
+                    name: tc.function.name.clone(),
+                    arguments: tc.function.arguments.clone(),
+                })
+                .collect();
+            chat_deltas.push(backend::ChatDelta {
+                content: String::new(),
+                reasoning_content: String::new(),
+                tool_calls: tool_call_deltas,
+            });
+        }
         backend::Reply {
-            message: content.into_bytes(),
-            tokens: 0,
-            prompt_tokens: 0,
+            message: content.clone().into_bytes(),
+            tokens: completion_tokens as i32,
+            prompt_tokens: prompt_tokens as i32,
             timing_prompt_processing: 0.0,
-            timing_token_generation: elapsed_secs * 1000.0,
+            timing_token_generation: elapsed_ms,
+            chat_deltas,
             ..Default::default()
         }
     } else {
-        let chat_req = build_chat_request(&opts, false);
-        let response = match http_client.chat_completion(&chat_req).await {
-            Ok(resp) => {
-                debug!(
-                    choices_count = resp.choices.len(),
-                    prompt_tokens = ?resp.usage.as_ref().map(|u| u.prompt_tokens),
-                    completion_tokens = ?resp.usage.as_ref().map(|u| u.completion_tokens),
-                    "OpenAI HTTP response received"
-                );
-                resp
-            }
-            Err(e) => {
-                error!(error = %e, "OpenAI HTTP request failed");
-                return Err(Status::internal(format!("HTTP request failed: {}", e)));
-            }
-        };
-        let elapsed = start.elapsed();
-        let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
-        let prompt_tokens = response
-            .usage
-            .as_ref()
-            .map(|u| u.prompt_tokens)
-            .unwrap_or(0);
-        let completion_tokens = response
-            .usage
-            .as_ref()
-            .map(|u| u.completion_tokens)
-            .unwrap_or(0);
-        let mut metrics = service.metrics.lock().await;
-        metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
-        drop(metrics);
-
-        if let Some(choice) = response.choices.first() {
-            let content = &choice.message.content;
-            let mut chat_deltas = Vec::new();
-            if let Some(tool_calls) = &choice.message.tool_calls {
-                let tool_call_deltas: Vec<backend::ToolCallDelta> = tool_calls
-                    .iter()
-                    .enumerate()
-                    .map(|(i, tc)| backend::ToolCallDelta {
-                        index: i as i32,
-                        id: tc.id.clone(),
-                        name: tc.function.name.clone(),
-                        arguments: tc.function.arguments.clone(),
-                    })
-                    .collect();
-                chat_deltas.push(backend::ChatDelta {
-                    content: String::new(),
-                    reasoning_content: String::new(),
-                    tool_calls: tool_call_deltas,
-                });
-            }
-            backend::Reply {
-                message: content.clone().into_bytes(),
-                tokens: completion_tokens as i32,
-                prompt_tokens: prompt_tokens as i32,
-                timing_prompt_processing: 0.0,
-                timing_token_generation: elapsed_ms,
-                chat_deltas,
-                ..Default::default()
-            }
-        } else {
-            backend::Reply {
-                message: Vec::new(),
-                tokens: 0,
-                prompt_tokens: 0,
-                timing_prompt_processing: 0.0,
-                timing_token_generation: elapsed_ms,
-                ..Default::default()
-            }
+        backend::Reply {
+            message: Vec::new(),
+            tokens: 0,
+            prompt_tokens: 0,
+            timing_prompt_processing: 0.0,
+            timing_token_generation: elapsed_ms,
+            ..Default::default()
         }
     };
 

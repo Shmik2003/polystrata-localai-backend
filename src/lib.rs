@@ -11,7 +11,6 @@
 
 #![allow(clippy::result_large_err)]
 
-pub mod anthropic;
 pub mod backend;
 pub mod error;
 pub mod grpc;

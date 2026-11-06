@@ -10,9 +10,7 @@ use tonic::{Request, Response, Status};
 
 use super::helpers::{build_chat_request, SSE_CHANNEL_SIZE};
 use super::BackendServiceImpl;
-use crate::anthropic::detect_anthropic_format;
 use crate::backend;
-use crate::http_client::AnthropicStreamChunk;
 use tracing::{debug, error, info, warn};
 
 /// Generate a placeholder stream type that always yields Pending.
@@ -113,12 +111,6 @@ pub(crate) async fn predict_stream_impl(
     }
 
     let http_client = manager.get_http_client().await?;
-    let is_anthropic = detect_anthropic_format(&opts.metadata);
-    info!(
-        model = %opts.model_identity,
-        is_anthropic = is_anthropic,
-        "Streaming prediction started"
-    );
     let start = std::time::Instant::now();
     drop(manager);
     let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
@@ -126,194 +118,106 @@ pub(crate) async fn predict_stream_impl(
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
-        if is_anthropic {
-            let chat_req = build_chat_request(&opts, true);
-            let anthropic_req = crate::anthropic::build_anthropic_request(&chat_req);
-            let mut stream_rx = match http_client
-                .anthropic_completion_stream(&anthropic_req)
-                .await
-            {
-                Ok(rx) => rx,
-                Err(e) => {
-                    error!(error = %e, "Anthropic HTTP request failed");
-                    let _ = tx_guard
-                        .send(Err(Status::internal(format!(
-                            "Anthropic HTTP request failed: {}",
-                            e
-                        ))))
-                        .await;
-                    return;
+        let chat_req = build_chat_request(&opts, true);
+        let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
+            Ok(rx) => rx,
+            Err(e) => {
+                error!(error = %e, "OpenAI HTTP request failed");
+                let _ = tx_guard
+                    .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
+                    .await;
+                return;
+            }
+        };
+        let mut total_completion_tokens = 0i32;
+        let mut total_prompt_tokens = 0i32;
+        loop {
+            let chunk_result = tokio::select! {
+                chunk = stream_rx.recv() => chunk,
+                _ = tx_guard.closed() => {
+                    info!(total_chunks = chunk_count, "OpenAI stream cancelled by client");
+                    break;
                 }
             };
-            loop {
-                let chunk_result = tokio::select! {
-                    chunk = stream_rx.recv() => chunk,
-                    _ = tx_guard.closed() => {
-                        info!(total_chunks = chunk_count, "Anthropic stream cancelled by client");
-                        break;
+            match chunk_result {
+                Some(Ok(chunk)) => {
+                    if let Some(usage) = &chunk.usage {
+                        total_prompt_tokens = usage.prompt_tokens as i32;
+                        total_completion_tokens = usage.completion_tokens as i32;
                     }
-                };
-                match chunk_result {
-                    Some(Ok(chunk)) => match chunk {
-                        AnthropicStreamChunk::TextDelta { text } => {
-                            if !text.is_empty() {
-                                let reply = backend::Reply {
-                                    message: text.into_bytes(),
-                                    tokens: 0,
-                                    prompt_tokens: 0,
-                                    timing_prompt_processing: prompt_processing_ms,
-                                    timing_token_generation: start.elapsed().as_secs_f64() * 1000.0
-                                        - prompt_processing_ms,
-                                    ..Default::default()
-                                };
-                                if tx_guard.send(Ok(reply)).await.is_err() {
-                                    break;
-                                }
-                                chunk_count += 1;
-                                if chunk_count % 100 == 0 {
-                                    debug!(chunk_count, "Anthropic stream progress (100 chunks)");
-                                }
+                    for choice in &chunk.choices {
+                        let delta = &choice.delta;
+
+                        // Build a single ChatDelta per chunk that contains all
+                        // tool-call deltas.  LocalAI's C++ parser expects one
+                        // ChatDelta per Reply; sending multiple ChatDelta entries
+                        // caused the parser to only surface the first one, making
+                        // subsequent tool calls appear empty.
+                        let mut tool_call_deltas: Vec<backend::ToolCallDelta> =
+                            Vec::new();
+                        if let Some(tool_calls) = &delta.tool_calls {
+                            for (i, tc) in tool_calls.iter().enumerate() {
+                                debug!(
+                                    tc_index = i,
+                                    tc_id = %tc.id,
+                                    tc_name = %tc.function.name,
+                                    tc_args_len = tc.function.arguments.len(),
+                                    "Tool call from OpenAI stream"
+                                );
+                                tool_call_deltas.push(backend::ToolCallDelta {
+                                    index: i as i32,
+                                    id: tc.id.clone(),
+                                    name: tc.function.name.clone(),
+                                    arguments: tc.function.arguments.clone(),
+                                });
                             }
                         }
-                        AnthropicStreamChunk::ToolUseDelta { name, input } => {
-                            let args_json = serde_json::to_string(&input).unwrap_or_default();
-                            let content = format!("[TOOL_USE: {} {}]", name, args_json);
-                            let reply = backend::Reply {
-                                message: content.into_bytes(),
-                                tokens: 0,
-                                prompt_tokens: 0,
-                                timing_prompt_processing: prompt_processing_ms,
-                                timing_token_generation: start.elapsed().as_secs_f64() * 1000.0
-                                    - prompt_processing_ms,
-                                ..Default::default()
-                            };
-                            if tx_guard.send(Ok(reply)).await.is_err() {
-                                break;
-                            }
-                            chunk_count += 1;
-                            if chunk_count % 100 == 0 {
-                                debug!(chunk_count, "Anthropic stream progress (100 chunks)");
-                            }
+
+                        let content = delta.content.clone().unwrap_or_default();
+                        let token_generation_ms = if total_completion_tokens > 0 {
+                            (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
+                        } else {
+                            0.0
+                        };
+                        let reply = backend::Reply {
+                            message: content.clone().into_bytes(),
+                            tokens: 1,
+                            timing_prompt_processing: prompt_processing_ms,
+                            timing_token_generation: token_generation_ms,
+                            chat_deltas: vec![backend::ChatDelta {
+                                content,
+                                reasoning_content: String::new(),
+                                tool_calls: tool_call_deltas,
+                            }],
+                            ..Default::default()
+                        };
+                        if tx_guard.send(Ok(reply)).await.is_err() {
+                            break;
                         }
-                    },
-                    Some(Err(e)) => {
-                        error!(error = %e, chunk_count, "Anthropic stream chunk error");
-                        let _ = tx_guard
-                            .send(Err(Status::internal(format!(
-                                "Anthropic stream error: {}",
-                                e
-                            ))))
-                            .await;
-                        break;
-                    }
-                    None => {
-                        info!(total_chunks = chunk_count, "Anthropic stream completed");
-                        break;
+                        chunk_count += 1;
+                        if chunk_count % 100 == 0 {
+                            debug!(chunk_count, "OpenAI stream progress (100 chunks)");
+                        }
                     }
                 }
-            }
-        } else {
-            let chat_req = build_chat_request(&opts, true);
-            let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
-                Ok(rx) => rx,
-                Err(e) => {
-                    error!(error = %e, "OpenAI HTTP request failed");
+                Some(Err(e)) => {
+                    error!(error = %e, chunk_count, "OpenAI stream chunk error");
                     let _ = tx_guard
-                        .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
+                        .send(Err(Status::internal(format!("Stream error: {}", e))))
                         .await;
-                    return;
+                    break;
                 }
-            };
-            let mut total_completion_tokens = 0i32;
-            let mut total_prompt_tokens = 0i32;
-            loop {
-                let chunk_result = tokio::select! {
-                    chunk = stream_rx.recv() => chunk,
-                    _ = tx_guard.closed() => {
-                        info!(total_chunks = chunk_count, "OpenAI stream cancelled by client");
-                        break;
-                    }
-                };
-                match chunk_result {
-                    Some(Ok(chunk)) => {
-                        if let Some(usage) = &chunk.usage {
-                            total_prompt_tokens = usage.prompt_tokens as i32;
-                            total_completion_tokens = usage.completion_tokens as i32;
-                        }
-                        for choice in &chunk.choices {
-                            let delta = &choice.delta;
-
-                            // Build a single ChatDelta per chunk that contains all
-                            // tool-call deltas.  LocalAI's C++ parser expects one
-                            // ChatDelta per Reply; sending multiple ChatDelta entries
-                            // caused the parser to only surface the first one, making
-                            // subsequent tool calls appear empty.
-                            let mut tool_call_deltas: Vec<backend::ToolCallDelta> =
-                                Vec::new();
-                            if let Some(tool_calls) = &delta.tool_calls {
-                                for (i, tc) in tool_calls.iter().enumerate() {
-                                    debug!(
-                                        tc_index = i,
-                                        tc_id = %tc.id,
-                                        tc_name = %tc.function.name,
-                                        tc_args_len = tc.function.arguments.len(),
-                                        "Tool call from OpenAI stream"
-                                    );
-                                    tool_call_deltas.push(backend::ToolCallDelta {
-                                        index: i as i32,
-                                        id: tc.id.clone(),
-                                        name: tc.function.name.clone(),
-                                        arguments: tc.function.arguments.clone(),
-                                    });
-                                }
-                            }
-
-                            let content = delta.content.clone().unwrap_or_default();
-                            let token_generation_ms = if total_completion_tokens > 0 {
-                                (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
-                            } else {
-                                0.0
-                            };
-                            let reply = backend::Reply {
-                                message: content.clone().into_bytes(),
-                                tokens: 1,
-                                timing_prompt_processing: prompt_processing_ms,
-                                timing_token_generation: token_generation_ms,
-                                chat_deltas: vec![backend::ChatDelta {
-                                    content,
-                                    reasoning_content: String::new(),
-                                    tool_calls: tool_call_deltas,
-                                }],
-                                ..Default::default()
-                            };
-                            if tx_guard.send(Ok(reply)).await.is_err() {
-                                break;
-                            }
-                            chunk_count += 1;
-                            if chunk_count % 100 == 0 {
-                                debug!(chunk_count, "OpenAI stream progress (100 chunks)");
-                            }
-                        }
-                    }
-                    Some(Err(e)) => {
-                        error!(error = %e, chunk_count, "OpenAI stream chunk error");
-                        let _ = tx_guard
-                            .send(Err(Status::internal(format!("Stream error: {}", e))))
-                            .await;
-                        break;
-                    }
-                    None => {
-                        info!(total_chunks = chunk_count, "OpenAI stream completed");
-                        break;
-                    }
+                None => {
+                    info!(total_chunks = chunk_count, "OpenAI stream completed");
+                    break;
                 }
             }
-            let _ = (
-                total_prompt_tokens,
-                total_completion_tokens,
-                start.elapsed(),
-            );
         }
+        let _ = (
+            total_prompt_tokens,
+            total_completion_tokens,
+            start.elapsed(),
+        );
     });
     let stream = ReceiverStream::new(rx);
     drop(tx);
