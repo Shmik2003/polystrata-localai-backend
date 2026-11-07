@@ -16,4 +16,5 @@ pub mod error;
 pub mod grpc;
 pub mod http_client;
 pub mod metrics;
+pub mod openai_extensions;
 pub mod server_manager;
