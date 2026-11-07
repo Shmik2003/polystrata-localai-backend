@@ -2,7 +2,7 @@
 
 use tonic::{Request, Response, Status};
 
-use super::helpers::build_chat_request;
+use super::helpers::build_chat_request_ext;
 use super::BackendServiceImpl;
 use crate::backend;
 use tracing::{debug, error, info, warn};
@@ -90,7 +90,7 @@ pub(crate) async fn predict_impl(
         Err(e) => return Err(e.into()),
     };
     let start = std::time::Instant::now();
-    let chat_req = build_chat_request(&opts, false);
+    let chat_req = build_chat_request_ext(&opts, false);
     let response = match http_client.chat_completion(&chat_req).await {
         Ok(resp) => {
             debug!(
@@ -111,34 +111,47 @@ pub(crate) async fn predict_impl(
     let prompt_tokens = response
         .usage
         .as_ref()
-        .map(|u| u.prompt_tokens.unwrap_or(0) as u32)
+        .map(|u| u.prompt_tokens)
         .unwrap_or(0);
     let completion_tokens = response
         .usage
         .as_ref()
-        .map(|u| u.completion_tokens.unwrap_or(0) as u32)
+        .map(|u| u.completion_tokens)
         .unwrap_or(0);
     let mut metrics = service.metrics.lock().await;
     metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
     drop(metrics);
 
     let reply = if let Some(choice) = response.choices.first() {
-        let content = choice.message.content.as_deref().unwrap_or("");
+        let content = choice.message.content().unwrap_or("");
+        let reasoning = response.reasoning_content().unwrap_or("");
         let mut chat_deltas = Vec::new();
-        if let Some(tool_calls) = &choice.message.tool_calls {
+        if let Some(tool_calls) = choice.message.tool_calls() {
             let tool_call_deltas: Vec<backend::ToolCallDelta> = tool_calls
                 .iter()
                 .enumerate()
-                .map(|(i, tc)| backend::ToolCallDelta {
-                    index: i as i32,
-                    id: tc.id.clone(),
-                    name: tc.function.name.clone(),
-                    arguments: tc.function.arguments.clone(),
+                .map(|(i, tc)| match tc {
+                    async_openai::types::chat::ChatCompletionMessageToolCalls::Function(f) => {
+                        backend::ToolCallDelta {
+                            index: i as i32,
+                            id: f.id.clone(),
+                            name: f.function.name.clone(),
+                            arguments: f.function.arguments.clone(),
+                        }
+                    }
+                    async_openai::types::chat::ChatCompletionMessageToolCalls::Custom(c) => {
+                        backend::ToolCallDelta {
+                            index: i as i32,
+                            id: c.id.clone(),
+                            name: c.custom_tool.name.clone(),
+                            arguments: String::new(),
+                        }
+                    }
                 })
                 .collect();
             chat_deltas.push(backend::ChatDelta {
                 content: String::new(),
-                reasoning_content: String::new(),
+                reasoning_content: reasoning.to_string(),
                 tool_calls: tool_call_deltas,
             });
         }
