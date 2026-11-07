@@ -2,21 +2,29 @@
 //!
 //! Provides `PolyStrataHttpClient` with methods for:
 //! - Non-streaming chat completion (POST `/v1/chat/completions`)
-//! - Streaming chat completion via SSE (via `openai_oxide::SseStream`)
+//! - Streaming chat completion via SSE (via BYOT stream)
 //! - Health checks (GET `/health`)
 //! - Model listing (GET `/v1/models`)
 
 use crate::error::BridgeError;
 use crate::grpc::helpers::SSE_CHANNEL_SIZE;
+use crate::openai_extensions::{
+    ChatCompletionChunkExt,
+    ChatCompletionRequestExt,
+    ChatCompletionResponseExt,
+    ChatCompletionStreamResponseDeltaExt,
+};
+use async_openai::Client;
+use async_openai::config::OpenAIConfig;
 use tokio::sync::mpsc;
 use tracing::{debug, info};
 
 /// HTTP client for PolyStrata server communication.
 ///
-/// Wraps `openai_oxide::OpenAI` for OpenAI-compatible endpoints
+/// Wraps `async_openai::Client<OpenAIConfig>` for OpenAI-compatible endpoints
 /// and `reqwest::Client` for the health check endpoint.
 pub struct PolyStrataHttpClient {
-    openai_client: openai_oxide::OpenAI,
+    openai_client: Client<OpenAIConfig>,
     client: reqwest::Client,
     base_url: String,
 }
@@ -24,12 +32,12 @@ pub struct PolyStrataHttpClient {
 impl PolyStrataHttpClient {
     /// Create a new HTTP client.
     pub fn new(base_url: String) -> Self {
+        let config = OpenAIConfig::new()
+            .with_api_base(format!("{}/v1", &base_url))
+            .with_api_key("");
+
         Self {
-            // Use a dummy API key — PolyStrata server is a proxy that handles auth itself.
-            // openai_client: openai_oxide::OpenAI::new(""),
-            openai_client: openai_oxide::OpenAI::with_config(
-                openai_oxide::config::ClientConfig::new("").base_url(format!("{}/v1", &base_url)),
-            ),
+            openai_client: Client::with_config(config),
             client: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(300))
                 .build()
@@ -58,61 +66,72 @@ impl PolyStrataHttpClient {
     }
 
     /// List available models.
-    pub async fn list_models(&self) -> Result<openai_oxide::types::model::ModelList, BridgeError> {
+    pub async fn list_models(&self) -> Result<async_openai::types::models::ListModelResponse, BridgeError> {
         let resp = self.openai_client.models().list().await?;
         Ok(resp)
     }
 
-    /// Non-streaming chat completion.
+    /// Non-streaming chat completion with reasoning_content support.
+    ///
+    /// Returns a `ChatCompletionResponseExt` which wraps the full response
+    /// and provides `reasoning_content()` from the first choice's message.
     pub async fn chat_completion(
         &self,
-        req: &openai_oxide::types::chat::ChatCompletionRequest,
-    ) -> Result<openai_oxide::types::chat::ChatCompletionResponse, BridgeError> {
+        req: &ChatCompletionRequestExt,
+    ) -> Result<ChatCompletionResponseExt, BridgeError> {
         let url = format!("{}/v1/chat/completions", self.base_url);
         info!(
             url = %url,
-            model = %req.model,
-            messages_count = req.messages.len(),
-            has_tools = req.tools.is_some(),
-            stream = ?req.stream,
-            max_tokens = ?req.max_completion_tokens,
+            model = %req.base.model,
+            messages_count = req.base.messages.len(),
+            has_tools = req.base.tools.is_some(),
+            stream = ?req.base.stream,
+            max_tokens = ?req.base.max_completion_tokens,
             "Chat completion request"
         );
+
+        // Use BYOT method for extended response type
         let resp = self
             .openai_client
             .chat()
-            .completions()
-            .create(req.clone())
+            .create_byot::<ChatCompletionRequestExt, ChatCompletionResponseExt>(req.clone())
             .await?;
+
         debug!(
-            url = %url, model = %resp.model, choices = resp.choices.len(),
-            prompt_tokens = ?resp.usage.as_ref().map(|u| u.prompt_tokens),
-            completion_tokens = ?resp.usage.as_ref().map(|u| u.completion_tokens),
+            url = %url,
+            model = %resp.model,
+            choices = resp.choices.len(),
+            reasoning = ?resp.reasoning_content(),
             "Chat completion response"
         );
         Ok(resp)
     }
 
-    /// Streaming chat completion — returns a channel receiver for SSE chunks.
+    /// Streaming chat completion with reasoning_content support.
+    ///
+    /// Returns a channel receiver for SSE chunks as
+    /// `ChatCompletionStreamResponseDeltaExt` (includes reasoning_content).
+    /// Each chunk from the BYOT stream is parsed and its deltas are forwarded.
     pub async fn chat_completion_stream(
         &self,
-        req: &openai_oxide::types::chat::ChatCompletionRequest,
+        req: &ChatCompletionRequestExt,
     ) -> Result<
-        mpsc::Receiver<Result<openai_oxide::types::chat::ChatCompletionChunk, BridgeError>>,
+        mpsc::Receiver<Result<ChatCompletionStreamResponseDeltaExt, BridgeError>>,
         BridgeError,
     > {
         let url = format!("{}/v1/chat/completions", self.base_url);
         info!(
             url = %url,
-            model = %req.model,
-            messages_count = req.messages.len(),
+            model = %req.base.model,
+            messages_count = req.base.messages.len(),
             "Chat completion stream request"
         );
+
+        // Use BYOT stream method for extended chunk type
         let stream = self
             .openai_client
             .chat()
-            .completions()
-            .create_stream(req.clone())
+            .create_stream_byot::<ChatCompletionRequestExt, ChatCompletionChunkExt>(req.clone())
             .await?;
 
         let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
@@ -122,7 +141,10 @@ impl PolyStrataHttpClient {
             while let Some(event) = stream.next().await {
                 match event {
                     Ok(chunk) => {
-                        let _ = tx.send(Ok(chunk)).await;
+                        // Forward each delta from each choice
+                        for choice in &chunk.choices {
+                            let _ = tx.send(Ok(choice.delta.clone())).await;
+                        }
                     }
                     Err(e) => {
                         let _ = tx.send(Err(BridgeError::from(e))).await;

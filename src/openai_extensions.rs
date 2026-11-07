@@ -16,10 +16,12 @@ use async_openai::types::chat::{
     ChatCompletionRequestMessage,
     ChatCompletionResponseMessage as OpenAIChatCompletionResponseMessage,
     ChatCompletionStreamResponseDelta as OpenAIChatCompletionStreamResponseDelta,
+    ChatCompletionTools as OpenAITool,
+    CompletionUsage,
     CreateChatCompletionRequestArgs,
+    FinishReason,
     Role as OpenAIRole,
     StopConfiguration as OpenAISTop,
-    ChatCompletionTools as OpenAITool,
 };
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +92,83 @@ impl ChatCompletionStreamResponseDeltaExt {
     /// Get reasoning content, if present.
     pub fn reasoning_content(&self) -> Option<&str> {
         self.reasoning_content.as_deref()
+    }
+}
+
+// ============================================================================
+// FULL RESPONSE EXTENSIONS (for BYOT deserialization)
+// ============================================================================
+
+/// Extended ChatChoice with reasoning_content support.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChatChoiceExt {
+    pub index: u32,
+    pub message: ChatCompletionResponseMessageExt,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish_reason: Option<FinishReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logprobs: Option<async_openai::types::chat::ChatChoiceLogprobs>,
+}
+
+/// Extended ChatCompletionResponse with reasoning_content support.
+///
+/// Used as the BYOT deserialization target for non-streaming chat completions.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChatCompletionResponseExt {
+    pub id: String,
+    pub object: String,
+    pub created: u64,
+    pub model: String,
+    pub choices: Vec<ChatChoiceExt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<CompletionUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_fingerprint: Option<String>,
+}
+
+impl ChatCompletionResponseExt {
+    /// Get reasoning content from the first choice's message, if present.
+    pub fn reasoning_content(&self) -> Option<&str> {
+        self.choices.first().and_then(|c| c.message.reasoning_content.as_deref())
+    }
+
+    /// Get the first choice's message with reasoning_content support.
+    pub fn first_message(&self) -> Option<&ChatCompletionResponseMessageExt> {
+        self.choices.first().map(|c| &c.message)
+    }
+}
+
+/// Extended ChatChoiceStream with reasoning_content support.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChatChoiceStreamExt {
+    pub index: u32,
+    pub delta: ChatCompletionStreamResponseDeltaExt,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish_reason: Option<FinishReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logprobs: Option<async_openai::types::chat::ChatChoiceLogprobs>,
+}
+
+/// Extended ChatCompletionChunk with reasoning_content support.
+///
+/// Used as the BYOT deserialization target for streaming chat completions.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChatCompletionChunkExt {
+    pub id: String,
+    pub object: String,
+    pub created: u64,
+    pub model: String,
+    pub choices: Vec<ChatChoiceStreamExt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<CompletionUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_fingerprint: Option<String>,
+}
+
+impl ChatCompletionChunkExt {
+    /// Get reasoning content from the first choice's delta, if present.
+    pub fn reasoning_content(&self) -> Option<&str> {
+        self.choices.first().and_then(|c| c.delta.reasoning_content.as_deref())
     }
 }
 
