@@ -273,9 +273,7 @@ pub fn build_chat_request_ext(
     // Extract thinking/reasoning controls from PredictOptions.Metadata
     let thinking = extract_thinking(&opts.metadata);
 
-    let req = builder
-        .build()
-        .expect("unreachable: CreateChatCompletionRequestArgs::build should not fail for valid inputs");
+    let req = builder.build().unwrap();
 
     ChatCompletionRequestExt {
         base: req,
