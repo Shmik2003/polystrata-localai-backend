@@ -132,7 +132,7 @@ pub struct ChatCompletionRequestExt {
 // CONVERSION HELPERS (PredictOptions → OpenAI request)
 // ============================================================================
 
-use crate::grpc::helpers::{DEFAULT_MAX_TOKENS, MAX_TOOL_CALLS};
+use crate::grpc::helpers::DEFAULT_MAX_TOKENS;
 
 /// Build a ChatCompletionRequestExt from PredictOptions.
 ///
@@ -232,7 +232,7 @@ pub fn build_chat_request_ext(
     };
 
     let mut builder = CreateChatCompletionRequestArgs::default();
-    let mut builder = builder.model(opts.model_identity.clone());
+    let builder = builder.model(opts.model_identity.clone());
     let mut builder = builder.messages(messages);
 
     // Builder methods (set fields non-None)
@@ -275,7 +275,7 @@ pub fn build_chat_request_ext(
 
     let req = builder
         .build()
-        .expect("failed to build chat completion request");
+        .expect("unreachable: CreateChatCompletionRequestArgs::build should not fail for valid inputs");
 
     ChatCompletionRequestExt {
         base: req,
