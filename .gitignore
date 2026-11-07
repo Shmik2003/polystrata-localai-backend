@@ -14,3 +14,4 @@ strata-badprompt-*
 !*.example
 .DS_Store
 target/
+.worktrees/
