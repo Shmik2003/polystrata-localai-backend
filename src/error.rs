@@ -116,31 +116,33 @@ impl From<std::io::Error> for BridgeError {
     }
 }
 
-impl From<openai_oxide::OpenAIError> for BridgeError {
-    fn from(err: openai_oxide::OpenAIError) -> Self {
+impl From<async_openai::error::OpenAIError> for BridgeError {
+    fn from(err: async_openai::error::OpenAIError) -> Self {
         match err {
-            openai_oxide::OpenAIError::ApiError {
-                status,
-                message,
-                type_,
-                code,
-                ..
-            } => BridgeError::OpenAIError {
-                status,
-                message,
-                type_,
-                code,
-            },
-            openai_oxide::OpenAIError::RequestError(e) => {
+            async_openai::error::OpenAIError::ApiError(api_err) => {
+                BridgeError::OpenAIError {
+                    status: api_err.status_code.as_u16(),
+                    message: api_err.api_error.message,
+                    type_: api_err.api_error.r#type,
+                    code: api_err.api_error.code,
+                }
+            }
+            async_openai::error::OpenAIError::Reqwest(e) => {
                 BridgeError::SSEParseError(e.to_string())
             }
-            openai_oxide::OpenAIError::JsonError(e) => {
+            async_openai::error::OpenAIError::JSONDeserialize(e, _) => {
                 BridgeError::SSEParseError(e.to_string())
             }
-            openai_oxide::OpenAIError::StreamError(msg) => {
+            async_openai::error::OpenAIError::StreamError(e) => {
+                BridgeError::SSEParseError(e.to_string())
+            }
+            async_openai::error::OpenAIError::FileSaveError(msg) => {
                 BridgeError::SSEParseError(msg)
             }
-            openai_oxide::OpenAIError::InvalidArgument(msg) => {
+            async_openai::error::OpenAIError::FileReadError(msg) => {
+                BridgeError::SSEParseError(msg)
+            }
+            async_openai::error::OpenAIError::InvalidArgument(msg) => {
                 BridgeError::SSEParseError(msg)
             }
         }
