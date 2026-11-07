@@ -1,10 +1,10 @@
 //! Helper functions: build_chat_request, model family inference, tool format.
 
 use crate::backend;
+use openai_oxide::types::chat::Tool as OpenAITool;
 use openai_oxide::types::chat::{
     ChatCompletionMessageParam, ChatCompletionRequest, Stop, UserContent,
 };
-use openai_oxide::types::chat::Tool as OpenAITool;
 
 /// Build a ChatCompletionRequest from PredictOptions.
 ///
@@ -80,7 +80,11 @@ pub fn build_chat_request(opts: &backend::PredictOptions, stream: bool) -> ChatC
     } else {
         Some(DEFAULT_MAX_TOKENS as i64)
     };
-    let seed = if opts.seed > 0 { Some(opts.seed as i64) } else { None };
+    let seed = if opts.seed > 0 {
+        Some(opts.seed as i64)
+    } else {
+        None
+    };
     let stop = if !opts.stop_prompts.is_empty() {
         Some(Stop::Multiple(opts.stop_prompts.clone()))
     } else {
@@ -125,13 +129,13 @@ pub fn build_chat_request(opts: &backend::PredictOptions, stream: bool) -> ChatC
 pub const IMAGE_PAD: &str = "<|image|>";
 
 /// Default maximum number of tokens to generate when not specified.
-pub const DEFAULT_MAX_TOKENS: i32 = 10240;
+pub const DEFAULT_MAX_TOKENS: i32 = 102400;
 
 /// Maximum number of tool calls allowed per prediction request.
 pub const MAX_TOOL_CALLS: u32 = 64;
 
 /// Size of the SSE channel for streaming responses.
-pub const SSE_CHANNEL_SIZE: usize = 10240;
+pub const SSE_CHANNEL_SIZE: usize = 102400;
 
 /// Infer model family from a config file name.
 pub fn infer_model_family(config_file: &str) -> String {

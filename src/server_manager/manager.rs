@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tracing::{debug, error, info, warn};
 
 use super::config_builder::TokenDirStatus;
-use crate::error::BridgeError;
+use crate::{error::BridgeError, http_client};
 
 pub struct ServerManager {
     models: HashMap<String, super::config::ServerConfig>,
@@ -363,11 +363,9 @@ impl ServerManager {
     }
 
     #[must_use = "must await to handle potential errors"]
-    pub async fn get_http_client(
-        &self,
-    ) -> Result<crate::http_client::PolyStrataHttpClient, BridgeError> {
+    pub async fn get_http_client(&self) -> Result<http_client::PolyStrataHttpClient, BridgeError> {
         match &self.active_server {
-            Some((_, handle)) => Ok(crate::http_client::PolyStrataHttpClient::new(
+            Some((_, handle)) => Ok(http_client::PolyStrataHttpClient::new(
                 handle.api_url.clone(),
             )),
             None => Err(BridgeError::ModelNotLoaded(
@@ -444,11 +442,7 @@ impl ServerManager {
 
             // Wait for exit notification from the watcher task.
             if let Some(ref mut rx) = inner_handle.exit_rx {
-                let _ = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    rx.recv(),
-                )
-                .await;
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(30), rx.recv()).await;
             }
         } else {
             debug!(

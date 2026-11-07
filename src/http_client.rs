@@ -6,9 +6,9 @@
 //! - Health checks (GET `/health`)
 //! - Model listing (GET `/v1/models`)
 
-use tokio::sync::mpsc;
 use crate::error::BridgeError;
 use crate::grpc::helpers::SSE_CHANNEL_SIZE;
+use tokio::sync::mpsc;
 use tracing::{debug, info};
 
 /// HTTP client for PolyStrata server communication.
@@ -26,7 +26,10 @@ impl PolyStrataHttpClient {
     pub fn new(base_url: String) -> Self {
         Self {
             // Use a dummy API key — PolyStrata server is a proxy that handles auth itself.
-            openai_client: openai_oxide::OpenAI::new("dummy"),
+            // openai_client: openai_oxide::OpenAI::new(""),
+            openai_client: openai_oxide::OpenAI::with_config(
+                openai_oxide::config::ClientConfig::new("").base_url(format!("{}/v1", &base_url)),
+            ),
             client: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(300))
                 .build()
@@ -75,7 +78,12 @@ impl PolyStrataHttpClient {
             max_tokens = ?req.max_completion_tokens,
             "Chat completion request"
         );
-        let resp = self.openai_client.chat().completions().create(req.clone()).await?;
+        let resp = self
+            .openai_client
+            .chat()
+            .completions()
+            .create(req.clone())
+            .await?;
         debug!(
             url = %url, model = %resp.model, choices = resp.choices.len(),
             prompt_tokens = ?resp.usage.as_ref().map(|u| u.prompt_tokens),
@@ -89,7 +97,10 @@ impl PolyStrataHttpClient {
     pub async fn chat_completion_stream(
         &self,
         req: &openai_oxide::types::chat::ChatCompletionRequest,
-    ) -> Result<mpsc::Receiver<Result<openai_oxide::types::chat::ChatCompletionChunk, BridgeError>>, BridgeError> {
+    ) -> Result<
+        mpsc::Receiver<Result<openai_oxide::types::chat::ChatCompletionChunk, BridgeError>>,
+        BridgeError,
+    > {
         let url = format!("{}/v1/chat/completions", self.base_url);
         info!(
             url = %url,
@@ -97,7 +108,12 @@ impl PolyStrataHttpClient {
             messages_count = req.messages.len(),
             "Chat completion stream request"
         );
-        let stream = self.openai_client.chat().completions().create_stream(req.clone()).await?;
+        let stream = self
+            .openai_client
+            .chat()
+            .completions()
+            .create_stream(req.clone())
+            .await?;
 
         let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
         tokio::spawn(async move {
