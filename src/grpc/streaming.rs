@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
 
-use super::helpers::{build_chat_request, SSE_CHANNEL_SIZE};
+use super::helpers::{build_chat_request_ext, SSE_CHANNEL_SIZE};
 use super::BackendServiceImpl;
 use crate::backend;
 use tracing::{debug, error, info, warn};
@@ -118,7 +118,7 @@ pub(crate) async fn predict_stream_impl(
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
-        let chat_req = build_chat_request(&opts, true);
+        let chat_req = build_chat_request_ext(&opts, true);
         let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
             Ok(rx) => rx,
             Err(e) => {
@@ -129,86 +129,74 @@ pub(crate) async fn predict_stream_impl(
                 return;
             }
         };
-        let mut total_completion_tokens = 0i32;
-        let mut total_prompt_tokens = 0i32;
         loop {
-            let chunk_result = tokio::select! {
-                chunk = stream_rx.recv() => chunk,
+            let delta_result = tokio::select! {
+                delta = stream_rx.recv() => delta,
                 _ = tx_guard.closed() => {
                     info!(total_chunks = chunk_count, "OpenAI stream cancelled by client");
                     break;
                 }
             };
-            match chunk_result {
-                Some(Ok(chunk)) => {
-                    if let Some(usage) = &chunk.usage {
-                        total_prompt_tokens = usage.prompt_tokens.unwrap_or(0) as i32;
-                        total_completion_tokens = usage.completion_tokens.unwrap_or(0) as i32;
+            match delta_result {
+                Some(Ok(delta)) => {
+                    let content = delta.content().unwrap_or("").to_string();
+                    let reasoning = delta.reasoning_content().unwrap_or("").to_string();
+
+                    // Build a single ChatDelta per chunk that contains all
+                    // tool-call deltas.  LocalAI's C++ parser expects one
+                    // ChatDelta per Reply; sending multiple ChatDelta entries
+                    // caused the parser to only surface the first one, making
+                    // subsequent tool calls appear empty.
+                    let mut tool_call_deltas: Vec<backend::ToolCallDelta> =
+                        Vec::new();
+                    if let Some(tool_calls) = delta.tool_calls() {
+                        for (i, tc) in tool_calls.iter().enumerate() {
+                            let tc_id = tc.id.as_deref().unwrap_or("");
+                            let tc_name = tc
+                                .function
+                                .as_ref()
+                                .and_then(|f| f.name.as_deref())
+                                .unwrap_or("");
+                            let tc_args = tc
+                                .function
+                                .as_ref()
+                                .and_then(|f| f.arguments.as_deref())
+                                .unwrap_or("");
+                            debug!(
+                                tc_index = i,
+                                tc_id = %tc_id,
+                                tc_name = %tc_name,
+                                tc_args_len = tc_args.len(),
+                                "Tool call from OpenAI stream"
+                            );
+                            tool_call_deltas.push(backend::ToolCallDelta {
+                                index: i as i32,
+                                id: tc_id.to_string(),
+                                name: tc_name.to_string(),
+                                arguments: tc_args.to_string(),
+                            });
+                        }
                     }
-                    for choice in &chunk.choices {
-                        let delta = &choice.delta;
 
-                        // Build a single ChatDelta per chunk that contains all
-                        // tool-call deltas.  LocalAI's C++ parser expects one
-                        // ChatDelta per Reply; sending multiple ChatDelta entries
-                        // caused the parser to only surface the first one, making
-                        // subsequent tool calls appear empty.
-                        let mut tool_call_deltas: Vec<backend::ToolCallDelta> =
-                            Vec::new();
-                        if let Some(tool_calls) = &delta.tool_calls {
-                            for (i, tc) in tool_calls.iter().enumerate() {
-                                let tc_id = tc.id.as_deref().unwrap_or("");
-                                let tc_name = tc
-                                    .function
-                                    .as_ref()
-                                    .and_then(|f| f.name.as_deref())
-                                    .unwrap_or("");
-                                let tc_args = tc
-                                    .function
-                                    .as_ref()
-                                    .and_then(|f| f.arguments.as_deref())
-                                    .unwrap_or("");
-                                debug!(
-                                    tc_index = i,
-                                    tc_id = %tc_id,
-                                    tc_name = %tc_name,
-                                    tc_args_len = tc_args.len(),
-                                    "Tool call from OpenAI stream"
-                                );
-                                tool_call_deltas.push(backend::ToolCallDelta {
-                                    index: i as i32,
-                                    id: tc_id.to_string(),
-                                    name: tc_name.to_string(),
-                                    arguments: tc_args.to_string(),
-                                });
-                            }
-                        }
-
-                        let content = delta.content.clone().unwrap_or_default();
-                        let token_generation_ms = if total_completion_tokens > 0 {
-                            (start.elapsed().as_secs_f64() - prompt_processing_ms) * 1000.0
-                        } else {
-                            0.0
-                        };
-                        let reply = backend::Reply {
-                            message: content.clone().into_bytes(),
-                            tokens: 1,
-                            timing_prompt_processing: prompt_processing_ms,
-                            timing_token_generation: token_generation_ms,
-                            chat_deltas: vec![backend::ChatDelta {
-                                content,
-                                reasoning_content: String::new(),
-                                tool_calls: tool_call_deltas,
-                            }],
-                            ..Default::default()
-                        };
-                        if tx_guard.send(Ok(reply)).await.is_err() {
-                            break;
-                        }
-                        chunk_count += 1;
-                        if chunk_count % 100 == 0 {
-                            debug!(chunk_count, "OpenAI stream progress (100 chunks)");
-                        }
+                    let token_generation_ms = start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
+                    let reply = backend::Reply {
+                        message: content.clone().into_bytes(),
+                        tokens: 1,
+                        timing_prompt_processing: prompt_processing_ms,
+                        timing_token_generation: token_generation_ms,
+                        chat_deltas: vec![backend::ChatDelta {
+                            content,
+                            reasoning_content: reasoning,
+                            tool_calls: tool_call_deltas,
+                        }],
+                        ..Default::default()
+                    };
+                    if tx_guard.send(Ok(reply)).await.is_err() {
+                        break;
+                    }
+                    chunk_count += 1;
+                    if chunk_count % 100 == 0 {
+                        debug!(chunk_count, "OpenAI stream progress (100 chunks)");
                     }
                 }
                 Some(Err(e)) => {
@@ -224,11 +212,6 @@ pub(crate) async fn predict_stream_impl(
                 }
             }
         }
-        let _ = (
-            total_prompt_tokens,
-            total_completion_tokens,
-            start.elapsed(),
-        );
     });
     let stream = ReceiverStream::new(rx);
     drop(tx);
