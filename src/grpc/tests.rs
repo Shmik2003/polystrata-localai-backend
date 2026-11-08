@@ -3,24 +3,12 @@
 use crate::backend;
 use crate::backend::backend_server::Backend;
 use crate::server_manager::ServerManager;
-use openai_oxide::types::chat::{DeltaFunctionCall, DeltaToolCall};
+use async_openai::types::chat::{
+    ChatCompletionMessageToolCallChunk, FunctionCallStream, FunctionType, StopConfiguration,
+};
 use tonic::Request;
 
 use super::*;
-
-/// Compare f64 values that may have f32→f64 precision loss.
-/// Proto fields are f32; when cast to f64 they retain f32 precision,
-/// which differs from the literal f64 value. Round to 6 decimal places.
-fn assert_option_f64_eq(left: Option<f64>, right: Option<f64>) {
-    let round6 = |v: f64| (v * 1_000_000.0).round() / 1_000_000.0;
-    match (left, right) {
-        (Some(l), Some(r)) => {
-            assert_eq!(round6(l), round6(r), "f64 values differ beyond f32 precision");
-        }
-        (None, None) => {}
-        (l, r) => panic!("Option mismatch: left={l:?}, right={r:?}"),
-    }
-}
 
 fn make_server_manager() -> ServerManager {
     // Models are registered on demand via register_and_load()
@@ -136,7 +124,7 @@ async fn predict_stream_no_server() {
 }
 
 // ============================================================================
-// build_chat_request parameter handling
+// build_chat_request_ext parameter handling
 // ============================================================================
 
 #[test]
@@ -146,8 +134,8 @@ fn build_chat_request_forwards_frequency_penalty() {
         frequency_penalty: 0.5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.frequency_penalty, Some(0.5));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.frequency_penalty, Some(0.5f32));
 }
 
 #[test]
@@ -157,15 +145,15 @@ fn build_chat_request_zero_frequency_penalty_is_none() {
         frequency_penalty: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.frequency_penalty, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.frequency_penalty, None);
 }
 
 // min_p is a LocalAI-specific parameter not supported by the OpenAI API
 // and has been removed from the request builder
 
 // ============================================================================
-// Additional build_chat_request parameter handling
+// Additional build_chat_request_ext parameter handling
 // ============================================================================
 
 #[test]
@@ -177,10 +165,10 @@ fn build_chat_request_forwards_all_sampling_params() {
         presence_penalty: 0.3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_option_f64_eq(req.temperature, Some(0.7));
-    assert_option_f64_eq(req.top_p, Some(0.9));
-    assert_option_f64_eq(req.presence_penalty, Some(0.3));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.temperature, Some(0.7f32));
+    assert_eq!(req.base.top_p, Some(0.9f32));
+    assert_eq!(req.base.presence_penalty, Some(0.3f32));
 }
 
 #[test]
@@ -190,8 +178,8 @@ fn build_chat_request_zero_temperature_is_none() {
         temperature: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.temperature, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.temperature, None);
 }
 
 #[test]
@@ -201,8 +189,8 @@ fn build_chat_request_zero_top_p_is_none() {
         top_p: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.top_p, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.top_p, None);
 }
 
 #[test]
@@ -218,30 +206,32 @@ fn build_chat_request_zero_penalty_is_none() {
         presence_penalty: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.presence_penalty, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.presence_penalty, None);
 }
 
 #[test]
+#[allow(deprecated)]
 fn build_chat_request_forwards_seed() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
         seed: 42,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.seed, Some(42));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.seed, Some(42_i64));
 }
 
 #[test]
+#[allow(deprecated)]
 fn build_chat_request_zero_seed_is_none() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
         seed: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.seed, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.seed, None);
 }
 
 #[test]
@@ -251,9 +241,9 @@ fn build_chat_request_forwards_stop_prompts() {
         stop_prompts: vec!["STOP".to_string(), "END".to_string()],
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    // Stop::Multiple contains the vector; check via pattern match (Stop lacks PartialEq)
-    assert!(matches!(req.stop, Some(openai_oxide::types::chat::Stop::Multiple(ref v)) if v == &vec!["STOP".to_string(), "END".to_string()]));
+    let req = build_chat_request_ext(&opts, false);
+    // StopConfiguration::StringArray contains the vector; check via pattern match
+    assert!(matches!(req.base.stop, Some(StopConfiguration::StringArray(ref v)) if v == &vec!["STOP".to_string(), "END".to_string()]));
 }
 
 #[test]
@@ -263,8 +253,8 @@ fn build_chat_request_empty_stop_prompts_is_none() {
         stop_prompts: vec![],
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert!(req.stop.is_none());
+    let req = build_chat_request_ext(&opts, false);
+    assert!(req.base.stop.is_none());
 }
 
 #[test]
@@ -274,8 +264,8 @@ fn build_chat_request_forwards_tokens() {
         tokens: 512,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.max_completion_tokens, Some(512));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.max_completion_tokens, Some(512));
 }
 
 #[test]
@@ -285,8 +275,8 @@ fn build_chat_request_zero_tokens_defaults_10240() {
         tokens: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.max_completion_tokens, Some(10240));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.max_completion_tokens, Some(102400));
 }
 
 // ============================================================================
@@ -299,8 +289,8 @@ fn build_chat_request_uses_presence_penalty_from_opts() {
         presence_penalty: 0.4,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_option_f64_eq(req.presence_penalty, Some(0.4));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.presence_penalty, Some(0.4f32));
 }
 
 #[test]
@@ -309,8 +299,8 @@ fn build_chat_request_presence_penalty_zero_is_none() {
         presence_penalty: 0.0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.presence_penalty, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.presence_penalty, None);
 }
 
 #[test]
@@ -322,8 +312,8 @@ fn build_chat_request_presence_penalty_overrides_penalty_field() {
         presence_penalty: 0.3, // field 18 — should be used
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_option_f64_eq(req.presence_penalty, Some(0.3));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.presence_penalty, Some(0.3f32));
 }
 
 // ============================================================================
@@ -336,8 +326,8 @@ fn build_chat_request_negative_presence_penalty() {
         presence_penalty: -0.5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_option_f64_eq(req.presence_penalty, Some(-0.5));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.presence_penalty, Some(-0.5f32));
 }
 
 #[test]
@@ -346,8 +336,8 @@ fn build_chat_request_negative_frequency_penalty() {
         frequency_penalty: -0.3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_option_f64_eq(req.frequency_penalty, Some(-0.3));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.frequency_penalty, Some(-0.3f32));
 }
 
 #[test]
@@ -357,9 +347,9 @@ fn build_chat_request_both_negative_penalties() {
         frequency_penalty: -0.3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_option_f64_eq(req.presence_penalty, Some(-0.5));
-    assert_option_f64_eq(req.frequency_penalty, Some(-0.3));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.presence_penalty, Some(-0.5f32));
+    assert_eq!(req.base.frequency_penalty, Some(-0.3f32));
 }
 
 // ============================================================================
@@ -373,9 +363,9 @@ fn build_chat_request_forwards_logprobs() {
         logprobs: 3,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    // logprobs is a bool in openai_types: Some(true) when logprobs > 0
-    assert_eq!(req.logprobs, Some(true));
+    let req = build_chat_request_ext(&opts, false);
+    // logprobs is a bool: Some(true) when logprobs > 0
+    assert_eq!(req.base.logprobs, Some(true));
 }
 
 #[test]
@@ -385,8 +375,8 @@ fn build_chat_request_zero_logprobs_is_none() {
         logprobs: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.logprobs, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.logprobs, None);
 }
 
 #[test]
@@ -396,8 +386,8 @@ fn build_chat_request_forwards_top_logprobs() {
         top_logprobs: 5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.top_logprobs, Some(5));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.top_logprobs, Some(5));
 }
 
 #[test]
@@ -407,8 +397,8 @@ fn build_chat_request_zero_top_logprobs_is_none() {
         top_logprobs: 0,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.top_logprobs, None);
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.top_logprobs, None);
 }
 
 #[test]
@@ -419,10 +409,10 @@ fn build_chat_request_forwards_both_logprobs_fields() {
         top_logprobs: 5,
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    // logprobs is a bool in openai_types: Some(true) when logprobs > 0
-    assert_eq!(req.logprobs, Some(true));
-    assert_eq!(req.top_logprobs, Some(5));
+    let req = build_chat_request_ext(&opts, false);
+    // logprobs is a bool: Some(true) when logprobs > 0
+    assert_eq!(req.base.logprobs, Some(true));
+    assert_eq!(req.base.top_logprobs, Some(5));
 }
 
 // ============================================================================
@@ -437,20 +427,20 @@ fn streaming_tool_call_delta_uses_correct_index() {
     // index matching its position in the tool_calls array (0, 1, 2…).
 
     let tool_calls = [
-        DeltaToolCall {
+        ChatCompletionMessageToolCallChunk {
             index: 0,
             id: Some("call_1".to_string()),
-            type_: Some("function".to_string()),
-            function: Some(DeltaFunctionCall {
+            r#type: Some(FunctionType::Function),
+            function: Some(FunctionCallStream {
                 name: Some("tool_one".to_string()),
                 arguments: Some(r#"{"a":1}"#.to_string()),
             }),
         },
-        DeltaToolCall {
+        ChatCompletionMessageToolCallChunk {
             index: 1,
             id: Some("call_2".to_string()),
-            type_: Some("function".to_string()),
-            function: Some(DeltaFunctionCall {
+            r#type: Some(FunctionType::Function),
+            function: Some(FunctionCallStream {
                 name: Some("tool_two".to_string()),
                 arguments: Some(r#"{"b":2}"#.to_string()),
             }),
@@ -484,7 +474,7 @@ fn streaming_tool_call_delta_uses_correct_index() {
 }
 
 // ============================================================================
-// build_chat_request stream parameter
+// build_chat_request_ext stream parameter
 // ============================================================================
 
 #[test]
@@ -493,8 +483,8 @@ fn build_chat_request_stream_true_sets_stream_some_true() {
         prompt: "test".to_string(),
         ..Default::default()
     };
-    let req = build_chat_request(&opts, true);
-    assert_eq!(req.stream, Some(true));
+    let req = build_chat_request_ext(&opts, true);
+    assert_eq!(req.base.stream, Some(true));
 }
 
 #[test]
@@ -503,8 +493,8 @@ fn build_chat_request_stream_false_sets_stream_some_false() {
         prompt: "test".to_string(),
         ..Default::default()
     };
-    let req = build_chat_request(&opts, false);
-    assert_eq!(req.stream, Some(false));
+    let req = build_chat_request_ext(&opts, false);
+    assert_eq!(req.base.stream, Some(false));
 }
 
 #[test]
@@ -518,10 +508,10 @@ fn build_chat_request_stream_flag_respected() {
     };
 
     // Non-streaming call
-    let non_streaming_req = build_chat_request(&opts, false);
-    assert_eq!(non_streaming_req.stream, Some(false));
+    let non_streaming_req = build_chat_request_ext(&opts, false);
+    assert_eq!(non_streaming_req.base.stream, Some(false));
 
     // Streaming call
-    let streaming_req = build_chat_request(&opts, true);
-    assert_eq!(streaming_req.stream, Some(true));
+    let streaming_req = build_chat_request_ext(&opts, true);
+    assert_eq!(streaming_req.base.stream, Some(true));
 }
