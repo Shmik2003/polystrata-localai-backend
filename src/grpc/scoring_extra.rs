@@ -2,9 +2,16 @@
 
 use tonic::{Request, Response, Status};
 
-use openai_oxide::types::chat::{
-    ChatCompletionMessageParam, ChatCompletionRequest, Stop, UserContent,
+use async_openai::types::chat::{
+    ChatCompletionRequestAssistantMessage,
+    ChatCompletionRequestAssistantMessageContent,
+    ChatCompletionRequestMessage,
+    ChatCompletionRequestUserMessage,
+    ChatCompletionRequestUserMessageContent,
+    CreateChatCompletionRequestArgs,
+    StopConfiguration,
 };
+use crate::openai_extensions::ChatCompletionRequestExt;
 
 use super::helpers::{create_tool_format, infer_model_family, IMAGE_PAD};
 use super::BackendServiceImpl;
@@ -21,25 +28,31 @@ pub(crate) async fn score_impl(
 
     let mut candidates = Vec::new();
     for candidate in &opts.candidates {
-        let chat_req = ChatCompletionRequest::new(
-            opts.model_identity.clone(),
-            vec![
-                ChatCompletionMessageParam::User {
-                    content: UserContent::Text(opts.prompt.clone()),
-                    name: None,
-                },
-                ChatCompletionMessageParam::Assistant {
-                    content: Some(candidate.clone()),
-                    name: None,
-                    tool_calls: None,
-                    refusal: None,
-                },
-            ],
-        )
-        .max_completion_tokens(1)
-        .temperature(0.0)
-        .stop(Stop::Single("</tool_call>".to_string()))
-        .seed(0);
+        let messages: Vec<ChatCompletionRequestMessage> = vec![
+            ChatCompletionRequestUserMessage {
+                content: ChatCompletionRequestUserMessageContent::Text(opts.prompt.clone()),
+                ..Default::default()
+            }
+            .into(),
+            ChatCompletionRequestAssistantMessage {
+                content: Some(ChatCompletionRequestAssistantMessageContent::Text(candidate.clone())),
+                ..Default::default()
+            }
+            .into(),
+        ];
+
+        let chat_req = ChatCompletionRequestExt {
+            base: CreateChatCompletionRequestArgs::default()
+                .model(opts.model_identity.clone())
+                .messages(messages)
+                .max_completion_tokens(1_u32)
+                .stop(StopConfiguration::String("</tool_call>".to_string()))
+                .seed(0_i64)
+                .build()
+                .unwrap(),
+            thinking: None,
+        };
+
         let resp = match http_client.chat_completion(&chat_req).await {
             Ok(r) => r,
             Err(e) => {
@@ -58,7 +71,7 @@ pub(crate) async fn score_impl(
             if let Some(ref lp) = choice.logprobs {
                 if let Some(ref content) = lp.content {
                     if let Some(first) = content.first() {
-                        first.logprob
+                        first.logprob as f64
                     } else {
                         f64::NEG_INFINITY
                     }
