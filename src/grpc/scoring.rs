@@ -4,9 +4,16 @@ use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
 use crate::backend;
-use openai_oxide::types::chat::{
-    ChatCompletionMessageParam, ChatCompletionRequest, Stop, UserContent,
+use async_openai::types::chat::{
+    ChatCompletionRequestMessage,
+    ChatCompletionRequestSystemMessage,
+    ChatCompletionRequestSystemMessageContent,
+    ChatCompletionRequestUserMessage,
+    ChatCompletionRequestUserMessageContent,
+    CreateChatCompletionRequestArgs,
+    StopConfiguration,
 };
+use crate::openai_extensions::ChatCompletionRequestExt;
 use tracing::{debug, error, info, warn};
 
 pub(crate) async fn embedding_impl(
@@ -136,28 +143,35 @@ pub(crate) async fn rerank_impl(
     for (idx, doc) in opts.documents.iter().enumerate() {
         debug!(doc_index = idx, doc_len = doc.len(), "Processing rerank document");
 
-        let chat_req = ChatCompletionRequest::new(
-            opts.model_identity.clone(),
-            vec![
-                ChatCompletionMessageParam::System {
-                    content: "You are a relevance scorer. Rate how relevant the document is to the query. Respond with only a JSON object like {\"score\": 0.85} where score is a number from 0.0 to 1.0.".to_string(),
-                    name: None,
-                },
-                ChatCompletionMessageParam::User {
-                    content: UserContent::Text(format!(
-                        "Query: {}\nDocument: {}\nRate relevance on a scale from 0.0 to 1.0. Respond with only a JSON object like {{\"score\": 0.85}}.",
-                        opts.query, doc
-                    )),
-                    name: None,
-                },
-            ],
-        )
-        .max_completion_tokens(64)
-        .temperature(0.0)
-        .stop(Stop::Single("```".to_string()))
-        .seed(0);
+        let messages: Vec<ChatCompletionRequestMessage> = vec![
+            ChatCompletionRequestSystemMessage {
+                content: ChatCompletionRequestSystemMessageContent::Text(
+                    "You are a relevance scorer. Rate how relevant the document is to the query. Respond with only a JSON object like {\"score\": 0.85} where score is a number from 0.0 to 1.0.".to_string(),
+                ),
+                ..Default::default()
+            }
+            .into(),
+            ChatCompletionRequestUserMessage {
+                content: ChatCompletionRequestUserMessageContent::Text(format!(
+                    "Query: {}\nDocument: {}\nRate relevance on a scale from 0.0 to 1.0. Respond with only a JSON object like {{\"score\": 0.85}}.",
+                    opts.query, doc
+                )),
+                ..Default::default()
+            }
+            .into(),
+        ];
 
-        let chat_req = chat_req;
+        let chat_req = ChatCompletionRequestExt {
+            base: CreateChatCompletionRequestArgs::default()
+                .model(opts.model_identity.clone())
+                .messages(messages)
+                .max_completion_tokens(64_u32)
+                .stop(StopConfiguration::String("```".to_string()))
+                .seed(0_i64)
+                .build()
+                .unwrap(),
+            thinking: None,
+        };
 
         let resp = match http_client.chat_completion(&chat_req).await {
             Ok(r) => r,
@@ -168,15 +182,14 @@ pub(crate) async fn rerank_impl(
         };
 
         if let Some(usage) = &resp.usage {
-            total_tokens += usage.total_tokens.unwrap_or(0) as i32;
-            prompt_tokens += usage.prompt_tokens.unwrap_or(0) as i32;
+            total_tokens += usage.total_tokens as i32;
+            prompt_tokens += usage.prompt_tokens as i32;
         }
 
         let score = if let Some(choice) = resp.choices.first() {
             let json_str = choice
                 .message
-                .content
-                .as_deref()
+                .content()
                 .unwrap_or("")
                 .trim()
                 .strip_prefix("```")
@@ -184,8 +197,7 @@ pub(crate) async fn rerank_impl(
                 .unwrap_or_else(|| {
                     choice
                         .message
-                        .content
-                        .as_deref()
+                        .content()
                         .unwrap_or("")
                 })
                 .trim()
@@ -193,8 +205,7 @@ pub(crate) async fn rerank_impl(
                 .unwrap_or_else(|| {
                     choice
                         .message
-                        .content
-                        .as_deref()
+                        .content()
                         .unwrap_or("")
                 })
                 .trim();
