@@ -276,7 +276,7 @@ fn build_chat_request_zero_tokens_defaults_10240() {
         ..Default::default()
     };
     let req = build_chat_request_ext(&opts, false);
-    assert_eq!(req.base.max_completion_tokens, Some(102400));
+    assert_eq!(req.base.max_completion_tokens, Some(10240));
 }
 
 // ============================================================================

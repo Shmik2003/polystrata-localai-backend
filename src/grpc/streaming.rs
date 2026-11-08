@@ -8,8 +8,8 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
 
-use super::helpers::{build_chat_request_ext, SSE_CHANNEL_SIZE};
 use super::BackendServiceImpl;
+use super::helpers::{SSE_CHANNEL_SIZE, build_chat_request_ext};
 use crate::backend;
 use tracing::{debug, error, info, warn};
 
@@ -90,14 +90,10 @@ pub(crate) async fn predict_stream_impl(
         let status_msg = if let Some(signal) = exit_info.signal {
             format!(
                 "PolyStrata server killed by signal {} (exit code {})",
-                signal,
-                exit_info.exit_code
+                signal, exit_info.exit_code
             )
         } else {
-            format!(
-                "PolyStrata server exited with code {}",
-                exit_info.exit_code
-            )
+            format!("PolyStrata server exited with code {}", exit_info.exit_code)
         };
         drop(manager);
         warn!(
@@ -145,8 +141,7 @@ pub(crate) async fn predict_stream_impl(
                     // ChatDelta per Reply; sending multiple ChatDelta entries
                     // caused the parser to only surface the first one, making
                     // subsequent tool calls appear empty.
-                    let mut tool_call_deltas: Vec<backend::ToolCallDelta> =
-                        Vec::new();
+                    let mut tool_call_deltas: Vec<backend::ToolCallDelta> = Vec::new();
                     if let Some(tool_calls) = delta.tool_calls() {
                         for (i, tc) in tool_calls.iter().enumerate() {
                             let tc_id = tc.id.as_deref().unwrap_or("");
@@ -176,7 +171,8 @@ pub(crate) async fn predict_stream_impl(
                         }
                     }
 
-                    let token_generation_ms = start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
+                    let token_generation_ms =
+                        start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
                     let reply = backend::Reply {
                         message: content.clone().into_bytes(),
                         tokens: 1,

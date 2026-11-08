@@ -116,8 +116,14 @@ pub fn build_polystrata_config(
     options: &HashMap<String, String>,
 ) -> serde_json::Value {
     let is_native = config.engine_type == "strata";
-    let ignore_batch = options.get("ignore_batch").map(|v| v == "true").unwrap_or(false);
-    let share_webui = options.get("share_webui").map(|v| v == "true").unwrap_or(false);
+    let ignore_batch = options
+        .get("ignore_batch")
+        .map(|v| v == "true")
+        .unwrap_or(false);
+    let share_webui = options
+        .get("share_webui")
+        .map(|v| v == "true")
+        .unwrap_or(false);
     let engine_host = if share_webui {
         "0.0.0.0".to_string()
     } else {
@@ -236,12 +242,25 @@ pub fn build_polystrata_config(
                 .unwrap_or_default()
         })),
     );
-    config_json.insert("model_name".to_string(), serde_json::json!(extract_model_name(&config.model_name)));
-    config_json.insert("display_name".to_string(), serde_json::json!(extract_model_name(&config.model_name)));
-    config_json.insert("log".to_string(), serde_json::json!(config.log_path.clone().unwrap_or_default()));
-    config_json.insert("lib_dirs".to_string(), serde_json::json!(config.lib_dirs.clone()));
+    config_json.insert(
+        "model_name".to_string(),
+        serde_json::json!(extract_model_name(&config.model_name)),
+    );
+    config_json.insert(
+        "display_name".to_string(),
+        serde_json::json!(extract_model_name(&config.model_name)),
+    );
+    config_json.insert(
+        "log".to_string(),
+        serde_json::json!(config.log_path.clone().unwrap_or_default()),
+    );
+    config_json.insert(
+        "lib_dirs".to_string(),
+        serde_json::json!(config.lib_dirs.clone()),
+    );
     config_json.insert("port".to_string(), serde_json::json!(config.port));
     config_json.insert("host".to_string(), serde_json::json!(engine_host));
+    config_json.insert("fit_max_tokens".to_string(), serde_json::json!(true));
     config_json.insert("gpu".to_string(), serde_json::json!(config.gpu_id));
     config_json.insert("env".to_string(), serde_json::json!(config.env.clone()));
     config_json.insert("vision".to_string(), serde_json::json!(config.vision));
@@ -595,9 +614,9 @@ mod tests {
             server_script: "serve/server.py".to_string(),
         };
         let json = build_polystrata_config(&config, &options);
-        let budget = json.get("reasoning_budget_tokens").expect(
-            "reasoning_budget_tokens should be present in the config JSON",
-        );
+        let budget = json
+            .get("reasoning_budget_tokens")
+            .expect("reasoning_budget_tokens should be present in the config JSON");
         assert_eq!(budget.as_i64(), Some(512));
     }
 

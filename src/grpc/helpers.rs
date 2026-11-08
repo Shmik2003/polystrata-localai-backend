@@ -9,7 +9,10 @@ use crate::openai_extensions::ChatCompletionRequestExt;
 /// and produce None in the request (relying on server-side defaults).
 /// This function delegates to build_chat_request_ext() from openai_extensions.rs
 /// for the actual construction logic.
-pub fn build_chat_request_ext(opts: &backend::PredictOptions, stream: bool) -> ChatCompletionRequestExt {
+pub fn build_chat_request_ext(
+    opts: &backend::PredictOptions,
+    stream: bool,
+) -> ChatCompletionRequestExt {
     crate::openai_extensions::build_chat_request_ext(opts, stream)
 }
 
@@ -17,13 +20,13 @@ pub fn build_chat_request_ext(opts: &backend::PredictOptions, stream: bool) -> C
 pub const IMAGE_PAD: &str = "<|image|>";
 
 /// Default maximum number of tokens to generate when not specified.
-pub const DEFAULT_MAX_TOKENS: i32 = 102400;
+pub const DEFAULT_MAX_TOKENS: i32 = 1024000;
 
 /// Maximum number of tool calls allowed per prediction request.
 pub const MAX_TOOL_CALLS: u32 = 64;
 
 /// Size of the SSE channel for streaming responses.
-pub const SSE_CHANNEL_SIZE: usize = 102400;
+pub const SSE_CHANNEL_SIZE: usize = 1024000;
 
 /// Infer model family from a config file name.
 pub fn infer_model_family(config_file: &str) -> String {

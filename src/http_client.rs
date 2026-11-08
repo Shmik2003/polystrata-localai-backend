@@ -9,9 +9,7 @@
 use crate::error::BridgeError;
 use crate::grpc::helpers::SSE_CHANNEL_SIZE;
 use crate::openai_extensions::{
-    ChatCompletionChunkExt,
-    ChatCompletionRequestExt,
-    ChatCompletionResponseExt,
+    ChatCompletionChunkExt, ChatCompletionRequestExt, ChatCompletionResponseExt,
     ChatCompletionStreamResponseDeltaExt,
 };
 use async_openai::Client;
@@ -66,7 +64,9 @@ impl PolyStrataHttpClient {
     }
 
     /// List available models.
-    pub async fn list_models(&self) -> Result<async_openai::types::models::ListModelResponse, BridgeError> {
+    pub async fn list_models(
+        &self,
+    ) -> Result<async_openai::types::models::ListModelResponse, BridgeError> {
         let resp = self.openai_client.models().list().await?;
         Ok(resp)
     }
