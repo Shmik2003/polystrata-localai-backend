@@ -225,28 +225,28 @@ pub fn build_chat_request_ext(
 ) -> ChatCompletionRequestExt {
     let temp = || -> Option<f32> {
         if opts.temperature > 0.0 {
-            Some(opts.temperature as f32)
+            Some(opts.temperature)
         } else {
             None
         }
     };
     let top_p = || -> Option<f32> {
         if opts.top_p > 0.0 {
-            Some(opts.top_p as f32)
+            Some(opts.top_p)
         } else {
             None
         }
     };
     let pres_pen = || -> Option<f32> {
         if opts.presence_penalty != 0.0 {
-            Some(opts.presence_penalty as f32)
+            Some(opts.presence_penalty)
         } else {
             None
         }
     };
     let freq_pen = || -> Option<f32> {
         if opts.frequency_penalty != 0.0 {
-            Some(opts.frequency_penalty as f32)
+            Some(opts.frequency_penalty)
         } else {
             None
         }

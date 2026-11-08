@@ -33,7 +33,7 @@ impl PolyStrataHttpClient {
     /// Create a new HTTP client.
     pub fn new(base_url: String) -> Self {
         let config = OpenAIConfig::new()
-            .with_api_base(format!("{}/v1", &base_url))
+            .with_api_base(format!("{}/v1", base_url))
             .with_api_key("");
 
         Self {

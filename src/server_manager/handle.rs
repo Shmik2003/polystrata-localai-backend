@@ -53,6 +53,7 @@ pub struct ServerHandle {
     pub(super) exit_rx: Option<mpsc::UnboundedReceiver<ExitInfo>>,
 
     /// Exit notification channel sender.
+    #[expect(dead_code)]
     pub(super) exit_tx: Option<mpsc::UnboundedSender<ExitInfo>>,
 
     /// Broadcast channel for exit notifications (multi-consumer).

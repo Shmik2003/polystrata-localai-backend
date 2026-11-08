@@ -459,7 +459,7 @@ fn streaming_tool_call_delta_uses_correct_index() {
         })
         .collect();
 
-    let chat_deltas = vec![crate::backend::ChatDelta {
+    let chat_deltas = [crate::backend::ChatDelta {
         content: String::new(),
         reasoning_content: String::new(),
         tool_calls: tool_call_deltas,

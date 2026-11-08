@@ -71,19 +71,19 @@ pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), Bridg
         warn!("cwd '{}' does not exist (engine may fail to start)", cwd);
     }
 
-    if let Some(ref tokenizer) = config.tokenizer {
-        if !Path::new(tokenizer).exists() {
-            warn!("tokenizer path '{}' does not exist", tokenizer);
-        }
+    if let Some(ref tokenizer) = config.tokenizer
+        && !Path::new(tokenizer).exists()
+    {
+        warn!("tokenizer path '{}' does not exist", tokenizer);
     }
 
-    if let Some(ref expert_profile) = config.expert_profile {
-        if !Path::new(expert_profile).exists() {
-            warn!(
-                expert_profile = %expert_profile,
-                "expert_profile path does not exist (may be auto-created by engine)"
-            );
-        }
+    if let Some(ref expert_profile) = config.expert_profile
+        && !Path::new(expert_profile).exists()
+    {
+        warn!(
+            expert_profile = %expert_profile,
+            "expert_profile path does not exist (may be auto-created by engine)"
+        );
     }
 
     if !Path::new(&config.engine).exists() {
@@ -251,15 +251,14 @@ pub fn build_polystrata_config(
     // #123: reasoning_budget_tokens as a model-level default.
     // When present in options (positive integer), included in the config
     // so the PolyStrata server applies it to every request.
-    if let Some(raw) = options.get("reasoning_budget_tokens") {
-        if let Ok(budget) = raw.parse::<i64>() {
-            if budget > 0 {
-                config_json.insert(
-                    "reasoning_budget_tokens".to_string(),
-                    serde_json::json!(budget),
-                );
-            }
-        }
+    if let Some(raw) = options.get("reasoning_budget_tokens")
+        && let Ok(budget) = raw.parse::<i64>()
+        && budget > 0
+    {
+        config_json.insert(
+            "reasoning_budget_tokens".to_string(),
+            serde_json::json!(budget),
+        );
     }
 
     serde_json::Value::Object(config_json)

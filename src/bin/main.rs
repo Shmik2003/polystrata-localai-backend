@@ -142,10 +142,10 @@ async fn main() {
                                     warn!(error = %e, health_url = %health_url, "Failed to parse health response");
                                     HealthResponse { loaded: false }
                                 });
-                                if body.loaded {
-                                    if check_count % 60 == 0 {
-                                        debug!(health_url = %health_url, "Health check passed (periodic)");
-                                    }
+                                if body.loaded
+                                    && check_count.is_multiple_of(60)
+                                {
+                                    debug!(health_url = %health_url, "Health check passed (periodic)");
                                 }
                             }
                             Ok(_) => {

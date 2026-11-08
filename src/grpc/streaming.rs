@@ -71,43 +71,41 @@ pub(crate) async fn predict_stream_impl(
 ) -> Result<Response<PredictStreamStreamReal>, Status> {
     let opts = request.into_inner();
     use super::helpers::MAX_TOOL_CALLS;
-    if !opts.tools.is_empty() {
-        if let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools) {
-            if let Some(tools_arr) = tools_val.as_array() {
-                if tools_arr.len() as u32 > MAX_TOOL_CALLS {
-                    return Err(Status::invalid_argument(format!(
-                        "Tool call limit exceeded (max 8): {}",
-                        tools_arr.len()
-                    )));
-                }
-            }
-        }
+    if !opts.tools.is_empty()
+        && let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools)
+        && let Some(tools_arr) = tools_val.as_array()
+        && tools_arr.len() as u32 > MAX_TOOL_CALLS
+    {
+        return Err(Status::invalid_argument(format!(
+            "Tool call limit exceeded (max 8): {}",
+            tools_arr.len()
+        )));
     }
 
     // Check if the server has crashed (exit code captured by watcher task)
     let manager = service.server_manager.lock().await;
-    if let Some(exit_info) = manager.get_server_crash_info().await {
-        if !exit_info.was_clean {
-            let status_msg = if let Some(signal) = exit_info.signal {
-                format!(
-                    "PolyStrata server killed by signal {} (exit code {})",
-                    signal,
-                    exit_info.exit_code
-                )
-            } else {
-                format!(
-                    "PolyStrata server exited with code {}",
-                    exit_info.exit_code
-                )
-            };
-            drop(manager);
-            warn!(
-                exit_code = exit_info.exit_code,
-                signal = ?exit_info.signal,
-                "Server crashed. Returning UNAVAILABLE to LocalAI (streaming)."
-            );
-            return Err(Status::unavailable(status_msg));
-        }
+    if let Some(exit_info) = manager.get_server_crash_info().await
+        && !exit_info.was_clean
+    {
+        let status_msg = if let Some(signal) = exit_info.signal {
+            format!(
+                "PolyStrata server killed by signal {} (exit code {})",
+                signal,
+                exit_info.exit_code
+            )
+        } else {
+            format!(
+                "PolyStrata server exited with code {}",
+                exit_info.exit_code
+            )
+        };
+        drop(manager);
+        warn!(
+            exit_code = exit_info.exit_code,
+            signal = ?exit_info.signal,
+            "Server crashed. Returning UNAVAILABLE to LocalAI (streaming)."
+        );
+        return Err(Status::unavailable(status_msg));
     }
 
     let http_client = manager.get_http_client().await?;
@@ -195,7 +193,7 @@ pub(crate) async fn predict_stream_impl(
                         break;
                     }
                     chunk_count += 1;
-                    if chunk_count % 100 == 0 {
+                    if chunk_count.is_multiple_of(100) {
                         debug!(chunk_count, "OpenAI stream progress (100 chunks)");
                     }
                 }

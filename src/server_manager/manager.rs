@@ -128,7 +128,7 @@ impl ServerManager {
                 if matches!(status, TokenDirStatus::Created) {
                     super::config_builder::extract_tokenizer_from_gguf(
                         &opts.model_file,
-                        &target_dir.to_string_lossy().as_ref(),
+                        target_dir.to_string_lossy().as_ref(),
                     )
                     .await?;
                 }
@@ -220,10 +220,10 @@ impl ServerManager {
 
         self.models
             .insert(config.model_name.clone(), config.clone());
-        if let Some((current_name, _)) = &self.active_server {
-            if current_name != model_name {
-                self.unload_model().await?;
-            }
+        if let Some((current_name, _)) = &self.active_server
+            && current_name != model_name
+        {
+            self.unload_model().await?;
         }
         let handle = super::handle::ServerHandle::spawn(&config).await?;
         self.active_server = Some((config.model_name.clone(), Arc::new(handle)));
@@ -344,10 +344,10 @@ impl ServerManager {
         &self,
         model_name: &str,
     ) -> Result<Arc<super::handle::ServerHandle>, BridgeError> {
-        if let Some((name, handle)) = &self.active_server {
-            if name == model_name {
-                return Ok(handle.clone());
-            }
+        if let Some((name, handle)) = &self.active_server
+            && name == model_name
+        {
+            return Ok(handle.clone());
         }
         Err(BridgeError::ModelNotLoaded(model_name.to_string()))
     }
@@ -531,7 +531,7 @@ mod tests {
         assert!(!expected_ep
             .to_string_lossy()
             .to_string()
-            .ends_with(format!("/strata-test-model-file.gguf/expert_profile").as_str()));
+            .ends_with("/strata-test-model-file.gguf/expert_profile"));
 
         // Cleanup
         let _ = std::fs::remove_file(&tmp_file);
