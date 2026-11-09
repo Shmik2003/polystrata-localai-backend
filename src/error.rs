@@ -102,6 +102,29 @@ pub enum BridgeError {
     /// HTTP request error (network, timeout, etc.).
     #[error("HTTP request error: {0}")]
     HttpRequest(#[source] reqwest::Error),
+
+    /// Internal/genai error.
+    #[error("Internal error: {0}")]
+    Internal(String),
+}
+
+impl BridgeError {
+    /// Convert a genai error into a BridgeError.
+    ///
+    /// genai errors may carry an HTTP status code when the failure
+    /// came from an HTTP response. Extract that for structured error reporting.
+    pub(crate) fn from_genai(err: genai::Error) -> Self {
+        if let Some(status) = err.status() {
+            BridgeError::OpenAIError {
+                status: status.as_u16(),
+                message: err.to_string(),
+                type_: None,
+                code: None,
+            }
+        } else {
+            BridgeError::Internal(format!("genai error: {}", err))
+        }
+    }
 }
 
 impl From<reqwest::Error> for BridgeError {
@@ -165,6 +188,7 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::InvalidOptionsEntry(_) | BridgeError::ConfigValidation(_) => {
                 tonic::Status::invalid_argument(err.to_string())
             }
+            BridgeError::Internal(_) => tonic::Status::internal(err.to_string()),
             BridgeError::ServerCrashRecovery(_)
             | BridgeError::AutoRestartHealthCheckFailed
             | BridgeError::HealthCheck(_)
