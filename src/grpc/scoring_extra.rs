@@ -1,17 +1,7 @@
 //! Scoring RPCs: score, get_metrics, model_metadata.
 
+use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
 use tonic::{Request, Response, Status};
-
-use async_openai::types::chat::{
-    ChatCompletionRequestAssistantMessage,
-    ChatCompletionRequestAssistantMessageContent,
-    ChatCompletionRequestMessage,
-    ChatCompletionRequestUserMessage,
-    ChatCompletionRequestUserMessageContent,
-    CreateChatCompletionRequestArgs,
-    StopConfiguration,
-};
-use crate::openai_extensions::ChatCompletionRequestExt;
 
 use super::helpers::{create_tool_format, infer_model_family, IMAGE_PAD};
 use super::BackendServiceImpl;
@@ -28,32 +18,17 @@ pub(crate) async fn score_impl(
 
     let mut candidates = Vec::new();
     for candidate in &opts.candidates {
-        let messages: Vec<ChatCompletionRequestMessage> = vec![
-            ChatCompletionRequestUserMessage {
-                content: ChatCompletionRequestUserMessageContent::Text(opts.prompt.clone()),
-                ..Default::default()
-            }
-            .into(),
-            ChatCompletionRequestAssistantMessage {
-                content: Some(ChatCompletionRequestAssistantMessageContent::Text(candidate.clone())),
-                ..Default::default()
-            }
-            .into(),
+        let messages: Vec<ChatMessage> = vec![
+            ChatMessage::user(&opts.prompt),
+            ChatMessage::assistant(candidate),
         ];
 
-        let chat_req = ChatCompletionRequestExt {
-            base: CreateChatCompletionRequestArgs::default()
-                .model(opts.model_identity.clone())
-                .messages(messages)
-                .max_completion_tokens(1_u32)
-                .stop(StopConfiguration::String("</tool_call>".to_string()))
-                .seed(0_i64)
-                .build()
-                .unwrap(),
-            thinking: None,
-        };
+        let chat_req = ChatRequest::new(messages);
+        let options = ChatOptions::default()
+            .with_max_tokens(1_u32)
+            .with_seed(0_u64);
 
-        let resp = match http_client.chat_completion(&chat_req).await {
+        let resp = match http_client.exec_chat(&opts.model_identity, chat_req, Some(&options)).await {
             Ok(r) => r,
             Err(e) => {
                 tracing::warn!("Score candidate failed: {}", e);
@@ -67,20 +42,11 @@ pub(crate) async fn score_impl(
             }
         };
 
-        let log_prob = if let Some(choice) = resp.choices.first() {
-            if let Some(ref lp) = choice.logprobs {
-                if let Some(ref content) = lp.content {
-                    if let Some(first) = content.first() {
-                        first.logprob as f64
-                    } else {
-                        f64::NEG_INFINITY
-                    }
-                } else {
-                    f64::NEG_INFINITY
-                }
-            } else {
-                f64::NEG_INFINITY
-            }
+        let log_prob = if let Some(content) = resp.first_text() {
+            // genai doesn't expose logprobs in the same way as OpenAI.
+            // Default to NEG_INFINITY for now.
+            let _ = content;
+            f64::NEG_INFINITY
         } else {
             f64::NEG_INFINITY
         };

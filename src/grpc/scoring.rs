@@ -1,19 +1,10 @@
 //! Scoring RPC helpers: embedding, rerank.
 
+use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
 use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
 use crate::backend;
-use async_openai::types::chat::{
-    ChatCompletionRequestMessage,
-    ChatCompletionRequestSystemMessage,
-    ChatCompletionRequestSystemMessageContent,
-    ChatCompletionRequestUserMessage,
-    ChatCompletionRequestUserMessageContent,
-    CreateChatCompletionRequestArgs,
-    StopConfiguration,
-};
-use crate::openai_extensions::ChatCompletionRequestExt;
 use tracing::{debug, error, info, warn};
 
 pub(crate) async fn embedding_impl(
@@ -143,37 +134,22 @@ pub(crate) async fn rerank_impl(
     for (idx, doc) in opts.documents.iter().enumerate() {
         debug!(doc_index = idx, doc_len = doc.len(), "Processing rerank document");
 
-        let messages: Vec<ChatCompletionRequestMessage> = vec![
-            ChatCompletionRequestSystemMessage {
-                content: ChatCompletionRequestSystemMessageContent::Text(
-                    "You are a relevance scorer. Rate how relevant the document is to the query. Respond with only a JSON object like {\"score\": 0.85} where score is a number from 0.0 to 1.0.".to_string(),
-                ),
-                ..Default::default()
-            }
-            .into(),
-            ChatCompletionRequestUserMessage {
-                content: ChatCompletionRequestUserMessageContent::Text(format!(
-                    "Query: {}\nDocument: {}\nRate relevance on a scale from 0.0 to 1.0. Respond with only a JSON object like {{\"score\": 0.85}}.",
-                    opts.query, doc
-                )),
-                ..Default::default()
-            }
-            .into(),
+        let messages: Vec<ChatMessage> = vec![
+            ChatMessage::system(
+                "You are a relevance scorer. Rate how relevant the document is to the query. Respond with only a JSON object like {\"score\": 0.85} where score is a number from 0.0 to 1.0.",
+            ),
+            ChatMessage::user(format!(
+                "Query: {}\nDocument: {}\nRate relevance on a scale from 0.0 to 1.0. Respond with only a JSON object like {{\"score\": 0.85}}.",
+                opts.query, doc
+            )),
         ];
 
-        let chat_req = ChatCompletionRequestExt {
-            base: CreateChatCompletionRequestArgs::default()
-                .model(opts.model_identity.clone())
-                .messages(messages)
-                .max_completion_tokens(64_u32)
-                .stop(StopConfiguration::String("```".to_string()))
-                .seed(0_i64)
-                .build()
-                .unwrap(),
-            thinking: None,
-        };
+        let chat_req = ChatRequest::new(messages);
+        let options = ChatOptions::default()
+            .with_max_tokens(64_u32)
+            .with_seed(0_u64);
 
-        let resp = match http_client.chat_completion(&chat_req).await {
+        let resp = match http_client.exec_chat(&opts.model_identity, chat_req, Some(&options)).await {
             Ok(r) => r,
             Err(e) => {
                 warn!(doc_index = idx, error = %e, "Rerank document HTTP error, skipping");
@@ -181,33 +157,19 @@ pub(crate) async fn rerank_impl(
             }
         };
 
-        if let Some(usage) = &resp.usage {
-            total_tokens += usage.total_tokens as i32;
-            prompt_tokens += usage.prompt_tokens as i32;
-        }
+        let usage = &resp.usage;
+        total_tokens += usage.total_tokens.unwrap_or(0) as i32;
+        prompt_tokens += usage.prompt_tokens.unwrap_or(0) as i32;
 
-        let score = if let Some(choice) = resp.choices.first() {
-            let json_str = choice
-                .message
-                .content()
-                .unwrap_or("")
+        let score = if let Some(content) = resp.first_text() {
+            let json_str = content
                 .trim()
                 .strip_prefix("```")
                 .and_then(|s| s.strip_prefix("json").or_else(|| s.strip_prefix("JSON")))
-                .unwrap_or_else(|| {
-                    choice
-                        .message
-                        .content()
-                        .unwrap_or("")
-                })
+                .unwrap_or(content)
                 .trim()
                 .strip_suffix("```")
-                .unwrap_or_else(|| {
-                    choice
-                        .message
-                        .content()
-                        .unwrap_or("")
-                })
+                .unwrap_or(content)
                 .trim();
 
             if let Ok(json_obj) = serde_json::from_str::<serde_json::Value>(json_str) {
