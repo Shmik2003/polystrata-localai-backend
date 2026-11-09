@@ -4,7 +4,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use futures::stream::Stream;
-use genai::chat::ChatStreamEvent;
+use genai::chat::ChatStreamEvent::{self, End};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
@@ -115,7 +115,10 @@ pub(crate) async fn predict_stream_impl(
         let mut chunk_count = 0u32;
         let chat_req = build_chat_request(&opts, true, &opts.model_identity);
         let options = build_chat_options(&opts);
-        let mut stream_rx = match http_client.exec_chat_stream(&opts.model_identity, chat_req, Some(&options)).await {
+        let mut stream_rx = match http_client
+            .exec_chat_stream(&opts.model_identity, chat_req, Some(&options))
+            .await
+        {
             Ok(rx) => rx,
             Err(e) => {
                 error!(error = %e, "genai HTTP request failed");
@@ -136,13 +139,6 @@ pub(crate) async fn predict_stream_impl(
             match delta_result {
                 Some(Ok(ChatStreamEvent::Chunk(chunk))) => {
                     let content = chunk.content;
-                    // Build a single ChatDelta per chunk that contains all
-                    // tool-call deltas.  LocalAI's C++ parser expects one
-                    // ChatDelta per Reply; sending multiple ChatDelta entries
-                    // caused the parser to only surface the first one, making
-                    // subsequent tool calls appear empty.
-                    // Note: genai sends text content via Chunk and tool calls
-                    // separately via ToolCallChunk, so tool_calls is empty here.
                     let token_generation_ms =
                         start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
                     let reply = backend::Reply {
@@ -151,7 +147,7 @@ pub(crate) async fn predict_stream_impl(
                         timing_prompt_processing: prompt_processing_ms,
                         timing_token_generation: token_generation_ms,
                         chat_deltas: vec![backend::ChatDelta {
-                            content,
+                            content: content.clone(),
                             reasoning_content: String::new(),
                             tool_calls: Vec::new(),
                         }],
@@ -159,6 +155,8 @@ pub(crate) async fn predict_stream_impl(
                     };
                     if tx_guard.send(Ok(reply)).await.is_err() {
                         break;
+                    } else {
+                        debug!(content = content, "successfully sent reply with chunk")
                     }
                     chunk_count += 1;
                     if chunk_count.is_multiple_of(100) {
@@ -177,7 +175,6 @@ pub(crate) async fn predict_stream_impl(
                         "Tool call from genai stream"
                     );
                     let reply = backend::Reply {
-                        message: Vec::new(),
                         tokens: 1,
                         chat_deltas: vec![backend::ChatDelta {
                             content: String::new(),
@@ -186,15 +183,44 @@ pub(crate) async fn predict_stream_impl(
                                 index: 0,
                                 id: tc_id.to_string(),
                                 name: tc_name.to_string(),
-                                arguments: tc_args,
+                                arguments: tc_args.clone(),
                             }],
                         }],
                         ..Default::default()
                     };
                     if tx_guard.send(Ok(reply)).await.is_err() {
                         break;
+                    } else {
+                        debug!(args = tc_args, "successfully sent reply with tool call")
                     }
                     chunk_count += 1;
+                }
+                Some(Ok(ChatStreamEvent::ReasoningChunk(reasoning))) => {
+                    debug!(reason = &reasoning.content, "Reasoning from genai stream");
+                    let reply = backend::Reply {
+                        message: Vec::new(),
+                        tokens: 1,
+                        chat_deltas: vec![backend::ChatDelta {
+                            content: String::new(),
+                            reasoning_content: reasoning.content.clone(),
+                            tool_calls: Vec::new(),
+                        }],
+                        ..Default::default()
+                    };
+                    if tx_guard.send(Ok(reply)).await.is_err() {
+                        break;
+                    } else {
+                        debug!(
+                            args = reasoning.content,
+                            "successfully sent reply with reasoning"
+                        )
+                    }
+                    chunk_count += 1;
+                }
+                Some(Ok(End(_))) => {
+                    debug!("end event arrived!");
+                    // Ignore non-delta events (Start, ReasoningChunk, ThoughtSignatureChunk,
+                    // End, Heartbeat, etc.)
                 }
                 Some(Ok(_)) => {
                     // Ignore non-delta events (Start, ReasoningChunk, ThoughtSignatureChunk,

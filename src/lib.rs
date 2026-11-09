@@ -15,6 +15,5 @@ pub mod backend;
 pub mod error;
 pub mod genai_client;
 pub mod grpc;
-pub mod http_client;
 pub mod metrics;
 pub mod server_manager;

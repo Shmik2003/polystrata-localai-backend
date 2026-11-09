@@ -4,10 +4,11 @@
 //! and maintains a standalone `reqwest::Client` for health checks and
 //! other non-chat endpoints.
 
-use genai::adapter::AdapterKind;
-use genai::chat::{ChatRequest, ChatResponse, ChatStreamResponse};
 use genai::Client as GenAIClient;
+use genai::adapter::AdapterKind;
+use genai::chat::{ChatRequest, ChatResponse};
 use tokio::sync::mpsc;
+use tracing::debug;
 
 use crate::error::BridgeError;
 
@@ -19,7 +20,6 @@ pub struct PolyStrataGenAIClient {
     genai_client: GenAIClient,
     reqwest_client: reqwest::Client,
     base_url: String,
-    api_base: String,
 }
 
 impl PolyStrataGenAIClient {
@@ -28,15 +28,15 @@ impl PolyStrataGenAIClient {
     /// The `base_url` is the server address (e.g. `http://127.0.0.1:8080`).
     /// The genai client uses `/v1` as the API prefix for OpenAI-compatible endpoints.
     pub fn new(base_url: String) -> Self {
-        let api_base = format!("{}/v1", base_url);
-
+        let api_base = format!("{}/v1/", base_url);
+        debug!(api_base = &api_base, "creating GenAI client");
         let genai_client = GenAIClient::builder()
             .with_adapter_kind(AdapterKind::OpenAI)
             .append_provider_config(
                 AdapterKind::OpenAI,
                 (
-                    genai::webc::Endpoint::from_static(&api_base),
-                    genai::webc::AuthData::from_static(""),
+                    genai::resolver::Endpoint::from_owned(api_base.clone()),
+                    genai::resolver::AuthData::from_single(""),
                 ),
             )
             .build()
@@ -51,7 +51,6 @@ impl PolyStrataGenAIClient {
             genai_client,
             reqwest_client,
             base_url,
-            api_base,
         }
     }
 
@@ -64,8 +63,8 @@ impl PolyStrataGenAIClient {
             .append_provider_config(
                 AdapterKind::OpenAI,
                 (
-                    genai::webc::Endpoint::from_static(&api_base),
-                    genai::webc::AuthData::from_static(""),
+                    genai::resolver::Endpoint::from_owned(api_base.clone()),
+                    genai::resolver::AuthData::from_single(""),
                 ),
             )
             .build()
@@ -75,7 +74,6 @@ impl PolyStrataGenAIClient {
             genai_client,
             reqwest_client: self.reqwest_client.clone(),
             base_url,
-            api_base,
         }
     }
 
@@ -100,7 +98,8 @@ impl PolyStrataGenAIClient {
         model: &str,
         chat_req: ChatRequest,
         options: Option<&genai::chat::ChatOptions>,
-    ) -> Result<mpsc::Receiver<Result<genai::chat::ChatStreamEvent, BridgeError>>, BridgeError> {
+    ) -> Result<mpsc::Receiver<Result<genai::chat::ChatStreamEvent, BridgeError>>, BridgeError>
+    {
         let chat_stream = self
             .genai_client
             .exec_chat_stream(model, chat_req, options)
