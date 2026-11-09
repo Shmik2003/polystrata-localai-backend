@@ -17,7 +17,7 @@ pub mod unimplemented_extra;
 mod tests;
 
 // Re-export core types for backward compatibility.
-pub use helpers::build_chat_request_ext;
+pub use helpers::build_chat_request;
 pub use helpers::IMAGE_PAD;
 pub use server::BackendServiceImpl;
 pub use streaming::PredictStreamStream;
