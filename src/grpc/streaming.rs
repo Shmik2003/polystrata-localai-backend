@@ -4,12 +4,13 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use futures::stream::Stream;
+use genai::chat::ChatStreamEvent;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
-use super::helpers::{SSE_CHANNEL_SIZE, build_chat_request_ext};
+use super::helpers::{SSE_CHANNEL_SIZE, build_chat_options, build_chat_request};
 use crate::backend;
 use tracing::{debug, error, info, warn};
 
@@ -20,7 +21,7 @@ macro_rules! stub_stream {
             _marker: std::marker::PhantomData<$item>,
         }
         impl Stream for $name {
-            type Item = Result<$item, tonic::Status>;
+            type Item = Result<$item, Status>;
             fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
                 Poll::Pending
             }
@@ -64,7 +65,7 @@ pub type PredictStreamStreamReal =
 /// This is the only real streaming type; all other stream types are stubs.
 pub type PredictStreamStream = Pin<Box<dyn Stream<Item = Result<backend::Reply, Status>> + Send>>;
 
-/// SSE streaming chat completion with OpenAI path.
+/// SSE streaming chat completion with genai path.
 pub(crate) async fn predict_stream_impl(
     service: &BackendServiceImpl,
     request: Request<backend::PredictOptions>,
@@ -112,11 +113,12 @@ pub(crate) async fn predict_stream_impl(
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
-        let chat_req = build_chat_request_ext(&opts, true);
-        let mut stream_rx = match http_client.chat_completion_stream(&chat_req).await {
+        let chat_req = build_chat_request(&opts, true, &opts.model_identity);
+        let options = build_chat_options(&opts);
+        let mut stream_rx = match http_client.exec_chat_stream(&opts.model_identity, chat_req, Some(&options)).await {
             Ok(rx) => rx,
             Err(e) => {
-                error!(error = %e, "OpenAI HTTP request failed");
+                error!(error = %e, "genai HTTP request failed");
                 let _ = tx_guard
                     .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
                     .await;
@@ -127,50 +129,20 @@ pub(crate) async fn predict_stream_impl(
             let delta_result = tokio::select! {
                 delta = stream_rx.recv() => delta,
                 _ = tx_guard.closed() => {
-                    info!(total_chunks = chunk_count, "OpenAI stream cancelled by client");
+                    info!(total_chunks = chunk_count, "genai stream cancelled by client");
                     break;
                 }
             };
             match delta_result {
-                Some(Ok(delta)) => {
-                    let content = delta.content().unwrap_or("").to_string();
-                    let reasoning = delta.reasoning_content().unwrap_or("").to_string();
-
+                Some(Ok(ChatStreamEvent::Chunk(chunk))) => {
+                    let content = chunk.content;
                     // Build a single ChatDelta per chunk that contains all
                     // tool-call deltas.  LocalAI's C++ parser expects one
                     // ChatDelta per Reply; sending multiple ChatDelta entries
                     // caused the parser to only surface the first one, making
                     // subsequent tool calls appear empty.
-                    let mut tool_call_deltas: Vec<backend::ToolCallDelta> = Vec::new();
-                    if let Some(tool_calls) = delta.tool_calls() {
-                        for (i, tc) in tool_calls.iter().enumerate() {
-                            let tc_id = tc.id.as_deref().unwrap_or("");
-                            let tc_name = tc
-                                .function
-                                .as_ref()
-                                .and_then(|f| f.name.as_deref())
-                                .unwrap_or("");
-                            let tc_args = tc
-                                .function
-                                .as_ref()
-                                .and_then(|f| f.arguments.as_deref())
-                                .unwrap_or("");
-                            debug!(
-                                tc_index = i,
-                                tc_id = %tc_id,
-                                tc_name = %tc_name,
-                                tc_args_len = tc_args.len(),
-                                "Tool call from OpenAI stream"
-                            );
-                            tool_call_deltas.push(backend::ToolCallDelta {
-                                index: i as i32,
-                                id: tc_id.to_string(),
-                                name: tc_name.to_string(),
-                                arguments: tc_args.to_string(),
-                            });
-                        }
-                    }
-
+                    // Note: genai sends text content via Chunk and tool calls
+                    // separately via ToolCallChunk, so tool_calls is empty here.
                     let token_generation_ms =
                         start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
                     let reply = backend::Reply {
@@ -180,8 +152,8 @@ pub(crate) async fn predict_stream_impl(
                         timing_token_generation: token_generation_ms,
                         chat_deltas: vec![backend::ChatDelta {
                             content,
-                            reasoning_content: reasoning,
-                            tool_calls: tool_call_deltas,
+                            reasoning_content: String::new(),
+                            tool_calls: Vec::new(),
                         }],
                         ..Default::default()
                     };
@@ -190,18 +162,53 @@ pub(crate) async fn predict_stream_impl(
                     }
                     chunk_count += 1;
                     if chunk_count.is_multiple_of(100) {
-                        debug!(chunk_count, "OpenAI stream progress (100 chunks)");
+                        debug!(chunk_count, "genai stream progress (100 chunks)");
                     }
                 }
+                Some(Ok(ChatStreamEvent::ToolCallChunk(tool_chunk))) => {
+                    let tc = &tool_chunk.tool_call;
+                    let tc_id = tc.call_id.as_str();
+                    let tc_name = tc.fn_name.as_str();
+                    let tc_args = serde_json::to_string(&tc.fn_arguments).unwrap_or_default();
+                    debug!(
+                        tc_id = %tc_id,
+                        tc_name = %tc_name,
+                        tc_args_len = tc_args.len(),
+                        "Tool call from genai stream"
+                    );
+                    let reply = backend::Reply {
+                        message: Vec::new(),
+                        tokens: 1,
+                        chat_deltas: vec![backend::ChatDelta {
+                            content: String::new(),
+                            reasoning_content: String::new(),
+                            tool_calls: vec![backend::ToolCallDelta {
+                                index: 0,
+                                id: tc_id.to_string(),
+                                name: tc_name.to_string(),
+                                arguments: tc_args,
+                            }],
+                        }],
+                        ..Default::default()
+                    };
+                    if tx_guard.send(Ok(reply)).await.is_err() {
+                        break;
+                    }
+                    chunk_count += 1;
+                }
+                Some(Ok(_)) => {
+                    // Ignore non-delta events (Start, ReasoningChunk, ThoughtSignatureChunk,
+                    // End, Heartbeat, etc.)
+                }
                 Some(Err(e)) => {
-                    error!(error = %e, chunk_count, "OpenAI stream chunk error");
+                    error!(error = %e, chunk_count, "genai stream chunk error");
                     let _ = tx_guard
                         .send(Err(Status::internal(format!("Stream error: {}", e))))
                         .await;
                     break;
                 }
                 None => {
-                    info!(total_chunks = chunk_count, "OpenAI stream completed");
+                    info!(total_chunks = chunk_count, "genai stream completed");
                     break;
                 }
             }
