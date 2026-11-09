@@ -25,8 +25,8 @@ tempfile = "3"
 thiserror = "1"
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing-appender = "0.2"
-reqwest = { version = "0.12", features = ["json"] }
-async-openai = { version = "0.43", features = ["chat-completion", "byot", "model"] }
+reqwest = { version = "0.13", features = ["json"] }
+genai = "0.7.3"
 clap = { version = "4.5.61", features = ["derive"] }
 
 [dev-dependencies]
