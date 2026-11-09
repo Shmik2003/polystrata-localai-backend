@@ -2,7 +2,7 @@
 
 use tonic::{Request, Response, Status};
 
-use super::helpers::build_chat_request_ext;
+use super::helpers::{build_chat_options, build_chat_request, MAX_TOOL_CALLS};
 use super::BackendServiceImpl;
 use crate::backend;
 use tracing::{debug, error, info, warn};
@@ -46,7 +46,6 @@ pub(crate) async fn predict_impl(
     );
 
     // Tool call limit check (NFR-4: max 8 tools)
-    use super::helpers::MAX_TOOL_CALLS;
     if !opts.tools.is_empty()
         && let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools)
         && let Some(tools_arr) = tools_val.as_array()
@@ -88,63 +87,45 @@ pub(crate) async fn predict_impl(
         Err(e) => return Err(e.into()),
     };
     let start = std::time::Instant::now();
-    let chat_req = build_chat_request_ext(&opts, false);
-    let response = match http_client.chat_completion(&chat_req).await {
+    let chat_req = build_chat_request(&opts, false, &opts.model_identity);
+    let options = build_chat_options(&opts);
+    let response = match http_client.exec_chat(&opts.model_identity, chat_req, Some(&options)).await {
         Ok(resp) => {
             debug!(
-                choices_count = resp.choices.len(),
-                prompt_tokens = ?resp.usage.as_ref().map(|u| u.prompt_tokens),
-                completion_tokens = ?resp.usage.as_ref().map(|u| u.completion_tokens),
-                "OpenAI HTTP response received"
+                content = ?resp.first_text(),
+                prompt_tokens = ?resp.usage.prompt_tokens,
+                completion_tokens = ?resp.usage.completion_tokens,
+                "genai HTTP response received"
             );
             resp
         }
         Err(e) => {
-            error!(error = %e, "OpenAI HTTP request failed");
+            error!(error = %e, "genai HTTP request failed");
             return Err(Status::internal(format!("HTTP request failed: {}", e)));
         }
     };
     let elapsed = start.elapsed();
     let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
-    let prompt_tokens = response
-        .usage
-        .as_ref()
-        .map(|u| u.prompt_tokens)
-        .unwrap_or(0);
-    let completion_tokens = response
-        .usage
-        .as_ref()
-        .map(|u| u.completion_tokens)
-        .unwrap_or(0);
+    let prompt_tokens = response.usage.prompt_tokens.unwrap_or(0) as u32;
+    let completion_tokens = response.usage.completion_tokens.unwrap_or(0) as u32;
     let mut metrics = service.metrics.lock().await;
     metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
     drop(metrics);
 
-    let reply = if let Some(choice) = response.choices.first() {
-        let content = choice.message.content().unwrap_or("");
-        let reasoning = response.reasoning_content().unwrap_or("");
+    let reply = if let Some(choice) = response.first_text() {
+        let content = choice;
+        let reasoning = response.reasoning_content.as_deref().unwrap_or("");
         let mut chat_deltas = Vec::new();
-        if let Some(tool_calls) = choice.message.tool_calls() {
+        let tool_calls = response.tool_calls();
+        if !tool_calls.is_empty() {
             let tool_call_deltas: Vec<backend::ToolCallDelta> = tool_calls
                 .iter()
                 .enumerate()
-                .map(|(i, tc)| match tc {
-                    async_openai::types::chat::ChatCompletionMessageToolCalls::Function(f) => {
-                        backend::ToolCallDelta {
-                            index: i as i32,
-                            id: f.id.clone(),
-                            name: f.function.name.clone(),
-                            arguments: f.function.arguments.clone(),
-                        }
-                    }
-                    async_openai::types::chat::ChatCompletionMessageToolCalls::Custom(c) => {
-                        backend::ToolCallDelta {
-                            index: i as i32,
-                            id: c.id.clone(),
-                            name: c.custom_tool.name.clone(),
-                            arguments: String::new(),
-                        }
-                    }
+                .map(|(i, tc)| backend::ToolCallDelta {
+                    index: i as i32,
+                    id: tc.call_id.clone(),
+                    name: tc.fn_name.clone(),
+                    arguments: serde_json::to_string(&tc.fn_arguments).unwrap_or_default(),
                 })
                 .collect();
             chat_deltas.push(backend::ChatDelta {
