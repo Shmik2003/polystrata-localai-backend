@@ -1,19 +1,59 @@
-//! Helper functions: build_chat_request_ext, model family inference, tool format.
+//! Helper functions: build_chat_request, build_chat_options, model family inference, tool format.
+
+use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
 
 use crate::backend;
-use crate::openai_extensions::ChatCompletionRequestExt;
 
-/// Build a ChatCompletionRequestExt from PredictOptions.
+/// Build a ChatRequest from PredictOptions.
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
 /// and produce None in the request (relying on server-side defaults).
-/// This function delegates to build_chat_request_ext() from openai_extensions.rs
-/// for the actual construction logic.
-pub fn build_chat_request_ext(
+pub fn build_chat_request(
     opts: &backend::PredictOptions,
-    stream: bool,
-) -> ChatCompletionRequestExt {
-    crate::openai_extensions::build_chat_request_ext(opts, stream)
+    _stream: bool,
+    _model: &str,
+) -> ChatRequest {
+    let messages = build_chat_messages(opts, _model);
+    ChatRequest::new(messages)
+}
+
+/// Build ChatOptions from PredictOptions.
+///
+/// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
+/// and are omitted (relying on server-side defaults).
+pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
+    let mut options = ChatOptions::default();
+
+    if opts.temperature > 0.0 {
+        options = options.with_temperature(opts.temperature as f64);
+    }
+    if opts.top_p > 0.0 {
+        options = options.with_top_p(opts.top_p as f64);
+    }
+    if opts.tokens > 0 {
+        options = options.with_max_tokens(opts.tokens as u32);
+    }
+    if opts.seed != 0 {
+        options = options.with_seed(opts.seed as u64);
+    }
+
+    options
+}
+
+/// Build chat messages from PredictOptions.
+pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
+    if !opts.messages.is_empty() {
+        opts.messages
+            .iter()
+            .map(|m| {
+                ChatMessage::user(&m.content)
+            })
+            .collect()
+    } else if !opts.prompt.is_empty() {
+        vec![ChatMessage::user(&opts.prompt)]
+    } else {
+        vec![]
+    }
 }
 
 /// Default media marker for multimodal inputs.
