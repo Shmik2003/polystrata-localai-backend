@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tracing::{debug, error, info, warn};
 
 use super::config_builder::TokenDirStatus;
-use crate::{error::BridgeError, http_client};
+use crate::{error::BridgeError, genai_client};
 
 pub struct ServerManager {
     models: HashMap<String, super::config::ServerConfig>,
@@ -363,9 +363,9 @@ impl ServerManager {
     }
 
     #[must_use = "must await to handle potential errors"]
-    pub async fn get_http_client(&self) -> Result<http_client::PolyStrataHttpClient, BridgeError> {
+    pub async fn get_http_client(&self) -> Result<genai_client::PolyStrataGenAIClient, BridgeError> {
         match &self.active_server {
-            Some((_, handle)) => Ok(http_client::PolyStrataHttpClient::new(
+            Some((_, handle)) => Ok(genai_client::PolyStrataGenAIClient::new(
                 handle.api_url.clone(),
             )),
             None => Err(BridgeError::ModelNotLoaded(
