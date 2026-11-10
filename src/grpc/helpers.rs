@@ -172,6 +172,7 @@ pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::
 /// Supports OpenAI-format strings: "auto", "none", "required",
 /// and the object form: {"type": "tool", "function": {"name": "..."}}.
 /// Returns `None` if the input is empty, unrecognized, or fails to parse.
+#[expect(dead_code)]
 pub(crate) fn parse_tool_choice_to_genai(
     tool_choice_json: &str,
 ) -> Option<genai::chat::ToolChoice> {
@@ -179,40 +180,40 @@ pub(crate) fn parse_tool_choice_to_genai(
         return None;
     }
 
-    // Try simple string form first: "auto", "none", "required"
-    let trimmed = tool_choice_json.trim();
-    if let Ok(inner) = serde_json::from_str::<String>(trimmed) {
-        return match inner.as_str() {
+    // Helper: map simple type strings to ToolChoice variants.
+    let type_str_to_choice = |s: &str| -> Option<genai::chat::ToolChoice> {
+        match s {
             "auto" => Some(genai::chat::ToolChoice::Auto),
             "none" => Some(genai::chat::ToolChoice::None),
             "required" => Some(genai::chat::ToolChoice::Required),
             _ => None,
-        };
+        }
+    };
+
+    // Try simple string form first: "auto", "none", "required"
+    if let Ok(inner) = serde_json::from_str::<String>(tool_choice_json.trim()) {
+        return type_str_to_choice(&inner);
     }
 
     // Try OpenAI object form: {"type": "tool", "function": {"name": "..."}}
     let value: serde_json::Value = serde_json::from_str(tool_choice_json).ok()?;
     let obj = value.as_object()?;
 
-    // Check for "auto" / "none" / "required" / "tool" as type values inside an object
-    // (some clients send {"type": "auto"} or similar)
+    // Check for "auto" / "none" / "required" / "tool" as type values
     if let Some(type_val) = obj.get("type").and_then(|v| v.as_str()) {
-        return match type_val {
-            "auto" => Some(genai::chat::ToolChoice::Auto),
-            "none" => Some(genai::chat::ToolChoice::None),
-            "required" => Some(genai::chat::ToolChoice::Required),
-            "tool" => {
-                // {"type": "tool", "function": {"name": "..."}}
+        return type_str_to_choice(type_val).or_else(|| {
+            if type_val == "tool" {
                 let name = obj
                     .get("function")
                     .and_then(|f| f.as_object())
                     .and_then(|f| f.get("name"))
                     .and_then(|n| n.as_str())
-                    .map(|n| genai::chat::ToolChoice::tool(n))?;
+                    .map(genai::chat::ToolChoice::tool)?;
                 Some(name)
+            } else {
+                None
             }
-            _ => None,
-        };
+        });
     }
 
     None
