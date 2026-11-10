@@ -153,6 +153,7 @@ impl ServerManager {
             .get("server_script")
             .map(String::from)
             .unwrap_or_else(|| "serve/server.py".to_string());
+        let existing_polystrata = options.get("existing_polystrata").cloned();
         let mtp_layers = options
             .get("mtp_layers")
             .and_then(|v| v.parse().ok())
@@ -191,6 +192,7 @@ impl ServerManager {
             tokenizer = ?tokenizer, lib_dirs = ?lib_dirs, log_path = ?log_path,
             cuda_version = ?cuda_version, vision = vision, mtp_layers = mtp_layers,
             spec_layers = spec_layers, spec_min_p = spec_min_p,
+            existing_polystrata = ?existing_polystrata,
             "Parsed ServerConfig from ModelOptions");
 
         let config = super::config::ServerConfig::from_model_options(
@@ -216,7 +218,7 @@ impl ServerManager {
             options.clone(),
             python_exe,
             server_script,
-            None,
+            existing_polystrata,
         );
 
         self.models
@@ -589,5 +591,47 @@ mod tests {
             expected_tok.to_string_lossy().to_string(),
             "/data/models/qwen/tokenizer"
         );
+    }
+
+    #[test]
+    fn parse_existing_polystrata_from_options() {
+        let entries = vec!["existing_polystrata:http://external-host:9000".to_string()];
+        let options = crate::server_manager::config_builder::parse_options(&entries).unwrap();
+        assert_eq!(
+            options.get("existing_polystrata"),
+            Some(&"http://external-host:9000".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_existing_polystrata_url_preserves_colons() {
+        let entries = vec!["existing_polystrata:http://127.0.0.1:8080".to_string()];
+        let options = crate::server_manager::config_builder::parse_options(&entries).unwrap();
+        assert_eq!(
+            options.get("existing_polystrata"),
+            Some(&"http://127.0.0.1:8080".to_string())
+        );
+    }
+
+    #[test]
+    fn model_options_with_existing_polystrata_parses_correctly() {
+        let opts = ModelOptions {
+            model: "external-model".to_string(),
+            model_path: "/tmp".to_string(),
+            model_file: "/tmp/model.gguf".to_string(),
+            options: vec![
+                "port:8080".to_string(),
+                "host:127.0.0.1".to_string(),
+                "existing_polystrata:http://external:9000".to_string(),
+            ],
+            ..Default::default()
+        };
+        let options = crate::server_manager::config_builder::parse_options(&opts.options).unwrap();
+        assert_eq!(
+            options.get("existing_polystrata"),
+            Some(&"http://external:9000".to_string())
+        );
+        assert_eq!(options.get("port"), Some(&"8080".to_string()));
+        assert_eq!(options.get("host"), Some(&"127.0.0.1".to_string()));
     }
 }
