@@ -346,6 +346,11 @@ impl ServerHandle {
 
     #[must_use = "must await to handle potential errors"]
     pub async fn terminate(&mut self) -> Result<(), BridgeError> {
+        // Connected (external) servers are not managed — no-op
+        if self.mode.is_connected() {
+            return Ok(());
+        }
+
         self.config_file.take();
         let pid = self.pid;
 
