@@ -32,11 +32,16 @@ pub struct ServerConfig {
     pub options: HashMap<String, String>,
     pub python_exe: String,
     pub server_script: String,
+    pub existing_polystrata: Option<String>,
 }
 
 impl ServerConfig {
     pub fn base_url(&self) -> String {
-        format!("http://{}:{}", self.host, self.port)
+        if let Some(ref url) = self.existing_polystrata {
+            url.clone()
+        } else {
+            format!("http://{}:{}", self.host, self.port)
+        }
     }
 
     pub fn health_url(&self) -> String {
@@ -73,6 +78,7 @@ impl ServerConfig {
         options: HashMap<String, String>,
         python_exe: String,
         server_script: String,
+        existing_polystrata: Option<String>,
     ) -> Self {
         Self {
             model_name: opts.model.clone(),
@@ -102,6 +108,7 @@ impl ServerConfig {
             options,
             python_exe,
             server_script,
+            existing_polystrata,
         }
     }
 }

@@ -216,6 +216,7 @@ impl ServerManager {
             options.clone(),
             python_exe,
             server_script,
+            None,
         );
 
         self.models

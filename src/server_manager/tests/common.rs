@@ -35,7 +35,8 @@ pub fn base_config(model_name: &str, engine: &str) -> super::super::config::Serv
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
-    }
+            existing_polystrata: None,
+        }
 }
 
 /// Build a ModelOptions for register_and_load tests.
@@ -86,7 +87,8 @@ pub fn strata_config() -> super::super::config::ServerConfig {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
-    }
+            existing_polystrata: None,
+        }
 }
 
 /// Build a strata-poly engine config for build_polystrata_config tests.
@@ -119,5 +121,6 @@ pub fn poly_config() -> super::super::config::ServerConfig {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
-    }
+            existing_polystrata: None,
+        }
 }

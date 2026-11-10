@@ -543,6 +543,7 @@ mod tests {
             options: HashMap::new(),
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
         };
         // Should not error — just warn (we can't easily capture warn! in tests,
         // but the function must not return Err)
@@ -612,6 +613,7 @@ mod tests {
             options: options.clone(),
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
         };
         let json = build_polystrata_config(&config, &options);
         let budget = json
@@ -654,6 +656,7 @@ mod tests {
             options: options.clone(),
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
         };
         let json = build_polystrata_config(&config, &options);
         assert!(
@@ -695,6 +698,7 @@ mod tests {
             options: options.clone(),
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
         };
         let json = build_polystrata_config(&config, &options);
         assert!(
@@ -735,6 +739,7 @@ mod tests {
             options,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
         };
         let json = build_polystrata_config(&config, &HashMap::new());
         assert!(
@@ -777,11 +782,52 @@ mod tests {
             options: options.clone(),
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
         };
         let json = build_polystrata_config(&config, &options);
         assert!(
             json.get("reasoning_budget_tokens").is_none(),
             "reasoning_budget_tokens should be omitted when non-integer"
         );
+    }
+
+    #[test]
+    fn server_config_stores_existing_polystrata_url() {
+        use crate::server_manager::config::ServerConfig;
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            options: HashMap::new(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            existing_polystrata: Some("http://external-host:9000".to_string()),
+        };
+        assert_eq!(
+            config.existing_polystrata,
+            Some("http://external-host:9000".to_string())
+        );
+        assert_eq!(config.base_url(), "http://external-host:9000");
     }
 }
