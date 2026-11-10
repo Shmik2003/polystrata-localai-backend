@@ -78,7 +78,7 @@ pub(crate) async fn predict_stream_impl(
         && tools_arr.len() as u32 > MAX_TOOL_CALLS
     {
         return Err(Status::invalid_argument(format!(
-            "Tool call limit exceeded (max 8): {}",
+            "Tool call limit exceeded (max {MAX_TOOL_CALLS}): {}",
             tools_arr.len()
         )));
     }
