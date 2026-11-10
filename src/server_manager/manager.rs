@@ -226,7 +226,7 @@ impl ServerManager {
         {
             self.unload_model().await?;
         }
-        let handle = super::handle::ServerHandle::spawn(&config).await?;
+        let handle = super::handle::ServerHandle::create(&config).await?;
         self.active_server = Some((config.model_name.clone(), Arc::new(handle)));
         info!(
             model = %config.model_name,
@@ -262,7 +262,7 @@ impl ServerManager {
             .models
             .get(model_name)
             .ok_or_else(|| BridgeError::ModelNotFound(model_name.to_string()))?;
-        let handle = super::handle::ServerHandle::spawn(config).await?;
+        let handle = super::handle::ServerHandle::create(config).await?;
         self.active_server = Some((model_name.to_string(), Arc::new(handle)));
         info!("Model '{}' loaded on {}", model_name, config.base_url());
         Ok(())

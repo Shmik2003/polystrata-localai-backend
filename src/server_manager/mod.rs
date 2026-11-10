@@ -6,6 +6,7 @@
 pub mod config;
 pub mod config_builder;
 pub mod handle;
+pub mod handle_mode;
 pub mod manager;
 pub mod monitor;
 
@@ -18,5 +19,6 @@ pub use config_builder::{build_polystrata_config, write_config_to_temp};
 pub use config_builder::{resolve_engine_cwd, validate_config};
 
 pub use handle::ServerHandle;
+pub use handle_mode::ServerHandleMode;
 pub use manager::ServerManager;
 pub use monitor::HealthMonitor;

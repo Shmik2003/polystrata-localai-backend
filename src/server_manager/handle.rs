@@ -43,7 +43,9 @@ pub struct ServerHandle {
     pub health_url: String,
     pub api_url: String,
     pub config: super::config::ServerConfig,
+    pub mode: super::handle_mode::ServerHandleMode,
     config_file: Option<tempfile::NamedTempFile>,
+    /// PID of the spawned subprocess. None for connected (external) servers.
     pub(super) pid: Option<u32>,
 
     /// Shared exit info state, updated by the watcher task when the process exits.
@@ -66,7 +68,15 @@ struct HealthResponse {
 }
 
 impl ServerHandle {
-    pub async fn spawn(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
+    pub async fn create(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
+        if let Some(ref existing_url) = config.existing_polystrata {
+            Self::create_connected(config, existing_url).await
+        } else {
+            Self::create_spawned(config).await
+        }
+    }
+
+    async fn create_spawned(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
         super::config_builder::validate_config(config)?;
         let json_config = super::config_builder::build_polystrata_config(config, &config.options);
         let config_json = serde_json::to_string_pretty(&json_config)
@@ -243,6 +253,9 @@ impl ServerHandle {
                                 health_url,
                                 api_url,
                                 config: config.clone(),
+                                mode: super::handle_mode::ServerHandleMode::Spawned(
+                                    super::handle_mode::ServerHandleSpawned,
+                                ),
                                 config_file: Some(config_file),
                                 pid,
                                 exit_info,
@@ -267,6 +280,67 @@ impl ServerHandle {
                 }
             }
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+    }
+
+    async fn create_connected(
+        config: &super::config::ServerConfig,
+        base_url: &str,
+    ) -> Result<Self, BridgeError> {
+        // Validate the URL has a scheme
+        if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
+            return Err(BridgeError::ConfigBuild(format!(
+                "existing_polystrata URL must start with http:// or https://, got: {base_url}"
+            )));
+        }
+
+        let health_url = format!("{base_url}/health");
+        let api_url = base_url.to_string();
+
+        // Verify the external server is reachable
+        let health_client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .map_err(|e| BridgeError::HealthCheck(format!("Failed to build health client: {e}")))?;
+
+        match health_client.get(&health_url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let body: HealthResponse = resp.json().await.map_err(|e| {
+                    BridgeError::HealthCheck(format!("Failed to parse health response: {e}"))
+                })?;
+                if body.loaded {
+                    info!(
+                        external_url = %base_url,
+                        "Connected to external PolyStrata server"
+                    );
+                    return Ok(Self {
+                        health_url,
+                        api_url,
+                        config: config.clone(),
+                        mode: super::handle_mode::ServerHandleMode::Connected {
+                            base_url: base_url.to_string(),
+                        },
+                        config_file: None,
+                        pid: None,
+                        exit_info: Arc::new(RwLock::new(None)),
+                        exit_rx: None,
+                        exit_tx: None,
+                        exit_broadcast_tx: None,
+                    });
+                }
+                Err(BridgeError::HealthCheck(
+                    "External server health check: not loaded".to_string(),
+                ))
+            }
+            Ok(resp) => {
+                Err(BridgeError::HealthCheck(format!(
+                    "External server health check returned status {}",
+                    resp.status()
+                )))
+            }
+            Err(e) => Err(BridgeError::HealthCheck(format!(
+                "External server unreachable at {base_url}: {e}"
+            ))),
         }
     }
 
@@ -433,5 +507,25 @@ mod tests {
             .duration_since(exit_info.exited_at)
             .unwrap_or_default();
         assert!(elapsed.as_millis() < 1000, "exited_at should be recent");
+    }
+
+    #[test]
+    fn handle_mode_enum_spawned_variant() {
+        use crate::server_manager::handle_mode::ServerHandleMode;
+        let mode = ServerHandleMode::Spawned(
+            crate::server_manager::handle_mode::ServerHandleSpawned,
+        );
+        assert!(!mode.is_connected());
+        assert!(matches!(mode, ServerHandleMode::Spawned(_)));
+    }
+
+    #[test]
+    fn handle_mode_enum_connected_variant() {
+        use crate::server_manager::handle_mode::ServerHandleMode;
+        let mode = ServerHandleMode::Connected {
+            base_url: "http://external:8080".to_string(),
+        };
+        assert!(mode.is_connected());
+        assert!(matches!(mode, ServerHandleMode::Connected { .. }));
     }
 }
