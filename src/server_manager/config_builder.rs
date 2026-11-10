@@ -830,4 +830,34 @@ mod tests {
         );
         assert_eq!(config.base_url(), "http://external-host:9000");
     }
+
+    #[test]
+    fn parse_existing_polystrata_preserves_url_with_multiple_colons() {
+        let entries = vec!["existing_polystrata:http://127.0.0.1:8080/path".to_string()];
+        let options = parse_options(&entries).unwrap();
+        assert_eq!(
+            options.get("existing_polystrata"),
+            Some(&"http://127.0.0.1:8080/path".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_existing_polystrata_with_https() {
+        let entries = vec!["existing_polystrata:https://secure-host:443".to_string()];
+        let options = parse_options(&entries).unwrap();
+        assert_eq!(
+            options.get("existing_polystrata"),
+            Some(&"https://secure-host:443".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_existing_polystrata_empty_value() {
+        let entries = vec!["existing_polystrata:".to_string()];
+        let options = parse_options(&entries).unwrap();
+        assert_eq!(
+            options.get("existing_polystrata"),
+            Some(&"".to_string())
+        );
+    }
 }
