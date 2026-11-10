@@ -44,6 +44,10 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
         options = options.with_seed(opts.seed as u64);
     }
 
+    if let Some(tool_choice) = parse_tool_choice_to_genai(&opts.tool_choice) {
+        options = options.with_tool_choice(tool_choice);
+    }
+
     options
 }
 
@@ -172,7 +176,6 @@ pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::
 /// Supports OpenAI-format strings: "auto", "none", "required",
 /// and the object form: {"type": "tool", "function": {"name": "..."}}.
 /// Returns `None` if the input is empty, unrecognized, or fails to parse.
-#[expect(dead_code)]
 pub(crate) fn parse_tool_choice_to_genai(
     tool_choice_json: &str,
 ) -> Option<genai::chat::ToolChoice> {
