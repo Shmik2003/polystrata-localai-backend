@@ -29,6 +29,11 @@ pub enum BridgeError {
     #[error("Server crashed and failed to restart: {0}")]
     ServerCrashRecovery(String),
 
+    /// External PolyStrata server is not managed by this backend.
+    /// Operations like auto-restart are not supported for externally-managed servers.
+    #[error("External server not managed: {0}")]
+    ExternalServerNotManaged(String),
+
     /// Model is already loaded.
     #[error("Model already loaded: {0}")]
     AlreadyExists(String),
@@ -159,6 +164,7 @@ impl From<BridgeError> for tonic::Status {
             }
             BridgeError::Internal(_) => tonic::Status::internal(err.to_string()),
             BridgeError::ServerCrashRecovery(_)
+            | BridgeError::ExternalServerNotManaged(_)
             | BridgeError::AutoRestartHealthCheckFailed
             | BridgeError::HealthCheck(_)
             | BridgeError::ConfigBuild(_)
@@ -320,5 +326,14 @@ mod tests {
         let display = format!("{}", err);
         assert!(display.contains("11"));
         assert!(display.contains("segmentation fault"));
+    }
+
+    #[test]
+    fn external_server_not_managed_maps_to_unavailable() {
+        let err = BridgeError::ExternalServerNotManaged(
+            "Cannot auto-restart external server".to_string()
+        );
+        let status: tonic::Status = err.into();
+        assert_eq!(status.code(), tonic::Code::Unavailable);
     }
 }

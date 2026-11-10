@@ -107,6 +107,7 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
     let json = build_polystrata_config(&config, &config.options);
     let args: Vec<&str> = json["args"]
@@ -295,6 +296,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
 
     let json = build_polystrata_config(&config, &HashMap::new());
@@ -334,6 +336,7 @@ fn build_polystrata_config_model_name_short_when_no_path() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
 
     let json = build_polystrata_config(&config, &HashMap::new());
@@ -373,6 +376,7 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
 
     let json = build_polystrata_config(&config, &HashMap::new());
@@ -412,6 +416,7 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
 
     let json = build_polystrata_config(&config, &HashMap::new());

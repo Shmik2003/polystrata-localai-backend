@@ -161,6 +161,7 @@ fn validate_config_empty_model_name_fails() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
     assert!(
         matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name"))
@@ -194,6 +195,7 @@ fn validate_config_valid_config_passes() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -228,6 +230,7 @@ fn validate_config_args_non_empty() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -436,6 +439,7 @@ fn validate_config_engine_binary_missing_warns_not_errors() {
         options: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        existing_polystrata: None,
     };
     // Should succeed (warn, not error)
     assert!(validate_config(&config).is_ok());
