@@ -166,3 +166,54 @@ pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::
         Some(tools)
     }
 }
+
+/// Parse the `PredictOptions.ToolChoice` JSON string into a genai `ToolChoice`.
+///
+/// Supports OpenAI-format strings: "auto", "none", "required",
+/// and the object form: {"type": "tool", "function": {"name": "..."}}.
+/// Returns `None` if the input is empty, unrecognized, or fails to parse.
+pub(crate) fn parse_tool_choice_to_genai(
+    tool_choice_json: &str,
+) -> Option<genai::chat::ToolChoice> {
+    if tool_choice_json.is_empty() {
+        return None;
+    }
+
+    // Try simple string form first: "auto", "none", "required"
+    let trimmed = tool_choice_json.trim();
+    if let Ok(inner) = serde_json::from_str::<String>(trimmed) {
+        return match inner.as_str() {
+            "auto" => Some(genai::chat::ToolChoice::Auto),
+            "none" => Some(genai::chat::ToolChoice::None),
+            "required" => Some(genai::chat::ToolChoice::Required),
+            _ => None,
+        };
+    }
+
+    // Try OpenAI object form: {"type": "tool", "function": {"name": "..."}}
+    let value: serde_json::Value = serde_json::from_str(tool_choice_json).ok()?;
+    let obj = value.as_object()?;
+
+    // Check for "auto" / "none" / "required" / "tool" as type values inside an object
+    // (some clients send {"type": "auto"} or similar)
+    if let Some(type_val) = obj.get("type").and_then(|v| v.as_str()) {
+        return match type_val {
+            "auto" => Some(genai::chat::ToolChoice::Auto),
+            "none" => Some(genai::chat::ToolChoice::None),
+            "required" => Some(genai::chat::ToolChoice::Required),
+            "tool" => {
+                // {"type": "tool", "function": {"name": "..."}}
+                let name = obj
+                    .get("function")
+                    .and_then(|f| f.as_object())
+                    .and_then(|f| f.get("name"))
+                    .and_then(|n| n.as_str())
+                    .map(|n| genai::chat::ToolChoice::tool(n))?;
+                Some(name)
+            }
+            _ => None,
+        };
+    }
+
+    None
+}

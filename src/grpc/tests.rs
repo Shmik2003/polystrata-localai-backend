@@ -440,3 +440,60 @@ fn parse_tools_to_genai_parameters_takes_precedence_over_schema() {
     assert!(schema_str.contains("params"));
     assert!(!schema_str.contains("schema"));
 }
+
+// ============================================================================
+// parse_tool_choice_to_genai
+// ============================================================================
+
+#[test]
+fn parse_tool_choice_empty_string_returns_none() {
+    assert!(super::helpers::parse_tool_choice_to_genai("").is_none());
+}
+
+#[test]
+fn parse_tool_choice_auto_string() {
+    let choice = super::helpers::parse_tool_choice_to_genai(r#""auto""#);
+    assert!(choice.is_some());
+    assert!(matches!(choice.unwrap(), genai::chat::ToolChoice::Auto));
+}
+
+#[test]
+fn parse_tool_choice_none_string() {
+    let choice = super::helpers::parse_tool_choice_to_genai(r#""none""#);
+    assert!(matches!(choice.unwrap(), genai::chat::ToolChoice::None));
+}
+
+#[test]
+fn parse_tool_choice_required_string() {
+    let choice = super::helpers::parse_tool_choice_to_genai(r#""required""#);
+    assert!(matches!(choice.unwrap(), genai::chat::ToolChoice::Required));
+}
+
+#[test]
+fn parse_tool_choice_invalid_string_returns_none() {
+    assert!(super::helpers::parse_tool_choice_to_genai(r#""unknown""#).is_none());
+}
+
+#[test]
+fn parse_tool_choice_invalid_json_returns_none() {
+    assert!(super::helpers::parse_tool_choice_to_genai("not json").is_none());
+}
+
+#[test]
+fn parse_tool_choice_tool_object_form() {
+    let choice = super::helpers::parse_tool_choice_to_genai(
+        r#"{"type":"tool","function":{"name":"web_search"}}"#,
+    );
+    assert!(choice.is_some());
+    let choice = choice.unwrap();
+    match choice {
+        genai::chat::ToolChoice::Tool { name } => assert_eq!(name, "web_search"),
+        _ => panic!("expected ToolChoice::Tool"),
+    }
+}
+
+#[test]
+fn parse_tool_choice_auto_object_form() {
+    let choice = super::helpers::parse_tool_choice_to_genai(r#"{"type":"auto"}"#);
+    assert!(matches!(choice.unwrap(), genai::chat::ToolChoice::Auto));
+}
