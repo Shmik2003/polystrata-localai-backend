@@ -120,7 +120,7 @@ pub fn create_tool_format(
 /// Returns `None` if the input is empty, not a JSON array, or fails to parse.
 /// Tool definitions use OpenAI format: `{"name": "...", "description": "...", "parameters": {...}}`.
 /// The `parameters` key is renamed to `schema` for genai compatibility.
-pub fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> {
+pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> {
     if tools_json.is_empty() {
         return None;
     }
