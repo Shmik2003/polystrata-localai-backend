@@ -1,6 +1,7 @@
 //! Helper functions: build_chat_request, build_chat_options, model family inference, tool format.
 
 use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
+use serde_json::Value;
 
 use crate::backend;
 
@@ -111,5 +112,51 @@ pub fn create_tool_format(
         per_call_start: per_call_start.to_string(),
         per_call_end: per_call_end.to_string(),
         ..Default::default()
+    }
+}
+
+/// Parse the `PredictOptions.Tools` JSON string into a list of genai `Tool` objects.
+///
+/// Returns `None` if the input is empty, not a JSON array, or fails to parse.
+/// Tool definitions use OpenAI format: `{"name": "...", "description": "...", "parameters": {...}}`.
+/// The `parameters` key is renamed to `schema` for genai compatibility.
+pub fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> {
+    if tools_json.is_empty() {
+        return None;
+    }
+
+    let value: Value = serde_json::from_str(tools_json).ok()?;
+    let arr = value.as_array()?;
+    if arr.is_empty() {
+        return None;
+    }
+
+    let mut tools = Vec::new();
+    for tool_obj in arr {
+        let name = tool_obj.get("name")?.as_str()?.to_string();
+        let description = tool_obj
+            .get("description")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let schema = tool_obj
+            .get("parameters")
+            .or_else(|| tool_obj.get("schema"))
+            .cloned();
+
+        // Build the tool, adding optional fields
+        let mut tool = genai::chat::Tool::new(name);
+        if let Some(desc) = description {
+            tool = tool.with_description(desc);
+        }
+        if let Some(sch) = schema {
+            tool = tool.with_schema(sch);
+        }
+        tools.push(tool);
+    }
+
+    if tools.is_empty() {
+        None
+    } else {
+        Some(tools)
     }
 }

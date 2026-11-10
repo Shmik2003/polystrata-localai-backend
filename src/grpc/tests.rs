@@ -373,3 +373,70 @@ fn create_tool_format_qwen4exp() {
     assert_eq!(format.section_start, "<tool_call>");
     assert_eq!(format.section_end, "</tool_call>");
 }
+
+// ============================================================================
+// parse_tools_to_genai
+// ============================================================================
+
+#[test]
+fn parse_tools_to_genai_empty_string_returns_none() {
+    assert!(super::helpers::parse_tools_to_genai("").is_none());
+}
+
+#[test]
+fn parse_tools_to_genai_empty_array_returns_none() {
+    assert!(super::helpers::parse_tools_to_genai("[]").is_none());
+}
+
+#[test]
+fn parse_tools_to_genai_invalid_json_returns_none() {
+    assert!(super::helpers::parse_tools_to_genai("not json").is_none());
+}
+
+#[test]
+fn parse_tools_to_genai_single_tool() {
+    let json = r#"[{"name": "web_search", "description": "Search the web", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}}}]"#;
+    let tools = super::helpers::parse_tools_to_genai(json);
+    assert!(tools.is_some());
+    let tools = tools.unwrap();
+    assert_eq!(tools.len(), 1);
+    let name_str = match &tools[0].name {
+        genai::chat::ToolName::Custom(n) => n.as_str(),
+        _ => "",
+    };
+    assert_eq!(name_str, "web_search");
+    assert_eq!(tools[0].description.as_deref(), Some("Search the web"));
+    assert!(tools[0].schema.is_some());
+}
+
+#[test]
+fn parse_tools_to_genai_multiple_tools() {
+    let json = r#"[
+        {"name": "web_search", "parameters": {"type": "object"}},
+        {"name": "read_file", "description": "Read a file", "parameters": {"type": "object"}}
+    ]"#;
+    let tools = super::helpers::parse_tools_to_genai(json);
+    assert!(tools.is_some());
+    let tools = tools.unwrap();
+    assert_eq!(tools.len(), 2);
+}
+
+#[test]
+fn parse_tools_to_genai_uses_schema_key_when_parameters_missing() {
+    let json = r#"[{"name": "my_tool", "schema": {"type": "object"}}]"#;
+    let tools = super::helpers::parse_tools_to_genai(json);
+    assert!(tools.is_some());
+    let tools = tools.unwrap();
+    assert_eq!(tools[0].schema.is_some(), true);
+}
+
+#[test]
+fn parse_tools_to_genai_parameters_takes_precedence_over_schema() {
+    let json = r#"[{"name": "my_tool", "parameters": {"type": "object", "purpose": "params"}, "schema": {"type": "object", "purpose": "schema"}}]"#;
+    let tools = super::helpers::parse_tools_to_genai(json);
+    assert!(tools.is_some());
+    let tools = tools.unwrap();
+    let schema_str = serde_json::to_string(&tools[0].schema.as_ref().unwrap()).unwrap();
+    assert!(schema_str.contains("params"));
+    assert!(!schema_str.contains("schema"));
+}
