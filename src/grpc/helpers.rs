@@ -148,7 +148,7 @@ pub fn create_tool_format(
 /// Accepts both genai format and OpenAI format:
 /// - genai: `{"name": "...", "description": "...", "parameters": {...}}`
 /// - OpenAI: `{"type": "function", "function": {"name": "...", "description": "...", "parameters": {...}}}`
-/// The `parameters` key is renamed to `schema` for genai compatibility.
+///   The `parameters` key is renamed to `schema` for genai compatibility.
 pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> {
     if tools_json.is_empty() {
         tracing::debug!("parse_tools_to_genai: tools_json is empty");

@@ -11,6 +11,7 @@ use tonic::{Request, Response, Status};
 
 use super::BackendServiceImpl;
 use super::helpers::{SSE_CHANNEL_SIZE, build_chat_options, build_chat_request};
+use super::streaming_index_tracker::ToolCallIndexTracker;
 use crate::backend;
 use tracing::{debug, error, info, warn};
 
@@ -113,6 +114,7 @@ pub(crate) async fn predict_stream_impl(
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
+        let mut tracker = ToolCallIndexTracker::new();
         let chat_req = build_chat_request(&opts, true, &opts.model_identity);
         let options = build_chat_options(&opts);
         let mut stream_rx = match http_client
@@ -183,13 +185,14 @@ pub(crate) async fn predict_stream_impl(
                         args_len = args.len(),
                         "Tool call from genai stream"
                     );
+                    let index = tracker.get_or_create_index(tc_id);
                     let reply = backend::Reply {
                         tokens: 1,
                         chat_deltas: vec![backend::ChatDelta {
                             content: String::new(),
                             reasoning_content: String::new(),
                             tool_calls: vec![backend::ToolCallDelta {
-                                index: 0,
+                                index,
                                 id: tc_id.to_string(),
                                 name: name.unwrap_or_default(),
                                 arguments: args.to_string(),
