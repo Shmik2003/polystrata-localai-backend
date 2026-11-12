@@ -166,12 +166,21 @@ pub(crate) async fn predict_stream_impl(
                 Some(Ok(ChatStreamEvent::ToolCallChunk(tool_chunk))) => {
                     let tc = &tool_chunk.tool_call;
                     let tc_id = tc.call_id.as_str();
-                    let tc_name = tc.fn_name.as_str();
-                    let tc_args = serde_json::to_string(&tc.fn_arguments).unwrap_or_default();
+                    // genai stores fn_arguments as Value::String — the raw argument
+                    // content.  Extract it directly; re-serializing with
+                    // serde_json::to_string would double-encode the JSON string.
+                    let args = tc.fn_arguments.as_str().unwrap_or("");
+                    // genai sends fn_name only on the first chunk; subsequent
+                    // chunks have fn_name == "". Cache it from the first appearance.
+                    let name = if !tc.fn_name.is_empty() {
+                        Some(tc.fn_name.clone())
+                    } else {
+                        None
+                    };
                     debug!(
                         tc_id = %tc_id,
-                        tc_name = %tc_name,
-                        tc_args_len = tc_args.len(),
+                        tc_name = name.clone().unwrap_or_default(),
+                        args_len = args.len(),
                         "Tool call from genai stream"
                     );
                     let reply = backend::Reply {
@@ -182,8 +191,8 @@ pub(crate) async fn predict_stream_impl(
                             tool_calls: vec![backend::ToolCallDelta {
                                 index: 0,
                                 id: tc_id.to_string(),
-                                name: tc_name.to_string(),
-                                arguments: tc_args.clone(),
+                                name: name.unwrap_or_default(),
+                                arguments: args.to_string(),
                             }],
                         }],
                         ..Default::default()
@@ -191,7 +200,7 @@ pub(crate) async fn predict_stream_impl(
                     if tx_guard.send(Ok(reply)).await.is_err() {
                         break;
                     } else {
-                        debug!(args = tc_args, "successfully sent reply with tool call")
+                        debug!(args, "successfully sent reply with tool call")
                     }
                     chunk_count += 1;
                 }

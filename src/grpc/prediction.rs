@@ -42,6 +42,8 @@ pub(crate) async fn predict_impl(
         model = %opts.model_identity,
         prompt_len = opts.prompt.len(),
         messages_count = opts.messages.len(),
+        tools_json_len = opts.tools.len(),
+        tool_choice_json_len = opts.tool_choice.len(),
         "Prediction request started"
     );
 

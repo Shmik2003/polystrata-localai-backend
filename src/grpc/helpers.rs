@@ -17,8 +17,27 @@ pub fn build_chat_request(
     let messages = build_chat_messages(opts, _model);
     let mut request = ChatRequest::new(messages);
 
-    if let Some(tools) = parse_tools_to_genai(&opts.tools) {
-        request = request.with_tools(tools);
+    if let Some(ref tools) = parse_tools_to_genai(&opts.tools) {
+        let tool_names: Vec<&str> = tools.iter().map(|t| match &t.name {
+            genai::chat::ToolName::Custom(n) => n.as_str(),
+            _ => "builtin",
+        }).collect();
+        tracing::info!(
+            tool_count = tools.len(),
+            tool_names = ?tool_names,
+            "Tools parsed and attached to ChatRequest"
+        );
+        request = request.with_tools(tools.clone());
+    } else {
+        if !opts.tools.is_empty() {
+            tracing::warn!(
+                tools_json_len = opts.tools.len(),
+                tools_json_preview = ?opts.tools.chars().take(200).collect::<String>(),
+                "tools JSON was non-empty but failed to parse into genai Tool objects"
+            );
+        } else {
+            tracing::debug!("No tools provided in PredictOptions");
+        }
     }
 
     request
@@ -56,9 +75,7 @@ pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<
     if !opts.messages.is_empty() {
         opts.messages
             .iter()
-            .map(|m| {
-                ChatMessage::user(&m.content)
-            })
+            .map(|m| ChatMessage::user(&m.content))
             .collect()
     } else if !opts.prompt.is_empty() {
         vec![ChatMessage::user(&opts.prompt)]
@@ -128,30 +145,65 @@ pub fn create_tool_format(
 /// Parse the `PredictOptions.Tools` JSON string into a list of genai `Tool` objects.
 ///
 /// Returns `None` if the input is empty, not a JSON array, or fails to parse.
-/// Tool definitions use OpenAI format: `{"name": "...", "description": "...", "parameters": {...}}`.
+/// Accepts both genai format and OpenAI format:
+/// - genai: `{"name": "...", "description": "...", "parameters": {...}}`
+/// - OpenAI: `{"type": "function", "function": {"name": "...", "description": "...", "parameters": {...}}}`
 /// The `parameters` key is renamed to `schema` for genai compatibility.
 pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> {
     if tools_json.is_empty() {
+        tracing::debug!("parse_tools_to_genai: tools_json is empty");
         return None;
     }
 
     let value: Value = serde_json::from_str(tools_json).ok()?;
     let arr = value.as_array()?;
     if arr.is_empty() {
+        tracing::debug!("parse_tools_to_genai: tools_json is an empty array");
         return None;
     }
 
     let mut tools = Vec::new();
-    for tool_obj in arr {
-        let name = tool_obj.get("name")?.as_str()?.to_string();
-        let description = tool_obj
-            .get("description")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-        let schema = tool_obj
-            .get("parameters")
-            .or_else(|| tool_obj.get("schema"))
-            .cloned();
+    for (i, tool_obj) in arr.iter().enumerate() {
+        // Support both genai format (flat) and OpenAI format (nested under "function").
+        let function_obj = tool_obj.get("function").and_then(|v| v.as_object());
+
+        // Extract name: check nested "function.name" first, then flat "name".
+        let raw_name = if let Some(func) = function_obj {
+            func.get("name").and_then(|v| v.as_str())
+        } else {
+            tool_obj.get("name").and_then(|v| v.as_str())
+        };
+        let name = raw_name
+            .ok_or_else(|| {
+                tracing::debug!(tool_index = i, "parse_tools_to_genai: tool missing name field");
+            })
+            .ok()?
+            .to_string();
+
+        let description = if let Some(func) = function_obj {
+            func.get("description").and_then(|v| v.as_str())
+        } else {
+            tool_obj.get("description").and_then(|v| v.as_str())
+        }
+        .map(|s| s.to_string());
+
+        let schema = if let Some(func) = function_obj {
+            func.get("parameters")
+        } else {
+            None
+        }
+        .or_else(|| tool_obj.get("parameters"))
+        .or_else(|| tool_obj.get("schema"))
+        .cloned();
+
+        tracing::debug!(
+            tool_index = i,
+            tool_name = %name,
+            format = if function_obj.is_some() { "openai" } else { "genai" },
+            tool_has_description = description.is_some(),
+            tool_has_schema = schema.is_some(),
+            "parse_tools_to_genai: parsed tool"
+        );
 
         // Build the tool, adding optional fields
         let mut tool = genai::chat::Tool::new(name);
@@ -164,11 +216,7 @@ pub(crate) fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::
         tools.push(tool);
     }
 
-    if tools.is_empty() {
-        None
-    } else {
-        Some(tools)
-    }
+    if tools.is_empty() { None } else { Some(tools) }
 }
 
 /// Parse the `PredictOptions.ToolChoice` JSON string into a genai `ToolChoice`.
