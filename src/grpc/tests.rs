@@ -546,3 +546,56 @@ fn parse_tool_choice_auto_object_form() {
     let choice = super::helpers::parse_tool_choice_to_genai(r#"{"type":"auto"}"#);
     assert!(matches!(choice.unwrap(), genai::chat::ToolChoice::Auto));
 }
+
+// ============================================================================
+// ToolCallIndexTracker unit tests
+// ============================================================================
+
+#[test]
+fn tool_call_index_tracker_first_call_allocates_index_0() {
+    let mut tracker = crate::grpc::ToolCallIndexTracker::new();
+    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+}
+
+#[test]
+fn tool_call_index_tracker_same_call_id_returns_same_index() {
+    let mut tracker = crate::grpc::ToolCallIndexTracker::new();
+    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+}
+
+#[test]
+fn tool_call_index_tracker_different_call_ids_get_different_indices() {
+    let mut tracker = crate::grpc::ToolCallIndexTracker::new();
+    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+    assert_eq!(tracker.get_or_create_index("call_2"), 1);
+    assert_eq!(tracker.get_or_create_index("call_3"), 2);
+}
+
+#[test]
+fn tool_call_index_tracker_mixed_same_and_different() {
+    let mut tracker = crate::grpc::ToolCallIndexTracker::new();
+    assert_eq!(tracker.get_or_create_index("call_a"), 0);
+    assert_eq!(tracker.get_or_create_index("call_b"), 1);
+    assert_eq!(tracker.get_or_create_index("call_a"), 0); // same as first
+    assert_eq!(tracker.get_or_create_index("call_c"), 2);
+    assert_eq!(tracker.get_or_create_index("call_b"), 1); // same as second
+}
+
+#[test]
+fn tool_call_index_tracker_empty_call_id_still_works() {
+    let mut tracker = crate::grpc::ToolCallIndexTracker::new();
+    assert_eq!(tracker.get_or_create_index(""), 0);
+    assert_eq!(tracker.get_or_create_index(""), 0);
+    assert_eq!(tracker.get_or_create_index("call_1"), 1);
+}
+
+#[test]
+fn tool_call_index_tracker_many_calls_scale_correctly() {
+    let mut tracker = crate::grpc::ToolCallIndexTracker::new();
+    for i in 0..100 {
+        let expected = i;
+        assert_eq!(tracker.get_or_create_index(&format!("call_{i}")), expected);
+    }
+}
