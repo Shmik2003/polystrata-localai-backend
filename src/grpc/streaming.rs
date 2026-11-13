@@ -13,6 +13,7 @@ use super::BackendServiceImpl;
 use super::helpers::{SSE_CHANNEL_SIZE, build_chat_options, build_chat_request};
 use super::streaming_index_tracker::ToolCallIndexTracker;
 use crate::backend;
+use serde_json;
 use tracing::{debug, error, info, warn};
 
 /// Generate a placeholder stream type that always yields Pending.
@@ -111,6 +112,7 @@ pub(crate) async fn predict_stream_impl(
     drop(manager);
     let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
     let tx_guard = tx.clone();
+    let metrics_clone = service.metrics.clone();
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
@@ -138,11 +140,10 @@ pub(crate) async fn predict_stream_impl(
                     break;
                 }
             };
+            let token_generation_ms = start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
             match delta_result {
                 Some(Ok(ChatStreamEvent::Chunk(chunk))) => {
                     let content = chunk.content;
-                    let token_generation_ms =
-                        start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
                     let reply = backend::Reply {
                         message: content.clone().into_bytes(),
                         tokens: 1,
@@ -189,6 +190,8 @@ pub(crate) async fn predict_stream_impl(
                     );
                     let reply = backend::Reply {
                         tokens: 1,
+                        timing_prompt_processing: prompt_processing_ms,
+                        timing_token_generation: token_generation_ms,
                         chat_deltas: vec![backend::ChatDelta {
                             content: String::new(),
                             reasoning_content: String::new(),
@@ -213,6 +216,8 @@ pub(crate) async fn predict_stream_impl(
                     let reply = backend::Reply {
                         message: Vec::new(),
                         tokens: 1,
+                        timing_prompt_processing: prompt_processing_ms,
+                        timing_token_generation: token_generation_ms,
                         chat_deltas: vec![backend::ChatDelta {
                             content: String::new(),
                             reasoning_content: reasoning.content.clone(),
@@ -230,10 +235,85 @@ pub(crate) async fn predict_stream_impl(
                     }
                     chunk_count += 1;
                 }
-                Some(Ok(End(_))) => {
+                Some(Ok(End(end_event))) => {
                     debug!("end event arrived!");
-                    // Ignore non-delta events (Start, ReasoningChunk, ThoughtSignatureChunk,
-                    // End, Heartbeat, etc.)
+
+                    // Extract usage statistics from the genai StreamEnd event.
+                    let usage = end_event.captured_usage.as_ref();
+                    let prompt_tokens = usage.and_then(|u| u.prompt_tokens).unwrap_or(0) as u32;
+                    let completion_tokens = usage.and_then(|u| u.completion_tokens).unwrap_or(0) as u32;
+                    let total_tokens = usage.and_then(|u| u.total_tokens).unwrap_or(0);
+
+                    // Extract cache statistics for logprobs.
+                    let cache_read_tokens = usage
+                        .and_then(|u| u.prompt_tokens_details.as_ref())
+                        .and_then(|d| d.cached_tokens)
+                        .unwrap_or(0);
+                    let cache_creation_tokens = usage
+                        .and_then(|u| u.prompt_tokens_details.as_ref())
+                        .and_then(|d| d.cache_creation_tokens)
+                        .unwrap_or(0);
+                    let reasoning_tokens = usage
+                        .and_then(|u| u.completion_tokens_details.as_ref())
+                        .and_then(|d| d.reasoning_tokens)
+                        .unwrap_or(0);
+
+                    // Calculate timing.
+                    let total_elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+                    let token_generation_ms = total_elapsed_ms - prompt_processing_ms;
+
+                    // Encode cache/cache stats into logprobs as a JSON object.
+                    let logprobs_json = serde_json::json!({
+                        "cache_read_tokens": cache_read_tokens,
+                        "cache_creation_tokens": cache_creation_tokens,
+                        "reasoning_tokens": reasoning_tokens,
+                    });
+                    let logprobs_encoded = serde_json::to_string(&logprobs_json).unwrap_or_default();
+
+                    // Record metrics for GetMetrics RPC.
+                    let elapsed_secs = total_elapsed_ms / 1000.0;
+                    let tps = if elapsed_secs > 0.0 {
+                        (completion_tokens as f64) / elapsed_secs
+                    } else {
+                        0.0
+                    };
+
+                    {
+                        let mut metrics = metrics_clone.lock().await;
+                        metrics.record_generation(prompt_tokens, completion_tokens, elapsed_secs);
+                    }
+
+                    debug!(
+                        prompt_tokens,
+                        completion_tokens,
+                        total_tokens,
+                        tps,
+                        cache_read_tokens,
+                        cache_creation_tokens,
+                        reasoning_tokens,
+                        token_generation_ms,
+                        "streaming end: usage statistics"
+                    );
+
+                    // Send final Reply with usage statistics.
+                    let reply = backend::Reply {
+                        tokens: completion_tokens as i32,
+                        prompt_tokens: prompt_tokens as i32,
+                        timing_prompt_processing: prompt_processing_ms,
+                        timing_token_generation: token_generation_ms,
+                        logprobs: logprobs_encoded.into_bytes(),
+                        ..Default::default()
+                    };
+
+                    if tx_guard.send(Ok(reply)).await.is_err() {
+                        info!("streaming end: client disconnected, dropped final stats reply");
+                    } else {
+                        info!(
+                            total_chunks = chunk_count + 1,
+                            "streaming completed with usage stats"
+                        );
+                    }
+                    break;
                 }
                 Some(Ok(_)) => {
                     // Ignore non-delta events (Start, ReasoningChunk, ThoughtSignatureChunk,
