@@ -233,6 +233,36 @@ fn build_chat_options_zero_penalties_omitted() {
 }
 
 #[test]
+fn build_chat_options_with_model_identity_sets_cache_key() {
+    let opts = backend::PredictOptions {
+        model_identity: "qwen3.6-35b-a3b".to_string(),
+        temperature: 0.7,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert_eq!(
+        options.prompt_cache_key,
+        Some("qwen3.6-35b-a3b".to_string()),
+        "prompt_cache_key should equal model_identity"
+    );
+}
+
+#[test]
+fn build_chat_options_empty_model_identity_no_cache_key() {
+    let opts = backend::PredictOptions {
+        model_identity: "".to_string(),
+        temperature: 0.7,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert_eq!(
+        options.prompt_cache_key,
+        None,
+        "empty model_identity should not set prompt_cache_key"
+    );
+}
+
+#[test]
 fn build_chat_messages_from_prompt() {
     let opts = backend::PredictOptions {
         prompt: "hello world".to_string(),
