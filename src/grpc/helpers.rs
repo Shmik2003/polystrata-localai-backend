@@ -67,6 +67,12 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
         options = options.with_tool_choice(tool_choice);
     }
 
+    // Cache key: group requests by model identity so PolyStrata's
+    // conversation cache can reuse checkpoints for the same model.
+    if !opts.model_identity.is_empty() {
+        options = options.with_prompt_cache_key(&opts.model_identity);
+    }
+
     options = options.with_capture_usage(true);
 
     options
