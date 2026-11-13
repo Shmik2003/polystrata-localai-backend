@@ -4,6 +4,7 @@
 //! Mirrors LocalAI's deltaBuilder behavior where each tool call gets a unique
 //! index for proper SSE streaming.
 
+use regex::Regex;
 use std::collections::HashMap;
 
 /// Tracks unique indices for tool calls by their `call_id`.
@@ -32,12 +33,22 @@ impl ToolCallIndexTracker {
     /// - Subsequent calls for the same `call_id` return the cached index.
     /// - Indices are monotonically increasing across distinct `call_id`s.
     pub fn get_or_create_index(&mut self, call_id: &str) -> i32 {
-        *self.index_map
-            .entry(call_id.to_string())
-            .or_insert_with(|| {
-                let idx = self.next_index;
-                self.next_index += 1;
-                idx
-            })
+        let re: Regex = Regex::new("^call_(\\d+)$").unwrap();
+
+        if let Some(captures) = re.captures(call_id)
+            && let Some(capture) = captures.get(1)
+            && let Ok(index) = (capture.as_str()).parse::<i32>()
+        {
+            index
+        } else {
+            *self
+                .index_map
+                .entry(call_id.to_string())
+                .or_insert_with(|| {
+                    let idx = self.next_index;
+                    self.next_index += 1;
+                    idx
+                })
+        }
     }
 }

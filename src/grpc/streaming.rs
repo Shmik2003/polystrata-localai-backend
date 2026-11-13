@@ -179,13 +179,14 @@ pub(crate) async fn predict_stream_impl(
                     } else {
                         None
                     };
+                    let index = tracker.get_or_create_index(tc_id);
                     debug!(
+                        index = %index,
                         tc_id = %tc_id,
                         tc_name = name.clone().unwrap_or_default(),
-                        args_len = args.len(),
+                        args = %args,
                         "Tool call from genai stream"
                     );
-                    let index = tracker.get_or_create_index(tc_id);
                     let reply = backend::Reply {
                         tokens: 1,
                         chat_deltas: vec![backend::ChatDelta {
