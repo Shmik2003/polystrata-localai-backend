@@ -111,7 +111,7 @@ shutil.rmtree("build-vision")
 PYEOF
 
 # Stage 1: Build
-FROM docker.io/rust:1.91-slim AS builder
+FROM docker.io/rust:1.94-slim AS builder
 
 # Install protoc
 RUN apt-get update && apt-get install -y protobuf-compiler librust-openssl-dev libssl-dev && \
