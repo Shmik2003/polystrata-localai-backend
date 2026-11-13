@@ -67,6 +67,8 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
         options = options.with_tool_choice(tool_choice);
     }
 
+    options = options.with_capture_usage(true);
+
     options
 }
 
