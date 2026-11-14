@@ -197,7 +197,6 @@ impl ServerManager {
 
         let config = super::config::ServerConfig::from_model_options(
             opts,
-            &options,
             port,
             host,
             &engine,

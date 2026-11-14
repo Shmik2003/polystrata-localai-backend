@@ -158,7 +158,7 @@ fn validate_config_empty_model_name_fails() {
         spec_min_p: 0.0,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -192,7 +192,7 @@ fn validate_config_valid_config_passes() {
         vision: false,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -227,7 +227,7 @@ fn validate_config_args_non_empty() {
         vision: false,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -235,7 +235,7 @@ fn validate_config_args_non_empty() {
         spec_layers: 0,
         spec_min_p: 0.0,
     };
-    let json = build_polystrata_config(&config, &config.options);
+    let json = build_polystrata_config(&config, &config.raw_args);
     let args = json["args"].as_array().unwrap();
     assert!(args.len() >= 6);
 }
@@ -436,7 +436,7 @@ fn validate_config_engine_binary_missing_warns_not_errors() {
         spec_min_p: 0.0,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,

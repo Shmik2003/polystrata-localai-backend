@@ -22,7 +22,7 @@ fn resolve_engine_cwd_strata_poly() {
 #[test]
 fn build_polystrata_config_strata_engine() {
     let config = strata_config();
-    let json = build_polystrata_config(&config, &config.options);
+    let json = build_polystrata_config(&config, &config.raw_args);
     assert_eq!(json["exe"], "/home/user/Progs/PolyStrata/engine/strata");
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
     let args: Vec<&str> = json["args"]
@@ -49,7 +49,7 @@ fn build_polystrata_config_strata_engine() {
 #[test]
 fn build_polystrata_config_strata_poly_engine() {
     let config = poly_config();
-    let json = build_polystrata_config(&config, &config.options);
+    let json = build_polystrata_config(&config, &config.raw_args);
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -104,12 +104,12 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         spec_min_p: 0.5,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
     };
-    let json = build_polystrata_config(&config, &config.options);
+    let json = build_polystrata_config(&config, &config.raw_args);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -293,7 +293,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
         spec_min_p: 0.0,
         engine_type: "polystrata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -333,7 +333,7 @@ fn build_polystrata_config_model_name_short_when_no_path() {
         spec_min_p: 0.0,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -373,7 +373,7 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
         spec_min_p: 0.0,
         engine_type: "polystrata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -413,7 +413,7 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
         spec_min_p: 0.0,
         engine_type: "polystrata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,

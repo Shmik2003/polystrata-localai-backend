@@ -37,7 +37,7 @@ fn server_config_base_url() {
         spec_min_p: 0.0,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
-        options: HashMap::new(),
+        raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
@@ -125,7 +125,6 @@ fn server_config_from_model_options_basic() {
     let options = parse_options(&opts.options).unwrap();
     let config = ServerConfig::from_model_options(
         &opts,
-        &options,
         9000,
         "0.0.0.0",
         "strata",
@@ -143,7 +142,7 @@ fn server_config_from_model_options_basic() {
         0.0,
         "strata".to_string(),
         HashMap::new(),
-        HashMap::new(),
+        options,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
@@ -176,7 +175,6 @@ fn server_config_from_model_options_min_values() {
     let options = HashMap::new();
     let config = ServerConfig::from_model_options(
         &opts,
-        &options,
         8080,
         "127.0.0.1",
         "strata",
@@ -194,7 +192,7 @@ fn server_config_from_model_options_min_values() {
         0.0,
         "strata".to_string(),
         HashMap::new(),
-        HashMap::new(),
+        options,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
@@ -214,7 +212,6 @@ fn server_config_from_model_options_gpu_id() {
     let options = HashMap::new();
     let config = ServerConfig::from_model_options(
         &opts,
-        &options,
         8080,
         "127.0.0.1",
         "strata",
@@ -232,7 +229,7 @@ fn server_config_from_model_options_gpu_id() {
         0.0,
         "strata".to_string(),
         HashMap::new(),
-        HashMap::new(),
+        options.clone(),
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
@@ -245,7 +242,6 @@ fn server_config_from_model_options_gpu_id() {
     };
     let config = ServerConfig::from_model_options(
         &opts,
-        &options,
         8080,
         "127.0.0.1",
         "strata",
@@ -263,7 +259,7 @@ fn server_config_from_model_options_gpu_id() {
         0.0,
         "strata".to_string(),
         HashMap::new(),
-        HashMap::new(),
+        options,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,

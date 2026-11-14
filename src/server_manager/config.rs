@@ -29,7 +29,10 @@ pub struct ServerConfig {
     pub spec_min_p: f32,
     pub engine_type: String,
     pub default_sampling: HashMap<String, String>,
-    pub options: HashMap<String, String>,
+    /// Arbitrary engine arguments forwarded from unknown options entries.
+    /// Each entry is a snake_case key that will be converted to kebab-case
+    /// and passed to the engine as `--kebab-case key value`.
+    pub raw_args: HashMap<String, String>,
     pub python_exe: String,
     pub server_script: String,
     pub existing_polystrata: Option<String>,
@@ -57,7 +60,6 @@ impl ServerConfig {
     #[allow(clippy::too_many_arguments)]
     pub fn from_model_options(
         opts: &crate::backend::ModelOptions,
-        _options: &HashMap<String, String>,
         port: u16,
         host: &str,
         engine: &str,
@@ -75,7 +77,7 @@ impl ServerConfig {
         spec_min_p: f32,
         engine_type: String,
         default_sampling: HashMap<String, String>,
-        options: HashMap<String, String>,
+        raw_args: HashMap<String, String>,
         python_exe: String,
         server_script: String,
         existing_polystrata: Option<String>,
@@ -105,7 +107,7 @@ impl ServerConfig {
             spec_min_p,
             engine_type,
             default_sampling,
-            options,
+            raw_args,
             python_exe,
             server_script,
             existing_polystrata,
