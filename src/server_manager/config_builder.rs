@@ -1268,4 +1268,245 @@ mod tests {
         assert!(!parsed.raw_args.contains_key("host"));
         assert!(!parsed.raw_args.contains_key("vision"));
     }
+
+    #[test]
+    fn build_config_includes_raw_args() {
+        use crate::server_manager::config::ServerConfig;
+        let mut raw_args = HashMap::new();
+        raw_args.insert("kv".to_string(), "8".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            ignore_batch: false,
+            share_webui: false,
+            raw_args,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
+        };
+        let json = build_polystrata_config(&config);
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert!(args.iter().any(|a| *a == "--kv"), "args should contain --kv");
+        assert!(args.iter().any(|a| *a == "8"), "args should contain value 8 after --kv");
+    }
+
+    #[test]
+    fn build_config_snake_to_kebab() {
+        use crate::server_manager::config::ServerConfig;
+        let mut raw_args = HashMap::new();
+        raw_args.insert("vram_reserve_mib".to_string(), "512".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            ignore_batch: false,
+            share_webui: false,
+            raw_args,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
+        };
+        let json = build_polystrata_config(&config);
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert!(args.iter().any(|a| *a == "--vram-reserve-mib"),
+                "args should contain --vram-reserve-mib (kebab-case), got: {:?}", args);
+        assert!(args.iter().any(|a| *a == "512"),
+                "args should contain value 512 after --vram-reserve-mib");
+    }
+
+    #[test]
+    fn build_config_raw_args_after_known() {
+        use crate::server_manager::config::ServerConfig;
+        let mut raw_args = HashMap::new();
+        raw_args.insert("kv".to_string(), "8".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            ignore_batch: false,
+            share_webui: false,
+            raw_args,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
+        };
+        let json = build_polystrata_config(&config);
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+
+        // Find positions of --batch and --kv
+        let batch_pos = args.iter().position(|a| *a == "--batch").unwrap();
+        let kv_pos = args.iter().position(|a| *a == "--kv").unwrap();
+        assert!(kv_pos > batch_pos,
+                "raw args (--kv) should appear after known args (--batch)");
+    }
+
+    #[test]
+    fn build_config_empty_raw_args() {
+        use crate::server_manager::config::ServerConfig;
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            ignore_batch: false,
+            share_webui: false,
+            raw_args: HashMap::new(),
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
+        };
+        let json = build_polystrata_config(&config);
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        // No --kv, --rope-scale, or other raw arg flags should appear
+        assert!(!args.iter().any(|a| a.starts_with("--kv")),
+                "no raw args should appear when raw_args is empty");
+    }
+
+    #[test]
+    fn build_config_multiple_raw_args() {
+        use crate::server_manager::config::ServerConfig;
+        let mut raw_args = HashMap::new();
+        raw_args.insert("kv".to_string(), "8".to_string());
+        raw_args.insert("rope_scale".to_string(), "1.5".to_string());
+        raw_args.insert("vram_reserve_mib".to_string(), "512".to_string());
+        let config = ServerConfig {
+            model_name: "test".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
+            port: 8080,
+            host: "127.0.0.1".to_string(),
+            ready_timeout_secs: 180.0,
+            env: HashMap::new(),
+            engine: "/opt/polystrata/strata".to_string(),
+            context_length: 8192,
+            gpu_id: 0,
+            threads: 8,
+            batch_size: 512,
+            expert_profile: None,
+            conversation_cache_mib: None,
+            tail_skip: None,
+            tokenizer: None,
+            lib_dirs: Vec::new(),
+            log_path: None,
+            cuda_version: None,
+            vision: false,
+            mtp_layers: 0,
+            spec_layers: 0,
+            spec_min_p: 0.0,
+            engine_type: "polystrata".to_string(),
+            default_sampling: HashMap::new(),
+            ignore_batch: false,
+            share_webui: false,
+            raw_args,
+            python_exe: "python3".to_string(),
+            server_script: "serve/server.py".to_string(),
+            existing_polystrata: None,
+        };
+        let json = build_polystrata_config(&config);
+        let args: Vec<&str> = json["args"].as_array().unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert!(args.iter().any(|a| *a == "--kv"));
+        assert!(args.iter().any(|a| *a == "8"));
+        assert!(args.iter().any(|a| *a == "--rope-scale"));
+        assert!(args.iter().any(|a| *a == "1.5"));
+        assert!(args.iter().any(|a| *a == "--vram-reserve-mib"));
+        assert!(args.iter().any(|a| *a == "512"));
+    }
 }
