@@ -7,6 +7,66 @@ use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
 
+/// Serde wrapper that deserializes a String from a HashMap into type T.
+/// On parse failure, returns the default value of T.
+///
+/// This enables serde to deserialize from HashMap<String, String> where
+/// values are always strings but struct fields may be bool, u16, f64, etc.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StrAs<T>(pub T);
+
+impl<'de> serde::Deserialize<'de> for StrAs<u16> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        Ok(StrAs(s.parse().unwrap_or_default()))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for StrAs<u32> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        Ok(StrAs(s.parse().unwrap_or_default()))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for StrAs<f64> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        Ok(StrAs(s.parse().unwrap_or_default()))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for StrAs<f32> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        Ok(StrAs(s.parse().unwrap_or_default()))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for StrAs<bool> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        // Accept "true", "1" as true; everything else is false
+        let v = matches!(s.as_str(), "true" | "1");
+        Ok(StrAs(v))
+    }
+}
+
 pub fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeError> {
     let mut options = HashMap::new();
     for entry in entries {
