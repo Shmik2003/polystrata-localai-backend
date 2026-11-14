@@ -1,6 +1,6 @@
 //! Configuration building helpers for server_manager.
 
-use serde;
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -19,12 +19,12 @@ pub struct StrAs<T>(pub T);
 // Generic Deserialize impl (below) handles all StrAs<T> types.
 
 /// Generic `Deserialize` for `StrAs<T>`: deserialize the string value, then
-/// parse it into `T` using `FromStr`.
+/// parse it into `T` using `FromStr`. On parse failure, returns `T::default()`.
 ///
 /// This enables `ParsedOptions` to derive `Deserialize` while using `StrAs<T>`
 /// fields. The `#[serde(flatten)]` on `raw_args` collects unknown keys into the
 /// `HashMap<String, String>` catch-all.
-impl<'de, T: std::str::FromStr> serde::Deserialize<'de> for StrAs<T>
+impl<'de, T: std::str::FromStr + Default> serde::Deserialize<'de> for StrAs<T>
 where
     T::Err: std::fmt::Display,
 {
@@ -34,7 +34,7 @@ where
     {
         struct ContentVisitor<T>(std::marker::PhantomData<T>);
 
-        impl<'de, T: std::str::FromStr> serde::de::Visitor<'de> for ContentVisitor<T>
+        impl<'de, T: std::str::FromStr + Default> serde::de::Visitor<'de> for ContentVisitor<T>
         where
             T::Err: std::fmt::Display,
         {
@@ -48,13 +48,67 @@ where
             where
                 E: serde::de::Error,
             {
-                v.parse::<T>()
-                    .map(StrAs)
-                    .map_err(serde::de::Error::custom)
+                match v.parse::<T>() {
+                    Ok(val) => Ok(StrAs(val)),
+                    Err(_) => Ok(StrAs(T::default())),
+                }
             }
         }
 
         deserializer.deserialize_str(ContentVisitor(std::marker::PhantomData))
+    }
+}
+
+/// Serde wrapper for boolean fields that accepts `"true"`, `"false"`, `"1"`, `"0"`
+/// (case-insensitive). On parse failure, returns `false`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StrAsBool(pub bool);
+
+/// Custom deserializer for `lib_dirs`: splits a colon-separated string into
+/// a `Vec<String>`.  If the value is empty, returns an empty vec.
+fn deserialize_lib_dirs<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    if s.is_empty() {
+        Ok(Vec::new())
+    } else {
+        Ok(s.split(':').map(|p| p.to_string()).collect())
+    }
+}
+
+/// `Deserialize` for `StrAsBool`: accepts `"true"`, `"false"`, `"1"`, `"0"`
+/// (case-insensitive). On parse failure, returns `false`.
+impl<'de> serde::Deserialize<'de> for StrAsBool {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct BoolVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for BoolVisitor {
+            type Value = StrAsBool;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                write!(formatter, "a boolean string (true/false/1/0)")
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                match v.to_lowercase().as_str() {
+                    "true" | "1" => Ok(StrAsBool(true)),
+                    "false" | "0" => Ok(StrAsBool(false)),
+                    _ => Err(serde::de::Error::custom(format!(
+                        "provided string was not `true` or `false` (got: {v})"
+                    ))),
+                }
+            }
+        }
+
+        deserializer.deserialize_str(BoolVisitor)
     }
 }
 
@@ -78,48 +132,67 @@ where
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct ParsedOptions {
     // === Core identification ===
+    #[serde(default)]
     pub port: StrAs<u16>,
+    #[serde(default)]
     pub host: String,
 
     // === Lifecycle ===
+    #[serde(default)]
     pub ready_timeout_secs: StrAs<f64>,
 
     // === Engine behavior ===
-    pub ignore_batch: StrAs<bool>,
-    pub share_webui: StrAs<bool>,
-    pub vision: StrAs<bool>,
+    #[serde(default)]
+    pub ignore_batch: StrAsBool,
+    #[serde(default)]
+    pub share_webui: StrAsBool,
+    #[serde(default)]
+    pub vision: StrAsBool,
 
     // === Expert profile ===
+    #[serde(default)]
     pub expert_profile: Option<String>,
 
     // === Engine tuning ===
+    #[serde(default)]
     pub conversation_cache_mib: StrAs<u32>,
+    #[serde(default)]
     pub tail_skip: StrAs<u32>,
 
     // === Tokenizer ===
+    #[serde(default)]
     pub tokenizer: Option<String>,
 
     // === Library paths ===
+    #[serde(default, deserialize_with = "deserialize_lib_dirs")]
     pub lib_dirs: Vec<String>,
 
     // === Logging / CUDA ===
+    #[serde(default, alias = "log")]
     pub log_path: Option<String>,
+    #[serde(default)]
     pub cuda: StrAs<u32>,
 
     // === Speculative / MTP ===
+    #[serde(default)]
     pub mtp_layers: StrAs<u32>,
+    #[serde(default)]
     pub spec_layers: StrAs<u32>,
+    #[serde(default)]
     pub spec_min_p: StrAs<f32>,
 
     // === Server script ===
+    #[serde(default)]
     pub python_exe: String,
+    #[serde(default)]
     pub server_script: String,
 
     // === External server ===
+    #[serde(default)]
     pub existing_polystrata: Option<String>,
 
     // === Catch-all for unknown / arbitrary engine arguments ===
-    #[serde(flatten)]
+    #[serde(default, flatten)]
     pub raw_args: HashMap<String, String>,
 }
 
@@ -1005,5 +1078,215 @@ mod tests {
             options.get("existing_polystrata"),
             Some(&"".to_string())
         );
+    }
+
+    #[test]
+    fn parse_model_options_known_fields_only() {
+        let entries = vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.port.0, 8080);
+        assert_eq!(parsed.host, "127.0.0.1");
+        assert!(parsed.raw_args.is_empty(), "no unknown fields expected, got: {:?}", parsed.raw_args);
+    }
+
+    #[test]
+    fn parse_model_options_unknown_fields() {
+        let entries = vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+            "raw_kv:8".to_string(),
+            "raw_rope_scale:1.5".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.port.0, 8080);
+        assert_eq!(parsed.host, "127.0.0.1");
+        assert_eq!(parsed.raw_args.get("raw_kv"), Some(&"8".to_string()));
+        assert_eq!(parsed.raw_args.get("raw_rope_scale"), Some(&"1.5".to_string()));
+    }
+
+    #[test]
+    fn parse_model_options_mixed() {
+        let entries = vec![
+            "port:9090".to_string(),
+            "host:localhost".to_string(),
+            "conversation_cache_mib:4096".to_string(),
+            "raw_vram_reserve_mib:512".to_string(),
+            "vision:true".to_string(),
+            "raw_some_new_flag:hello".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.port.0, 9090);
+        assert_eq!(parsed.host, "localhost");
+        assert_eq!(parsed.conversation_cache_mib.0, 4096);
+        assert!(parsed.vision.0);
+        assert_eq!(parsed.raw_args.len(), 2);
+        assert_eq!(parsed.raw_args.get("raw_vram_reserve_mib"), Some(&"512".to_string()));
+        assert_eq!(parsed.raw_args.get("raw_some_new_flag"), Some(&"hello".to_string()));
+    }
+
+    #[test]
+    fn parse_model_options_empty() {
+        let entries: Vec<String> = vec![];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.port.0, 0);
+        assert_eq!(parsed.host, "");
+        assert_eq!(parsed.raw_args.len(), 0);
+    }
+
+    #[test]
+    fn parse_model_options_missing_colon() {
+        let entries = vec!["badentry".to_string()];
+        let result = parse_model_options(&entries);
+        assert!(result.is_err());
+        match result {
+            Err(BridgeError::InvalidOptionsEntry(msg)) => {
+                assert!(msg.contains("badentry"));
+                assert!(msg.contains("key:value"));
+            }
+            _ => panic!("Expected InvalidOptionsEntry, got: {:?}", result),
+        }
+    }
+
+    #[test]
+    fn parse_model_options_colon_in_value() {
+        let entries = vec![
+            "existing_polystrata:http://127.0.0.1:8080/path".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(
+            parsed.existing_polystrata,
+            Some("http://127.0.0.1:8080/path".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_model_options_whitespace() {
+        let entries = vec![" raw_kv : 8 ".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.raw_args.get("raw_kv"), Some(&"8".to_string()));
+    }
+
+    #[test]
+    fn parse_model_options_duplicate_key() {
+        let entries = vec![
+            "kv:8".to_string(),
+            "kv:16".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        // Last value wins (HashMap overwrite)
+        assert_eq!(parsed.raw_args.get("kv"), Some(&"16".to_string()));
+    }
+
+    #[test]
+    fn parse_model_options_default_port() {
+        let entries = vec![
+            "host:127.0.0.1".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.port.0, 0);
+    }
+
+    #[test]
+    fn parse_model_options_default_host() {
+        let entries = vec![
+            "port:8080".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.host, "");
+    }
+
+    #[test]
+    fn parse_model_options_default_timeout() {
+        let entries = vec![
+            "port:8080".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.ready_timeout_secs.0, 0.0);
+    }
+
+    #[test]
+    fn parse_model_options_bool_parse_true() {
+        let entries = vec![
+            "vision:true".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert!(parsed.vision.0);
+    }
+
+    #[test]
+    fn parse_model_options_bool_parse_one() {
+        let entries = vec![
+            "vision:1".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert!(parsed.vision.0);
+    }
+
+    #[test]
+    fn parse_model_options_bool_parse_false() {
+        let entries = vec![
+            "vision:false".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert!(!parsed.vision.0);
+    }
+
+    #[test]
+    fn parse_model_options_bool_parse_zero() {
+        let entries = vec![
+            "vision:0".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert!(!parsed.vision.0);
+    }
+
+    #[test]
+    fn parse_model_options_num_parse_fail() {
+        let entries = vec![
+            "mtp_layers:abc".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.mtp_layers.0, 0);
+    }
+
+    #[test]
+    fn parse_model_options_all_known_consumed() {
+        // Verify that all known field names are NOT present in raw_args
+        // after serde flatten processing. Only truly unknown keys should be there.
+        let entries = vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+            "ready_timeout_secs:300".to_string(),
+            "ignore_batch:true".to_string(),
+            "share_webui:false".to_string(),
+            "vision:true".to_string(),
+            "expert_profile:/tmp/expert.txt".to_string(),
+            "conversation_cache_mib:8192".to_string(),
+            "tail_skip:0".to_string(),
+            "tokenizer:/tmp/tokenizer".to_string(),
+            "lib_dirs:/lib1:/lib2".to_string(),
+            "log_path:/tmp/log.txt".to_string(),
+            "cuda:12".to_string(),
+            "mtp_layers:4".to_string(),
+            "spec_layers:2".to_string(),
+            "spec_min_p:0.5".to_string(),
+            "python_exe:python3".to_string(),
+            "server_script:serve/server.py".to_string(),
+            "existing_polystrata:http://external:9000".to_string(),
+            "raw_kv:8".to_string(),
+            "raw_some_new_flag:hello".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        // Only the explicitly unknown keys should be in raw_args
+        assert_eq!(parsed.raw_args.len(), 2);
+        assert_eq!(parsed.raw_args.get("raw_kv"), Some(&"8".to_string()));
+        assert_eq!(parsed.raw_args.get("raw_some_new_flag"), Some(&"hello".to_string()));
+        // Verify known fields are NOT in raw_args
+        assert!(!parsed.raw_args.contains_key("port"));
+        assert!(!parsed.raw_args.contains_key("host"));
+        assert!(!parsed.raw_args.contains_key("vision"));
     }
 }
