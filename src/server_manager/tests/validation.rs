@@ -153,6 +153,8 @@ fn validate_config_empty_model_name_fails() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -190,6 +192,8 @@ fn validate_config_valid_config_passes() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
         raw_args: HashMap::new(),
@@ -225,6 +229,8 @@ fn validate_config_args_non_empty() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         engine_type: "strata".to_string(),
         default_sampling: HashMap::new(),
         raw_args: HashMap::new(),
@@ -235,7 +241,7 @@ fn validate_config_args_non_empty() {
         spec_layers: 0,
         spec_min_p: 0.0,
     };
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
     let args = json["args"].as_array().unwrap();
     assert!(args.len() >= 6);
 }
@@ -431,6 +437,8 @@ fn validate_config_engine_binary_missing_warns_not_errors() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,

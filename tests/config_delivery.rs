@@ -25,6 +25,8 @@ fn make_strata_config() -> ServerConfig {
         log_path: Some("/var/log/strata.log".to_string()),
         cuda_version: Some(12),
         vision: true,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -40,7 +42,7 @@ fn make_strata_config() -> ServerConfig {
 #[test]
 fn config_delivery_strata_produces_valid_json() {
     let config = make_strata_config();
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
 
     // Validate top-level keys
     assert!(json.get("exe").is_some());
@@ -81,7 +83,7 @@ fn config_delivery_strata_poly_produces_valid_json() {
         ..make_strata_config()
     };
 
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
 
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -120,6 +122,8 @@ fn config_delivery_strata_full_spec_compliance() {
         log_path: Some("/var/log/strata-qwen3.8.log".to_string()),
         cuda_version: Some(12),
         vision: true,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 4,
         spec_layers: 4,
         spec_min_p: 0.5,
@@ -131,7 +135,7 @@ fn config_delivery_strata_full_spec_compliance() {
         existing_polystrata: None,
     };
 
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
 
     // Verify all SETUP_KEYS present
     assert!(json.get("exe").is_some());
@@ -216,6 +220,8 @@ fn config_delivery_strata_poly_full_spec_compliance() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         engine_type: "polystrata".to_string(),
         default_sampling: HashMap::new(),
         raw_args: HashMap::new(),
@@ -227,7 +233,7 @@ fn config_delivery_strata_poly_full_spec_compliance() {
         existing_polystrata: None,
     };
 
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
 
     // Verify CWD
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
@@ -272,7 +278,7 @@ fn config_delivery_strata_poly_full_spec_compliance() {
 #[tokio::test]
 async fn config_delivery_temp_file_exists_and_cleaned_up() {
     let config = make_strata_config();
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
     let (tmpfile, path) = write_config_to_temp(&json).unwrap();
 
     // File exists

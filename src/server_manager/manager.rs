@@ -84,6 +84,8 @@ impl ServerManager {
         let _ignore_batch = parsed.ignore_batch.0;
         let _share_webui = parsed.share_webui.0;
         let vision = parsed.vision.0;
+        let ignore_batch = parsed.ignore_batch.0;
+        let share_webui = parsed.share_webui.0;
 
         // Determine the target directory from ModelPath for auto-detection.
         // If ModelPath points to a file → parent directory.
@@ -200,6 +202,8 @@ impl ServerManager {
             log_path,
             cuda_version,
             vision,
+            ignore_batch,
+            share_webui,
             mtp_layers,
             spec_layers,
             spec_min_p,

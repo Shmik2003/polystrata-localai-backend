@@ -22,7 +22,7 @@ fn resolve_engine_cwd_strata_poly() {
 #[test]
 fn build_polystrata_config_strata_engine() {
     let config = strata_config();
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
     assert_eq!(json["exe"], "/home/user/Progs/PolyStrata/engine/strata");
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
     let args: Vec<&str> = json["args"]
@@ -49,7 +49,7 @@ fn build_polystrata_config_strata_engine() {
 #[test]
 fn build_polystrata_config_strata_poly_engine() {
     let config = poly_config();
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
     assert_eq!(json["cwd"], "/home/user/Progs/PolyStrata");
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -99,6 +99,8 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         log_path: None,
         cuda_version: Some(12),
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 4,
         spec_layers: 4,
         spec_min_p: 0.5,
@@ -109,7 +111,7 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
     };
-    let json = build_polystrata_config(&config, &config.raw_args);
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -142,11 +144,10 @@ fn write_config_to_temp_creates_valid_json() {
 fn build_polystrata_config_optional_args_forwarded() {
     let mut config = strata_config();
     config.engine_type = "strata".to_string();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("kv".to_string(), "vram".to_string());
-    options.insert("vram_reserve_mib".to_string(), "1024".to_string());
+    config.raw_args.insert("kv".to_string(), "vram".to_string());
+    config.raw_args.insert("vram_reserve_mib".to_string(), "1024".to_string());
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -164,9 +165,8 @@ fn build_polystrata_config_optional_args_forwarded() {
 fn build_polystrata_config_optional_args_skipped_when_missing() {
     let mut config = strata_config();
     config.engine_type = "strata".to_string();
-    let options: HashMap<String, String> = HashMap::new();
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -187,7 +187,7 @@ fn build_polystrata_config_default_sampling_in_json() {
         ("top_p".to_string(), "0.9".to_string()),
     ].into_iter().collect();
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
     assert!(json.get("sampling").is_some());
     // FIX: sampling values are now JSON numbers, not strings
     assert_eq!(json["sampling"]["temperature"], 0.7);
@@ -206,7 +206,7 @@ fn build_polystrata_config_default_sampling_always_has_defaults() {
         ("top_k".to_string(), "20".to_string()),
     ].into_iter().collect();
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
     assert!(json.get("sampling").is_some());
     // FIX: sampling values are now JSON numbers, not strings
     assert_eq!(json["sampling"]["temperature"], 1.0);
@@ -220,7 +220,7 @@ fn build_polystrata_config_engine_type_strata_produces_native() {
     let mut config = poly_config();
     config.engine_type = "strata".to_string();
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -245,7 +245,7 @@ fn build_polystrata_config_sampling_values_are_numbers_not_strings() {
         ("bad_value".to_string(), "not_a_number".to_string()),
     ].into_iter().collect();
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
 
     // All parseable values must be JSON numbers
     assert!(json["sampling"]["temperature"].is_number());
@@ -288,6 +288,8 @@ fn build_polystrata_config_model_name_extracted_from_path() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -299,7 +301,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
         existing_polystrata: None,
     };
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
 
     // model_name should be the file stem (no extension)
     assert_eq!(json["model_name"], "Qwen3.6-35B-A3B-UD-Q4_K_M");
@@ -328,6 +330,8 @@ fn build_polystrata_config_model_name_short_when_no_path() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -339,7 +343,7 @@ fn build_polystrata_config_model_name_short_when_no_path() {
         existing_polystrata: None,
     };
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
 
     // Already a short name — should pass through unchanged
     assert_eq!(json["model_name"], "qwen3.8-flash-next");
@@ -368,6 +372,8 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -379,7 +385,7 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
         existing_polystrata: None,
     };
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
 
     // Should derive tokenizer from model_path parent dir
     assert_eq!(json["tokenizer"], "/models/qwen36/tokenizer");
@@ -408,6 +414,8 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
         log_path: None,
         cuda_version: None,
         vision: false,
+        ignore_batch: false,
+        share_webui: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
@@ -419,7 +427,7 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
         existing_polystrata: None,
     };
 
-    let json = build_polystrata_config(&config, &HashMap::new());
+    let json = build_polystrata_config(&config);
 
     // Should use explicit tokenizer path
     assert_eq!(json["tokenizer"], "/custom/path/tokenizer");
@@ -427,11 +435,10 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
 
 #[test]
 fn build_polystrata_config_ignore_batch_strata_omits_batch() {
-    let config = strata_config();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("ignore_batch".to_string(), "true".to_string());
+    let mut config = strata_config();
+    config.ignore_batch = true;
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -446,11 +453,10 @@ fn build_polystrata_config_ignore_batch_strata_omits_batch() {
 
 #[test]
 fn build_polystrata_config_ignore_batch_polystrata_omits_batch() {
-    let config = poly_config();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("ignore_batch".to_string(), "true".to_string());
+    let mut config = poly_config();
+    config.ignore_batch = true;
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()
@@ -465,22 +471,20 @@ fn build_polystrata_config_ignore_batch_polystrata_omits_batch() {
 
 #[test]
 fn build_polystrata_config_share_webui_strata_sets_host_to_0000() {
-    let config = strata_config();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("share_webui".to_string(), "true".to_string());
+    let mut config = strata_config();
+    config.share_webui = true;
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     assert_eq!(json["host"].as_str(), Some("0.0.0.0"),
         "share_webui=true should set host to 0.0.0.0 in JSON config");
 }
 
 #[test]
 fn build_polystrata_config_share_webui_polystrata_sets_host_to_0000() {
-    let config = poly_config();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("share_webui".to_string(), "true".to_string());
+    let mut config = poly_config();
+    config.share_webui = true;
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     assert_eq!(json["host"].as_str(), Some("0.0.0.0"),
         "share_webui=true should set host to 0.0.0.0 in JSON config");
 }
@@ -488,9 +492,8 @@ fn build_polystrata_config_share_webui_polystrata_sets_host_to_0000() {
 #[test]
 fn build_polystrata_config_share_webui_false_preserves_host() {
     let config = strata_config();
-    let options: HashMap<String, String> = HashMap::new();
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     assert_eq!(json["host"].as_str(), Some("127.0.0.1"),
         "share_webui not set should preserve config.host (127.0.0.1)");
 }
@@ -498,22 +501,19 @@ fn build_polystrata_config_share_webui_false_preserves_host() {
 #[test]
 fn build_polystrata_config_share_webui_non_true_treated_as_false() {
     let config = strata_config();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("share_webui".to_string(), "1".to_string());
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     assert_eq!(json["host"].as_str(), Some("127.0.0.1"),
-        "share_webui=1 (not 'true') should be treated as false, preserving host");
+        "share_webui defaults to false, preserving host");
 }
 
 #[test]
 fn build_polystrata_config_ignore_batch_and_share_webui_combined() {
-    let config = poly_config();
-    let mut options: HashMap<String, String> = HashMap::new();
-    options.insert("ignore_batch".to_string(), "true".to_string());
-    options.insert("share_webui".to_string(), "true".to_string());
+    let mut config = poly_config();
+    config.ignore_batch = true;
+    config.share_webui = true;
 
-    let json = build_polystrata_config(&config, &options);
+    let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
         .unwrap()

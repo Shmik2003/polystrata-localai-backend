@@ -252,32 +252,6 @@ pub fn resolve_engine_cwd(engine_exe: &str) -> String {
         })
 }
 
-/// Known optional engine argument keys (snake_case). These are forwarded
-/// to the engine subprocess when present in the options map.
-const OPTIONAL_ENGINE_ARGS: &[&str] = &[
-    "kv",
-    "rope_scaling",
-    "rope_scale",
-    "vram_reserve_mib",
-    "expert_vram",
-    "layer_split",
-    "split_skip_if_fits",
-    "vram_elastic",
-    "vram_segment_mib",
-    "pool_workers",
-    "resident_budget_gib",
-    "resident_experts",
-    "mmap_experts",
-    "kv_resident",
-    "expert_profile_save",
-    "control_vector_scaled",
-    "control_vector_layer_range",
-    "cvec_mode",
-    "cvec_dir",
-    "ple_io",
-    "reasoning_budget_tokens",
-];
-
 pub fn validate_config(config: &super::config::ServerConfig) -> Result<(), BridgeError> {
     if config.model_name.is_empty() {
         return Err(BridgeError::ConfigValidation(
@@ -332,17 +306,10 @@ fn extract_model_name(name: &str) -> String {
 
 pub fn build_polystrata_config(
     config: &super::config::ServerConfig,
-    options: &HashMap<String, String>,
 ) -> serde_json::Value {
     let is_native = config.engine_type == "strata";
-    let ignore_batch = options
-        .get("ignore_batch")
-        .map(|v| v == "true")
-        .unwrap_or(false);
-    let share_webui = options
-        .get("share_webui")
-        .map(|v| v == "true")
-        .unwrap_or(false);
+    let ignore_batch = config.ignore_batch;
+    let share_webui = config.share_webui;
     let engine_host = if share_webui {
         "0.0.0.0".to_string()
     } else {
@@ -417,13 +384,12 @@ pub fn build_polystrata_config(
         args.push(expert_profile.clone());
     }
 
-    // Forward optional engine arguments from options
-    for key in OPTIONAL_ENGINE_ARGS {
-        if let Some(value) = options.get(*key) {
-            let arg_name = key.replace('_', "-");
-            args.push(format!("--{}", arg_name));
-            args.push(value.clone());
-        }
+    // Forward ALL raw_args as engine arguments.
+    // Keys are in snake_case; converted to kebab-case for the engine.
+    for (snake_key, value) in &config.raw_args {
+        let arg_name = snake_key.replace('_', "-");
+        args.push(format!("--{}", arg_name));
+        args.push(value.clone());
     }
 
     let cwd = resolve_engine_cwd(&config.engine);
@@ -489,7 +455,7 @@ pub fn build_polystrata_config(
     // #123: reasoning_budget_tokens as a model-level default.
     // When present in options (positive integer), included in the config
     // so the PolyStrata server applies it to every request.
-    if let Some(raw) = options.get("reasoning_budget_tokens")
+    if let Some(raw) = config.raw_args.get("reasoning_budget_tokens")
         && let Ok(budget) = raw.parse::<i64>()
         && budget > 0
     {
@@ -754,6 +720,8 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
@@ -800,10 +768,10 @@ mod tests {
 
     #[test]
     fn build_polystrata_config_includes_reasoning_budget_tokens() {
-        // #123: reasoning_budget_tokens from options should appear in the JSON config.
+        // #123: reasoning_budget_tokens from raw_args should appear in the JSON config.
         use crate::server_manager::config::ServerConfig;
-        let mut options = HashMap::new();
-        options.insert("reasoning_budget_tokens".to_string(), "512".to_string());
+        let mut raw_args = HashMap::new();
+        raw_args.insert("reasoning_budget_tokens".to_string(), "512".to_string());
         let config = ServerConfig {
             model_name: "test".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
@@ -824,17 +792,19 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
             engine_type: "polystrata".to_string(),
             default_sampling: HashMap::new(),
-            raw_args: options.clone(),
+            raw_args,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
         };
-        let json = build_polystrata_config(&config, &options);
+        let json = build_polystrata_config(&config);
         let budget = json
             .get("reasoning_budget_tokens")
             .expect("reasoning_budget_tokens should be present in the config JSON");
@@ -845,8 +815,8 @@ mod tests {
     fn build_polystrata_config_omits_reasoning_budget_tokens_when_zero() {
         // Zero or negative values should not appear in the config.
         use crate::server_manager::config::ServerConfig;
-        let mut options = HashMap::new();
-        options.insert("reasoning_budget_tokens".to_string(), "0".to_string());
+        let mut raw_args = HashMap::new();
+        raw_args.insert("reasoning_budget_tokens".to_string(), "0".to_string());
         let config = ServerConfig {
             model_name: "test".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
@@ -867,17 +837,19 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
             engine_type: "polystrata".to_string(),
             default_sampling: HashMap::new(),
-            raw_args: options.clone(),
+            raw_args,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
         };
-        let json = build_polystrata_config(&config, &options);
+        let json = build_polystrata_config(&config);
         assert!(
             json.get("reasoning_budget_tokens").is_none(),
             "reasoning_budget_tokens should be omitted when 0"
@@ -887,8 +859,8 @@ mod tests {
     #[test]
     fn build_polystrata_config_omits_reasoning_budget_tokens_when_negative() {
         use crate::server_manager::config::ServerConfig;
-        let mut options = HashMap::new();
-        options.insert("reasoning_budget_tokens".to_string(), "-1".to_string());
+        let mut raw_args = HashMap::new();
+        raw_args.insert("reasoning_budget_tokens".to_string(), "-1".to_string());
         let config = ServerConfig {
             model_name: "test".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
@@ -909,17 +881,19 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
             engine_type: "polystrata".to_string(),
             default_sampling: HashMap::new(),
-            raw_args: options.clone(),
+            raw_args,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
         };
-        let json = build_polystrata_config(&config, &options);
+        let json = build_polystrata_config(&config);
         assert!(
             json.get("reasoning_budget_tokens").is_none(),
             "reasoning_budget_tokens should be omitted when negative"
@@ -929,7 +903,6 @@ mod tests {
     #[test]
     fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
         use crate::server_manager::config::ServerConfig;
-        let options = HashMap::new();
         let config = ServerConfig {
             model_name: "test".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
@@ -950,17 +923,19 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
             engine_type: "polystrata".to_string(),
             default_sampling: HashMap::new(),
-            raw_args: options,
+            raw_args: HashMap::new(),
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
         };
-        let json = build_polystrata_config(&config, &HashMap::new());
+        let json = build_polystrata_config(&config);
         assert!(
             json.get("reasoning_budget_tokens").is_none(),
             "reasoning_budget_tokens should be omitted when not in options"
@@ -971,8 +946,8 @@ mod tests {
     fn build_polystrata_config_omits_reasoning_budget_tokens_when_non_integer() {
         use crate::server_manager::config::ServerConfig;
         // Non-integer values should be silently ignored.
-        let mut options = HashMap::new();
-        options.insert("reasoning_budget_tokens".to_string(), "abc".to_string());
+        let mut raw_args = HashMap::new();
+        raw_args.insert("reasoning_budget_tokens".to_string(), "abc".to_string());
         let config = ServerConfig {
             model_name: "test".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
@@ -993,17 +968,19 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
             engine_type: "polystrata".to_string(),
             default_sampling: HashMap::new(),
-            raw_args: options.clone(),
+            raw_args,
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
         };
-        let json = build_polystrata_config(&config, &options);
+        let json = build_polystrata_config(&config);
         assert!(
             json.get("reasoning_budget_tokens").is_none(),
             "reasoning_budget_tokens should be omitted when non-integer"
@@ -1033,6 +1010,8 @@ mod tests {
             log_path: None,
             cuda_version: None,
             vision: false,
+            ignore_batch: false,
+            share_webui: false,
             mtp_layers: 0,
             spec_layers: 0,
             spec_min_p: 0.0,
