@@ -457,7 +457,7 @@ fn parse_tools_to_genai_uses_schema_key_when_parameters_missing() {
     let tools = super::helpers::parse_tools_to_genai(json);
     assert!(tools.is_some());
     let tools = tools.unwrap();
-    assert_eq!(tools[0].schema.is_some(), true);
+    assert!(tools[0].schema.is_some());
 }
 
 #[test]

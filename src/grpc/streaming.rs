@@ -169,12 +169,7 @@ pub(crate) async fn predict_stream_impl(
                 Some(Ok(ChatStreamEvent::ToolCallChunk(tool_chunk))) => {
                     let tc = &tool_chunk.tool_call;
                     let tc_id = tc.call_id.as_str();
-                    // genai stores fn_arguments as Value::String — the raw argument
-                    // content.  Extract it directly; re-serializing with
-                    // serde_json::to_string would double-encode the JSON string.
                     let args = tc.fn_arguments.as_str().unwrap_or("");
-                    // genai sends fn_name only on the first chunk; subsequent
-                    // chunks have fn_name == "". Cache it from the first appearance.
                     let name = if !tc.fn_name.is_empty() {
                         Some(tc.fn_name.clone())
                     } else {
@@ -241,7 +236,8 @@ pub(crate) async fn predict_stream_impl(
                     // Extract usage statistics from the genai StreamEnd event.
                     let usage = end_event.captured_usage.as_ref();
                     let prompt_tokens = usage.and_then(|u| u.prompt_tokens).unwrap_or(0) as u32;
-                    let completion_tokens = usage.and_then(|u| u.completion_tokens).unwrap_or(0) as u32;
+                    let completion_tokens =
+                        usage.and_then(|u| u.completion_tokens).unwrap_or(0) as u32;
                     let total_tokens = usage.and_then(|u| u.total_tokens).unwrap_or(0);
 
                     // Extract cache statistics for logprobs.
@@ -268,7 +264,8 @@ pub(crate) async fn predict_stream_impl(
                         "cache_creation_tokens": cache_creation_tokens,
                         "reasoning_tokens": reasoning_tokens,
                     });
-                    let logprobs_encoded = serde_json::to_string(&logprobs_json).unwrap_or_default();
+                    let logprobs_encoded =
+                        serde_json::to_string(&logprobs_json).unwrap_or_default();
 
                     // Record metrics for GetMetrics RPC.
                     let elapsed_secs = total_elapsed_ms / 1000.0;

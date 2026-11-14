@@ -1311,8 +1311,8 @@ mod tests {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert!(args.iter().any(|a| *a == "--kv"), "args should contain --kv");
-        assert!(args.iter().any(|a| *a == "8"), "args should contain value 8 after --kv");
+        assert!(args.contains(&"--kv"), "args should contain --kv");
+        assert!(args.contains(&"8"), "args should contain value 8 after --kv");
     }
 
     #[test]
@@ -1357,9 +1357,9 @@ mod tests {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert!(args.iter().any(|a| *a == "--vram-reserve-mib"),
+        assert!(args.contains(&"--vram-reserve-mib"),
                 "args should contain --vram-reserve-mib (kebab-case), got: {:?}", args);
-        assert!(args.iter().any(|a| *a == "512"),
+        assert!(args.contains(&"512"),
                 "args should contain value 512 after --vram-reserve-mib");
     }
 
@@ -1502,11 +1502,11 @@ mod tests {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert!(args.iter().any(|a| *a == "--kv"));
-        assert!(args.iter().any(|a| *a == "8"));
-        assert!(args.iter().any(|a| *a == "--rope-scale"));
-        assert!(args.iter().any(|a| *a == "1.5"));
-        assert!(args.iter().any(|a| *a == "--vram-reserve-mib"));
-        assert!(args.iter().any(|a| *a == "512"));
+        assert!(args.contains(&"--kv"));
+        assert!(args.contains(&"8"));
+        assert!(args.contains(&"--rope-scale"));
+        assert!(args.contains(&"1.5"));
+        assert!(args.contains(&"--vram-reserve-mib"));
+        assert!(args.contains(&"512"));
     }
 }
