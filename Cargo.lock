@@ -1990,12 +1990,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde-inline-default"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59fb1bedd774187d304179493b0d3c41fbe97b04b14305363f68d2bdf5e47cb9"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "serde_core"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
 dependencies = [
  "serde_derive",
+]
+
+[[package]]
+name = "serde_default_utils"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a1fab5aa48b0c97b79f636a63c68395d5c6a11c6d36c01ea5af8328a0cd2b8"
+dependencies = [
+ "pastey",
+ "serde-inline-default",
 ]
 
 [[package]]
@@ -2179,6 +2200,7 @@ dependencies = [
  "regex",
  "reqwest",
  "serde",
+ "serde_default_utils",
  "serde_json",
  "serial_test",
  "tempfile",

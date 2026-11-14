@@ -4,6 +4,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
+use serde_default_utils::*;
 use tracing::{debug, info, warn};
 
 use crate::error::BridgeError;
@@ -41,7 +42,11 @@ where
             type Value = StrAs<T>;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                write!(formatter, "a string parseable as {}", std::any::type_name::<T>())
+                write!(
+                    formatter,
+                    "a string parseable as {}",
+                    std::any::type_name::<T>()
+                )
             }
 
             fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
@@ -129,24 +134,26 @@ impl<'de> serde::Deserialize<'de> for StrAsBool {
 ///   port = 8080
 ///   host = "127.0.0.1"
 ///   raw_args = { "raw_kv" → "8", "new_param" → "val" }
+
+#[serde_inline_default]
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct ParsedOptions {
     // === Core identification ===
-    #[serde(default)]
+    #[serde_inline_default(StrAs(8081))]
     pub port: StrAs<u16>,
-    #[serde(default)]
+    #[serde_inline_default("127.0.0.1".to_string())]
     pub host: String,
 
     // === Lifecycle ===
-    #[serde(default)]
+    #[serde_inline_default(StrAs(1200.0))]
     pub ready_timeout_secs: StrAs<f64>,
 
     // === Engine behavior ===
-    #[serde(default)]
+    #[serde_inline_default(StrAsBool(false))]
     pub ignore_batch: StrAsBool,
-    #[serde(default)]
+    #[serde_inline_default(StrAsBool(false))]
     pub share_webui: StrAsBool,
-    #[serde(default)]
+    #[serde_inline_default(StrAsBool(true))]
     pub vision: StrAsBool,
 
     // === Expert profile ===
@@ -170,21 +177,21 @@ pub struct ParsedOptions {
     // === Logging / CUDA ===
     #[serde(default, alias = "log")]
     pub log_path: Option<String>,
-    #[serde(default)]
+    #[serde_inline_default(StrAs(12))]
     pub cuda: StrAs<u32>,
 
     // === Speculative / MTP ===
-    #[serde(default)]
+    #[serde_inline_default(StrAs(0))]
     pub mtp_layers: StrAs<u32>,
-    #[serde(default)]
+    #[serde_inline_default(StrAs(0))]
     pub spec_layers: StrAs<u32>,
-    #[serde(default)]
+    #[serde_inline_default(StrAs(0.0))]
     pub spec_min_p: StrAs<f32>,
 
     // === Server script ===
-    #[serde(default)]
+    #[serde_inline_default("python".to_string())]
     pub python_exe: String,
-    #[serde(default)]
+    #[serde_inline_default("serve/server.py".to_string())]
     pub server_script: String,
 
     // === External server ===
@@ -220,22 +227,17 @@ pub fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, Brid
 ///
 /// Returns `BridgeError::InvalidOptionsEntry` if any entry cannot be
 /// parsed as `key:value` format.
-pub fn parse_model_options(
-    entries: &[String],
-) -> Result<ParsedOptions, BridgeError> {
+pub fn parse_model_options(entries: &[String]) -> Result<ParsedOptions, BridgeError> {
     let map = parse_options(entries)?;
 
     // Serialize HashMap to JSON, then deserialize into ParsedOptions.
     // This exercises serde's Deserialize impl (flatten + StrAs wrappers).
-    let json_value = serde_json::to_value(&map)
-        .map_err(|e| BridgeError::InvalidOptionsEntry(format!(
-            "Failed to serialize options for parsing: {e}"
-        )))?;
+    let json_value = serde_json::to_value(&map).map_err(|e| {
+        BridgeError::InvalidOptionsEntry(format!("Failed to serialize options for parsing: {e}"))
+    })?;
 
     let parsed: ParsedOptions = serde_json::from_value(json_value)
-        .map_err(|e| BridgeError::InvalidOptionsEntry(format!(
-            "Failed to parse options: {e}"
-        )))?;
+        .map_err(|e| BridgeError::InvalidOptionsEntry(format!("Failed to parse options: {e}")))?;
 
     Ok(parsed)
 }
@@ -304,9 +306,7 @@ fn extract_model_name(name: &str) -> String {
     }
 }
 
-pub fn build_polystrata_config(
-    config: &super::config::ServerConfig,
-) -> serde_json::Value {
+pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_json::Value {
     let is_native = config.engine_type == "strata";
     let ignore_batch = config.ignore_batch;
     let share_webui = config.share_webui;
@@ -1053,22 +1053,20 @@ mod tests {
     fn parse_existing_polystrata_empty_value() {
         let entries = vec!["existing_polystrata:".to_string()];
         let options = parse_options(&entries).unwrap();
-        assert_eq!(
-            options.get("existing_polystrata"),
-            Some(&"".to_string())
-        );
+        assert_eq!(options.get("existing_polystrata"), Some(&"".to_string()));
     }
 
     #[test]
     fn parse_model_options_known_fields_only() {
-        let entries = vec![
-            "port:8080".to_string(),
-            "host:127.0.0.1".to_string(),
-        ];
+        let entries = vec!["port:8080".to_string(), "host:127.0.0.1".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert_eq!(parsed.port.0, 8080);
         assert_eq!(parsed.host, "127.0.0.1");
-        assert!(parsed.raw_args.is_empty(), "no unknown fields expected, got: {:?}", parsed.raw_args);
+        assert!(
+            parsed.raw_args.is_empty(),
+            "no unknown fields expected, got: {:?}",
+            parsed.raw_args
+        );
     }
 
     #[test]
@@ -1083,7 +1081,10 @@ mod tests {
         assert_eq!(parsed.port.0, 8080);
         assert_eq!(parsed.host, "127.0.0.1");
         assert_eq!(parsed.raw_args.get("raw_kv"), Some(&"8".to_string()));
-        assert_eq!(parsed.raw_args.get("raw_rope_scale"), Some(&"1.5".to_string()));
+        assert_eq!(
+            parsed.raw_args.get("raw_rope_scale"),
+            Some(&"1.5".to_string())
+        );
     }
 
     #[test]
@@ -1102,8 +1103,14 @@ mod tests {
         assert_eq!(parsed.conversation_cache_mib.0, 4096);
         assert!(parsed.vision.0);
         assert_eq!(parsed.raw_args.len(), 2);
-        assert_eq!(parsed.raw_args.get("raw_vram_reserve_mib"), Some(&"512".to_string()));
-        assert_eq!(parsed.raw_args.get("raw_some_new_flag"), Some(&"hello".to_string()));
+        assert_eq!(
+            parsed.raw_args.get("raw_vram_reserve_mib"),
+            Some(&"512".to_string())
+        );
+        assert_eq!(
+            parsed.raw_args.get("raw_some_new_flag"),
+            Some(&"hello".to_string())
+        );
     }
 
     #[test]
@@ -1131,9 +1138,7 @@ mod tests {
 
     #[test]
     fn parse_model_options_colon_in_value() {
-        let entries = vec![
-            "existing_polystrata:http://127.0.0.1:8080/path".to_string(),
-        ];
+        let entries = vec!["existing_polystrata:http://127.0.0.1:8080/path".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert_eq!(
             parsed.existing_polystrata,
@@ -1150,10 +1155,7 @@ mod tests {
 
     #[test]
     fn parse_model_options_duplicate_key() {
-        let entries = vec![
-            "kv:8".to_string(),
-            "kv:16".to_string(),
-        ];
+        let entries = vec!["kv:8".to_string(), "kv:16".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         // Last value wins (HashMap overwrite)
         assert_eq!(parsed.raw_args.get("kv"), Some(&"16".to_string()));
@@ -1161,72 +1163,56 @@ mod tests {
 
     #[test]
     fn parse_model_options_default_port() {
-        let entries = vec![
-            "host:127.0.0.1".to_string(),
-        ];
+        let entries = vec!["host:127.0.0.1".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert_eq!(parsed.port.0, 0);
     }
 
     #[test]
     fn parse_model_options_default_host() {
-        let entries = vec![
-            "port:8080".to_string(),
-        ];
+        let entries = vec!["port:8080".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert_eq!(parsed.host, "");
     }
 
     #[test]
     fn parse_model_options_default_timeout() {
-        let entries = vec![
-            "port:8080".to_string(),
-        ];
+        let entries = vec!["port:8080".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert_eq!(parsed.ready_timeout_secs.0, 0.0);
     }
 
     #[test]
     fn parse_model_options_bool_parse_true() {
-        let entries = vec![
-            "vision:true".to_string(),
-        ];
+        let entries = vec!["vision:true".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert!(parsed.vision.0);
     }
 
     #[test]
     fn parse_model_options_bool_parse_one() {
-        let entries = vec![
-            "vision:1".to_string(),
-        ];
+        let entries = vec!["vision:1".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert!(parsed.vision.0);
     }
 
     #[test]
     fn parse_model_options_bool_parse_false() {
-        let entries = vec![
-            "vision:false".to_string(),
-        ];
+        let entries = vec!["vision:false".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert!(!parsed.vision.0);
     }
 
     #[test]
     fn parse_model_options_bool_parse_zero() {
-        let entries = vec![
-            "vision:0".to_string(),
-        ];
+        let entries = vec!["vision:0".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert!(!parsed.vision.0);
     }
 
     #[test]
     fn parse_model_options_num_parse_fail() {
-        let entries = vec![
-            "mtp_layers:abc".to_string(),
-        ];
+        let entries = vec!["mtp_layers:abc".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
         assert_eq!(parsed.mtp_layers.0, 0);
     }
@@ -1262,7 +1248,10 @@ mod tests {
         // Only the explicitly unknown keys should be in raw_args
         assert_eq!(parsed.raw_args.len(), 2);
         assert_eq!(parsed.raw_args.get("raw_kv"), Some(&"8".to_string()));
-        assert_eq!(parsed.raw_args.get("raw_some_new_flag"), Some(&"hello".to_string()));
+        assert_eq!(
+            parsed.raw_args.get("raw_some_new_flag"),
+            Some(&"hello".to_string())
+        );
         // Verify known fields are NOT in raw_args
         assert!(!parsed.raw_args.contains_key("port"));
         assert!(!parsed.raw_args.contains_key("host"));
@@ -1307,12 +1296,17 @@ mod tests {
             existing_polystrata: None,
         };
         let json = build_polystrata_config(&config);
-        let args: Vec<&str> = json["args"].as_array().unwrap()
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
         assert!(args.contains(&"--kv"), "args should contain --kv");
-        assert!(args.contains(&"8"), "args should contain value 8 after --kv");
+        assert!(
+            args.contains(&"8"),
+            "args should contain value 8 after --kv"
+        );
     }
 
     #[test]
@@ -1353,14 +1347,21 @@ mod tests {
             existing_polystrata: None,
         };
         let json = build_polystrata_config(&config);
-        let args: Vec<&str> = json["args"].as_array().unwrap()
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert!(args.contains(&"--vram-reserve-mib"),
-                "args should contain --vram-reserve-mib (kebab-case), got: {:?}", args);
-        assert!(args.contains(&"512"),
-                "args should contain value 512 after --vram-reserve-mib");
+        assert!(
+            args.contains(&"--vram-reserve-mib"),
+            "args should contain --vram-reserve-mib (kebab-case), got: {:?}",
+            args
+        );
+        assert!(
+            args.contains(&"512"),
+            "args should contain value 512 after --vram-reserve-mib"
+        );
     }
 
     #[test]
@@ -1401,7 +1402,9 @@ mod tests {
             existing_polystrata: None,
         };
         let json = build_polystrata_config(&config);
-        let args: Vec<&str> = json["args"].as_array().unwrap()
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
@@ -1409,8 +1412,10 @@ mod tests {
         // Find positions of --batch and --kv
         let batch_pos = args.iter().position(|a| *a == "--batch").unwrap();
         let kv_pos = args.iter().position(|a| *a == "--kv").unwrap();
-        assert!(kv_pos > batch_pos,
-                "raw args (--kv) should appear after known args (--batch)");
+        assert!(
+            kv_pos > batch_pos,
+            "raw args (--kv) should appear after known args (--batch)"
+        );
     }
 
     #[test]
@@ -1449,13 +1454,17 @@ mod tests {
             existing_polystrata: None,
         };
         let json = build_polystrata_config(&config);
-        let args: Vec<&str> = json["args"].as_array().unwrap()
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
         // No --kv, --rope-scale, or other raw arg flags should appear
-        assert!(!args.iter().any(|a| a.starts_with("--kv")),
-                "no raw args should appear when raw_args is empty");
+        assert!(
+            !args.iter().any(|a| a.starts_with("--kv")),
+            "no raw args should appear when raw_args is empty"
+        );
     }
 
     #[test]
@@ -1498,7 +1507,9 @@ mod tests {
             existing_polystrata: None,
         };
         let json = build_polystrata_config(&config);
-        let args: Vec<&str> = json["args"].as_array().unwrap()
+        let args: Vec<&str> = json["args"]
+            .as_array()
+            .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
