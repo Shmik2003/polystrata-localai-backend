@@ -44,19 +44,21 @@ impl ServerManager {
             ));
         }
 
-        let options = super::config_builder::parse_options(&opts.options)?;
-        let port: u16 = options
-            .get("port")
-            .ok_or_else(|| {
-                BridgeError::InvalidOptionsEntry("port is required in Options".to_string())
-            })?
-            .parse()
-            .map_err(|_| {
-                BridgeError::InvalidOptionsEntry("Invalid port value in Options".to_string())
-            })?;
-        let raw_host = options.get("host").ok_or_else(|| {
-            BridgeError::InvalidOptionsEntry("host is required in Options".to_string())
-        })?;
+        let parsed = super::config_builder::parse_model_options(&opts.options)?;
+
+        // Validate required fields
+        if parsed.port.0 == 0 {
+            return Err(BridgeError::InvalidOptionsEntry(
+                "port is required in Options".to_string(),
+            ));
+        }
+        if parsed.host.is_empty() {
+            return Err(BridgeError::InvalidOptionsEntry(
+                "host is required in Options".to_string(),
+            ));
+        }
+        let port: u16 = parsed.port.0;
+        let raw_host = &parsed.host;
 
         // SSRF protection: only allow localhost
         if raw_host != "localhost" && raw_host != "127.0.0.1" {
@@ -78,10 +80,11 @@ impl ServerManager {
             // Default to "polystrata" which resolves to the strata-poly binary
             "polystrata".to_string()
         };
-        let ready_timeout_secs: f64 = options
-            .get("ready_timeout_secs")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1200.0);
+        let ready_timeout_secs = parsed.ready_timeout_secs.0;
+        let _ignore_batch = parsed.ignore_batch.0;
+        let _share_webui = parsed.share_webui.0;
+        let vision = parsed.vision.0;
+
         // Determine the target directory from ModelPath for auto-detection.
         // If ModelPath points to a file → parent directory.
         // If ModelPath points to a directory → the directory itself.
@@ -100,8 +103,8 @@ impl ServerManager {
             model_file_buf.to_path_buf()
         };
 
-        let expert_profile = match options.get("expert_profile") {
-            Some(v) => Some(v.clone()),
+        let expert_profile = match parsed.expert_profile {
+            Some(v) => Some(v),
             None => Some(
                 target_dir
                     .join("expert_profile.txt")
@@ -109,12 +112,18 @@ impl ServerManager {
                     .to_string(),
             ),
         };
-        let conversation_cache_mib = options
-            .get("conversation_cache_mib")
-            .and_then(|v| v.parse().ok());
-        let tail_skip = options.get("tail_skip").and_then(|v| v.parse().ok());
-        let tokenizer = match options.get("tokenizer") {
-            Some(v) => Some(v.clone()),
+        let conversation_cache_mib = if parsed.conversation_cache_mib.0 != 0 {
+            Some(parsed.conversation_cache_mib.0)
+        } else {
+            None
+        };
+        let tail_skip = if parsed.tail_skip.0 != 0 {
+            Some(parsed.tail_skip.0)
+        } else {
+            None
+        };
+        let tokenizer = match parsed.tokenizer {
+            Some(v) => Some(v),
             None => {
                 let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
                 let status =
@@ -135,37 +144,19 @@ impl ServerManager {
                 Some(tokenizer_path)
             }
         };
-        let lib_dirs: Vec<String> = options
-            .get("lib_dirs")
-            .map(|v| v.split(':').map(String::from).collect())
-            .unwrap_or_default();
-        let log_path = options.get("log").cloned();
-        let cuda_version = options.get("cuda").and_then(|v| v.parse().ok());
-        let vision = options
-            .get("vision")
-            .map(|v| v == "true" || v == "1")
-            .unwrap_or(false);
-        let python_exe = options
-            .get("python_exe")
-            .map(String::from)
-            .unwrap_or_else(|| "python3".to_string());
-        let server_script = options
-            .get("server_script")
-            .map(String::from)
-            .unwrap_or_else(|| "serve/server.py".to_string());
-        let existing_polystrata = options.get("existing_polystrata").cloned();
-        let mtp_layers = options
-            .get("mtp_layers")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0);
-        let spec_layers = options
-            .get("spec_layers")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0);
-        let spec_min_p = options
-            .get("spec_min_p")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0.0);
+        let lib_dirs = parsed.lib_dirs.clone();
+        let log_path = parsed.log_path.clone();
+        let cuda_version = if parsed.cuda.0 != 0 {
+            Some(parsed.cuda.0)
+        } else {
+            None
+        };
+        let python_exe = parsed.python_exe.clone();
+        let server_script = parsed.server_script.clone();
+        let existing_polystrata = parsed.existing_polystrata.clone();
+        let mtp_layers = parsed.mtp_layers.0;
+        let spec_layers = parsed.spec_layers.0;
+        let spec_min_p = parsed.spec_min_p.0;
 
         let mut default_sampling: HashMap<String, String> = HashMap::new();
         default_sampling.insert("temperature".to_string(), "1".to_string());
@@ -177,7 +168,7 @@ impl ServerManager {
             "presence_penalty",
             "penalty_repeat",
         ] {
-            if let Some(value) = options.get(*key) {
+            if let Some(value) = parsed.raw_args.get(*key) {
                 default_sampling.insert(key.to_string(), value.clone());
             }
         }
@@ -214,7 +205,7 @@ impl ServerManager {
             spec_min_p,
             engine_type.clone(),
             default_sampling.clone(),
-            options.clone(),
+            parsed.raw_args.clone(),
             python_exe,
             server_script,
             existing_polystrata,
