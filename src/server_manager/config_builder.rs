@@ -1,5 +1,6 @@
 //! Configuration building helpers for server_manager.
 
+use serde;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -15,56 +16,111 @@ use crate::error::BridgeError;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StrAs<T>(pub T);
 
-impl<'de> serde::Deserialize<'de> for StrAs<u16> {
+// Generic Deserialize impl (below) handles all StrAs<T> types.
+
+/// Generic `Deserialize` for `StrAs<T>`: deserialize the string value, then
+/// parse it into `T` using `FromStr`.
+///
+/// This enables `ParsedOptions` to derive `Deserialize` while using `StrAs<T>`
+/// fields. The `#[serde(flatten)]` on `raw_args` collects unknown keys into the
+/// `HashMap<String, String>` catch-all.
+impl<'de, T: std::str::FromStr> serde::Deserialize<'de> for StrAs<T>
+where
+    T::Err: std::fmt::Display,
+{
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
-        let s = String::deserialize(deserializer)?;
-        Ok(StrAs(s.parse().unwrap_or_default()))
+        struct ContentVisitor<T>(std::marker::PhantomData<T>);
+
+        impl<'de, T: std::str::FromStr> serde::de::Visitor<'de> for ContentVisitor<T>
+        where
+            T::Err: std::fmt::Display,
+        {
+            type Value = StrAs<T>;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                write!(formatter, "a string parseable as {}", std::any::type_name::<T>())
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                v.parse::<T>()
+                    .map(StrAs)
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+
+        deserializer.deserialize_str(ContentVisitor(std::marker::PhantomData))
     }
 }
 
-impl<'de> serde::Deserialize<'de> for StrAs<u32> {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        Ok(StrAs(s.parse().unwrap_or_default()))
-    }
-}
+/// Parsed options extracted from gRPC ModelOptions.Options (Vec<String> proto format).
+///
+/// Known fields are deserialized into typed struct fields (via StrAs<T> wrappers)
+/// with explicit defaults. Unknown fields are collected into `raw_args` — forwarded
+/// verbatim to the engine subprocess as `--kebab-case key value` arguments.
+///
+/// Wire format: the proto field is `repeated string`, each entry is "key:value".
+///
+/// # Example
+///
+/// Input (proto):
+///   ["port:8080", "host:127.0.0.1", "raw_kv:8", "new_param:val"]
+///
+/// Parsed result:
+///   port = 8080
+///   host = "127.0.0.1"
+///   raw_args = { "raw_kv" → "8", "new_param" → "val" }
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct ParsedOptions {
+    // === Core identification ===
+    pub port: StrAs<u16>,
+    pub host: String,
 
-impl<'de> serde::Deserialize<'de> for StrAs<f64> {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        Ok(StrAs(s.parse().unwrap_or_default()))
-    }
-}
+    // === Lifecycle ===
+    pub ready_timeout_secs: StrAs<f64>,
 
-impl<'de> serde::Deserialize<'de> for StrAs<f32> {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        Ok(StrAs(s.parse().unwrap_or_default()))
-    }
-}
+    // === Engine behavior ===
+    pub ignore_batch: StrAs<bool>,
+    pub share_webui: StrAs<bool>,
+    pub vision: StrAs<bool>,
 
-impl<'de> serde::Deserialize<'de> for StrAs<bool> {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        // Accept "true", "1" as true; everything else is false
-        let v = matches!(s.as_str(), "true" | "1");
-        Ok(StrAs(v))
-    }
+    // === Expert profile ===
+    pub expert_profile: Option<String>,
+
+    // === Engine tuning ===
+    pub conversation_cache_mib: StrAs<u32>,
+    pub tail_skip: StrAs<u32>,
+
+    // === Tokenizer ===
+    pub tokenizer: Option<String>,
+
+    // === Library paths ===
+    pub lib_dirs: Vec<String>,
+
+    // === Logging / CUDA ===
+    pub log_path: Option<String>,
+    pub cuda: StrAs<u32>,
+
+    // === Speculative / MTP ===
+    pub mtp_layers: StrAs<u32>,
+    pub spec_layers: StrAs<u32>,
+    pub spec_min_p: StrAs<f32>,
+
+    // === Server script ===
+    pub python_exe: String,
+    pub server_script: String,
+
+    // === External server ===
+    pub existing_polystrata: Option<String>,
+
+    // === Catch-all for unknown / arbitrary engine arguments ===
+    #[serde(flatten)]
+    pub raw_args: HashMap<String, String>,
 }
 
 pub fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, BridgeError> {
