@@ -185,12 +185,13 @@ impl ServerManager {
             engine_type = engine_type,
             context_length = opts.context_size.max(1) as u32, n_gpu_layers = opts.ngpu_layers,
             threads = opts.threads.max(1) as u32, batch_size = opts.n_batch.max(1) as u32,
-            seed = opts.seed as u32, gpu_id = opts.main_gpu.parse::<u32>().unwrap_or(0),
+            seed = opts.seed as u32, main_gpu = opts.main_gpu.parse::<u32>().unwrap_or(0),
             ready_timeout_secs = ready_timeout_secs, expert_profile = ?expert_profile,
             conversation_cache_mib = ?conversation_cache_mib, tail_skip = ?tail_skip,
             tokenizer = ?tokenizer, lib_dirs = ?lib_dirs, log_path = ?log_path,
             cuda_version = ?cuda_version, vision = vision, mtp_layers = mtp_layers,
             spec_layers = spec_layers, spec_min_p = spec_min_p,
+            gpu_id = gpu_id, reasoning_budget_tokens = ?reasoning_budget_tokens,
             existing_polystrata = ?existing_polystrata,
             "Parsed ServerConfig from ModelOptions");
 
