@@ -22,6 +22,7 @@ fn server_config_base_url() {
         engine: "strata".to_string(),
         context_length: 131072,
         gpu_id: 0,
+        reasoning_budget_tokens: None,
         threads: 8,
         batch_size: 512,
         expert_profile: None,
@@ -147,6 +148,8 @@ fn server_config_from_model_options_basic() {
         "strata".to_string(),
         HashMap::new(),
         options,
+        0,
+        None,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
@@ -199,6 +202,8 @@ fn server_config_from_model_options_min_values() {
         "strata".to_string(),
         HashMap::new(),
         options,
+        0,
+        None,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
@@ -211,10 +216,6 @@ fn server_config_from_model_options_min_values() {
 #[test]
 fn server_config_from_model_options_gpu_id() {
     let opts = make_opts("test", "/tmp/test.gguf", vec![]);
-    let opts = ModelOptions {
-        main_gpu: "1".to_string(),
-        ..opts
-    };
     let options = HashMap::new();
     let config = ServerConfig::from_model_options(
         &opts,
@@ -238,16 +239,14 @@ fn server_config_from_model_options_gpu_id() {
         "strata".to_string(),
         HashMap::new(),
         options.clone(),
+        1,
+        None,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
     );
     assert_eq!(config.gpu_id, 1);
 
-    let opts = ModelOptions {
-        main_gpu: "bad".to_string(),
-        ..opts
-    };
     let config = ServerConfig::from_model_options(
         &opts,
         8080,
@@ -270,6 +269,8 @@ fn server_config_from_model_options_gpu_id() {
         "strata".to_string(),
         HashMap::new(),
         options,
+        0,
+        None,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,

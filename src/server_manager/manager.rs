@@ -159,6 +159,12 @@ impl ServerManager {
         let mtp_layers = parsed.mtp_layers.0;
         let spec_layers = parsed.spec_layers.0;
         let spec_min_p = parsed.spec_min_p.0;
+        let gpu_id = parsed.gpu_id.0;
+        let reasoning_budget_tokens = if parsed.reasoning_budget_tokens.0 > 0 {
+            Some(parsed.reasoning_budget_tokens.0)
+        } else {
+            None
+        };
 
         let mut default_sampling: HashMap<String, String> = HashMap::new();
         default_sampling.insert("temperature".to_string(), "1".to_string());
@@ -210,6 +216,8 @@ impl ServerManager {
             engine_type.clone(),
             default_sampling.clone(),
             parsed.raw_args.clone(),
+            gpu_id,
+            reasoning_budget_tokens,
             python_exe,
             server_script,
             existing_polystrata,
