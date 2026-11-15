@@ -166,6 +166,14 @@ pub struct ParsedOptions {
     #[serde(default)]
     pub tail_skip: StrAs<u32>,
 
+    // === GPU ===
+    #[serde_inline_default(StrAs(0))]
+    pub gpu_id: StrAs<u32>,
+
+    // === Reasoning budget ===
+    #[serde(default)]
+    pub reasoning_budget_tokens: StrAs<i64>,
+
     // === Tokenizer ===
     #[serde(default)]
     pub tokenizer: Option<String>,
@@ -345,8 +353,10 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
             a.push("--spec-min-p".to_string());
             a.push(format!("{:.1}", config.spec_min_p));
         }
-        a.push("--threads".to_string());
-        a.push(config.threads.to_string());
+        if config.threads != 1 {
+            a.push("--threads".to_string());
+            a.push(config.threads.to_string());
+        }
         if !ignore_batch {
             a.push("--batch".to_string());
             a.push(config.batch_size.to_string());
@@ -354,7 +364,7 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
         a
     } else {
         let mut a = vec![
-            "--model".to_string(),
+            "--native".to_string(),
             config.model_file.clone(),
             "--max-context".to_string(),
             config.context_length.to_string(),
@@ -369,8 +379,10 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
             a.push("--tail-skip".to_string());
             a.push(skip.to_string());
         }
-        a.push("--threads".to_string());
-        a.push(config.threads.to_string());
+        if config.threads != 1 {
+            a.push("--threads".to_string());
+            a.push(config.threads.to_string());
+        }
         if !ignore_batch {
             a.push("--batch".to_string());
             a.push(config.batch_size.to_string());
@@ -388,6 +400,7 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
     // Keys are in snake_case; converted to kebab-case for the engine.
     for (snake_key, value) in &config.raw_args {
         let arg_name = snake_key.replace('_', "-");
+        debug!(name = %arg_name, value = %value, "Raw argument with name");
         args.push(format!("--{}", arg_name));
         args.push(value.clone());
     }
