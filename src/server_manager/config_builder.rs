@@ -1209,6 +1209,8 @@ mod tests {
             "python_exe:python3".to_string(),
             "server_script:serve/server.py".to_string(),
             "existing_polystrata:http://external:9000".to_string(),
+            "gpu_id:1".to_string(),
+            "reasoning_budget_tokens:256".to_string(),
             "raw_kv:8".to_string(),
             "raw_some_new_flag:hello".to_string(),
         ];
@@ -1224,6 +1226,43 @@ mod tests {
         assert!(!parsed.raw_args.contains_key("port"));
         assert!(!parsed.raw_args.contains_key("host"));
         assert!(!parsed.raw_args.contains_key("vision"));
+        assert!(!parsed.raw_args.contains_key("gpu_id"));
+        assert!(!parsed.raw_args.contains_key("reasoning_budget_tokens"));
+    }
+
+    #[test]
+    fn parse_model_options_gpu_id_typed() {
+        let entries = vec!["gpu_id:2".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.gpu_id.0, 2);
+    }
+
+    #[test]
+    fn parse_model_options_gpu_id_default_zero() {
+        let entries = vec!["port:8080".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.gpu_id.0, 0);
+    }
+
+    #[test]
+    fn parse_model_options_gpu_id_parse_fail_fallback() {
+        let entries = vec!["gpu_id:abc".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.gpu_id.0, 0);
+    }
+
+    #[test]
+    fn parse_model_options_reasoning_budget_tokens_typed() {
+        let entries = vec!["reasoning_budget_tokens:1024".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.reasoning_budget_tokens.0, 1024);
+    }
+
+    #[test]
+    fn parse_model_options_reasoning_budget_tokens_default_zero() {
+        let entries = vec!["port:8080".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.reasoning_budget_tokens.0, 0);
     }
 
     #[test]

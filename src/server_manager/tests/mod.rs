@@ -215,8 +215,8 @@ fn server_config_from_model_options_min_values() {
 
 #[test]
 fn server_config_from_model_options_gpu_id() {
-    let opts = make_opts("test", "/tmp/test.gguf", vec![]);
-    let options = HashMap::new();
+    let opts = make_opts("test", "/tmp/test.gguf", vec!["gpu_id:1"]);
+    let options = parse_model_options(&opts.options).unwrap();
     let config = ServerConfig::from_model_options(
         &opts,
         8080,
@@ -238,8 +238,8 @@ fn server_config_from_model_options_gpu_id() {
         0.0,
         "strata".to_string(),
         HashMap::new(),
-        options.clone(),
-        1,
+        options.clone().raw_args,
+        options.gpu_id.0,
         None,
         "python3".to_string(),
         "serve/server.py".to_string(),
@@ -247,8 +247,11 @@ fn server_config_from_model_options_gpu_id() {
     );
     assert_eq!(config.gpu_id, 1);
 
-    let config = ServerConfig::from_model_options(
-        &opts,
+    // Parse failure fallback
+    let opts2 = make_opts("test2", "/tmp/test2.gguf", vec!["gpu_id:bad"]);
+    let options2 = parse_model_options(&opts2.options).unwrap();
+    let config2 = ServerConfig::from_model_options(
+        &opts2,
         8080,
         "127.0.0.1",
         "strata",
@@ -268,12 +271,12 @@ fn server_config_from_model_options_gpu_id() {
         0.0,
         "strata".to_string(),
         HashMap::new(),
-        options,
-        0,
+        options2.raw_args,
+        options2.gpu_id.0,
         None,
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
     );
-    assert_eq!(config.gpu_id, 0);
+    assert_eq!(config2.gpu_id, 0);
 }
