@@ -106,8 +106,26 @@ meta = {"source": "local", "version": setup.source_version(),
         "vision_src": setup.source_hash(setup.VISION_SOURCES) if vision != "none" else None}
 (eng / "BUILD.json").write_text(json.dumps(meta, indent=1))
 
+# Build strata-poly (the poly engine for GLM 5.3, Gemma 4, Ornith, Qwen3.6, DeepSeek V4, etc.)
+# Same CMake flags as the main engine, but target is "strata-poly"; output goes to engine-poly/
+poly_defs = ["-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_BUILD_TESTS=OFF", "-DSTRATA_EXPERIMENTAL_SM60=ON",
+             f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DSTRATA_ISA_FLOOR={avx_support}",
+             f"-DCMAKE_CUDA_COMPILER={nvcc}", f"-DSTRATA_GGML_DIR={llama}"]
+setup.cmake_build(setup.ROOT, setup.ROOT / "build-poly", "strata-poly",
+    poly_defs, None, "build-strata-poly.bat")
+poly_eng = setup.ROOT / setup.ENGINE_POLY_DIR
+poly_eng.mkdir(exist_ok=True)
+shutil.copy2(setup.ROOT / "build-poly" / setup.POLY_EXE, poly_eng / setup.POLY_EXE)
+poly_bindir = pathlib.Path(nvcc).parent
+poly_meta = {"source": "local", "version": setup.source_version(),
+             "archs": [int(a.split("-")[0]) for a in arch.split(";") if a.split("-")[0].isdigit()],
+             "cuda_dirs": [str(d) for d in (poly_bindir, poly_bindir / "x64", poly_bindir.parent / "lib64") if d.is_dir()],
+             "src": setup.source_hash(setup.ENGINE_SOURCES)}
+(poly_eng / "BUILD.json").write_text(json.dumps(poly_meta, indent=1))
+
 shutil.rmtree("build")
 shutil.rmtree("build-vision")
+shutil.rmtree("build-poly")
 PYEOF
 
 # Stage 1: Build
@@ -162,8 +180,11 @@ COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libdl.so.2 /lib/
 COPY --from=polybuild /usr/lib/x86_64-linux-gnu/librt.so.1 /lib/
 COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublasLt.so.12 /lib/
 COPY --from=polybuild /opt/strata/.venv /.venv
-COPY --from=polybuild /opt/strata/engine/strata /polystrata
+COPY --from=polybuild /opt/strata/engine/strata /strata
+COPY --from=polybuild /opt/strata/engine/strata-vision /strata-vision
+COPY --from=polybuild /opt/strata/engine-poly/strata-poly /polystrata
 COPY --from=polybuild /opt/strata/engine/strata-vision /polystrata-vision
+# COPY --from=polybuild /opt/strata/engine-poly/BUILD.json /polystrata-poly-build.json
 # COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /lib/
 COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /
 COPY --from=polybuild /opt/strata/serve /serve

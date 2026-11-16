@@ -171,7 +171,7 @@ pub struct ParsedOptions {
     pub gpu_id: StrAs<u32>,
 
     // === Reasoning budget ===
-    #[serde(default)]
+    #[serde_inline_default(StrAs(0))]
     pub reasoning_budget_tokens: StrAs<i64>,
 
     // === Tokenizer ===
@@ -364,12 +364,10 @@ pub fn build_polystrata_config(config: &super::config::ServerConfig) -> serde_js
         a
     } else {
         let mut a = vec![
-            "--native".to_string(),
+            "--model".to_string(),
             config.model_file.clone(),
             "--max-context".to_string(),
             config.context_length.to_string(),
-            "--prefill".to_string(),
-            "auto".to_string(),
         ];
         if let Some(mib) = config.conversation_cache_mib {
             a.push("--conversation-cache-mib".to_string());
