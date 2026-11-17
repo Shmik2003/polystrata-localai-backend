@@ -1,7 +1,7 @@
 //! Helper functions: build_chat_request, build_chat_options, model family inference, tool format.
 
 use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::backend;
 
@@ -74,6 +74,81 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     }
 
     options = options.with_capture_usage(true);
+
+    // ── extra_body for genai-unsupported fields ──
+
+    let mut extra_body = Map::new();
+
+    // top_k (1–64, clamped; int32 may be negative)
+    if opts.top_k > 0 {
+        let clamped = (opts.top_k as u32).min(64).max(1);
+        extra_body.insert("top_k".into(), serde_json::json!(clamped));
+    }
+
+    // min_p (0 < F ≤ 1)
+    if opts.min_p > 0.0 && opts.min_p <= 1.0 {
+        extra_body.insert("min_p".into(), serde_json::json!(opts.min_p as f64));
+    }
+
+    // repetition_penalty (Penalty field, F ≠ 1.0)
+    if opts.penalty > 0.0 && (opts.penalty - 1.0).abs() > f32::EPSILON {
+        extra_body.insert(
+            "repetition_penalty".into(),
+            serde_json::json!(opts.penalty as f64),
+        );
+    }
+
+    // frequency_penalty (F ≠ 0)
+    if opts.frequency_penalty != 0.0 {
+        extra_body.insert(
+            "frequency_penalty".into(),
+            serde_json::json!(opts.frequency_penalty as f64),
+        );
+    }
+
+    // presence_penalty (F ≠ 0)
+    if opts.presence_penalty != 0.0 {
+        extra_body.insert(
+            "presence_penalty".into(),
+            serde_json::json!(opts.presence_penalty as f64),
+        );
+    }
+
+    // logit_bias (JSON string → parsed object)
+    if !opts.logit_bias.is_empty() {
+        if let Ok(parsed) = serde_json::from_str::<Value>(&opts.logit_bias) {
+            extra_body.insert("logit_bias".into(), parsed);
+        } else {
+            tracing::warn!(
+                "LogitBias is not valid JSON, skipping: {}",
+                opts.logit_bias
+            );
+        }
+    }
+
+    // stop strings (StopPrompts → "stop" key)
+    let stop_strings: Vec<&str> = opts
+        .stop_prompts
+        .iter()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.as_str())
+        .collect();
+    if !stop_strings.is_empty() {
+        extra_body.insert(
+            "stop".into(),
+            serde_json::Value::Array(
+                stop_strings
+                    .into_iter()
+                    .map(|s| serde_json::Value::String(s.to_string()))
+                    .collect(),
+            ),
+        );
+    }
+
+    // Attach extra_body only if it has content
+    if !extra_body.is_empty() {
+        options = options.with_extra_body(Value::Object(extra_body));
+    }
 
     options
 }
