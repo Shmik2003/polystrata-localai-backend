@@ -229,7 +229,270 @@ fn build_chat_options_zero_penalties_omitted() {
         ..Default::default()
     };
     let options = build_chat_options(&opts);
-    let _ = options;
+    assert!(
+        options.extra_body.is_none(),
+        "zero-valued parameters should not produce extra_body"
+    );
+}
+
+// ============================================================================
+// extra_body parameter mappings
+// ============================================================================
+
+#[test]
+fn build_chat_options_extra_body_top_k_clamped_to_64() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_k: 100,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let top_k = extra.get("top_k").expect("top_k should be present");
+    assert_eq!(top_k, &serde_json::json!(64));
+}
+
+#[test]
+fn build_chat_options_extra_body_top_k_clamped_to_1() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_k: 1,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let top_k = extra.get("top_k").expect("top_k should be present");
+    assert_eq!(top_k, &serde_json::json!(1));
+}
+
+#[test]
+fn build_chat_options_extra_body_top_k_negative_omitted() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_k: -5,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_none());
+}
+
+#[test]
+fn build_chat_options_extra_body_min_p_valid_included() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        min_p: 0.1,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let min_p = extra.get("min_p").expect("min_p should be present");
+    let got = min_p.as_f64().expect("min_p should be a number");
+    // f32→f64 cast preserves the value; compare with tolerance for float precision.
+    assert!((got - 0.1).abs() < 1e-6, "min_p = {got}");
+}
+
+#[test]
+fn build_chat_options_extra_body_min_p_above_1_skipped() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        min_p: 1.5,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_none());
+}
+
+#[test]
+fn build_chat_options_extra_body_min_p_exactly_1_included() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        min_p: 1.0,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let min_p = extra.get("min_p").expect("min_p should be present");
+    assert_eq!(min_p, &serde_json::json!(1.0));
+}
+
+#[test]
+fn build_chat_options_extra_body_frequency_penalty_included() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        frequency_penalty: -0.3,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let value = extra.get("frequency_penalty").unwrap().as_f64().unwrap();
+    let expected = (-0.3_f32) as f64;
+    assert!(
+        (value - expected).abs() < f64::EPSILON,
+        "frequency_penalty should be {expected}, got {value}"
+    );
+}
+
+#[test]
+fn build_chat_options_extra_body_presence_penalty_included() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        presence_penalty: 0.5,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    assert_eq!(extra.get("presence_penalty"), Some(&serde_json::json!(0.5)));
+}
+
+#[test]
+fn build_chat_options_extra_body_repetition_penalty_neq_1_included() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        penalty: 1.1,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let value = extra.get("repetition_penalty").unwrap().as_f64().unwrap();
+    assert!(
+        (value - 1.1_f64).abs() < 1e-6,
+        "repetition_penalty should be 1.1, got {value}"
+    );
+}
+
+#[test]
+fn build_chat_options_extra_body_repetition_penalty_eq_1_skipped() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        penalty: 1.0,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_none());
+}
+
+#[test]
+fn build_chat_options_extra_body_logit_bias_parsed() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        logit_bias: r#"{"1234": 2.0, "5678": -1.5}"#.to_string(),
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let logit_bias = extra.get("logit_bias").expect("logit_bias should be present");
+    assert_eq!(logit_bias.get("1234").unwrap(), &serde_json::json!(2.0));
+    assert_eq!(logit_bias.get("5678").unwrap(), &serde_json::json!(-1.5));
+}
+
+#[test]
+fn build_chat_options_extra_body_logit_bias_invalid_json_skipped() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        logit_bias: "not valid json".to_string(),
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_none());
+}
+
+#[test]
+fn build_chat_options_extra_body_logit_bias_empty_string_skipped() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        logit_bias: "".to_string(),
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_none());
+}
+
+#[test]
+fn build_chat_options_extra_body_stop_prompts_mapped() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        stop_prompts: vec!["\n".to_string(), "User:".to_string()],
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let stop = extra.get("stop").expect("stop should be present");
+    assert_eq!(stop, &serde_json::json!(["\n", "User:"]));
+}
+
+#[test]
+fn build_chat_options_extra_body_stop_prompts_empty_strings_filtered() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        stop_prompts: vec!["\n".to_string(), "".to_string()],
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    let stop = extra.get("stop").expect("stop should be present with non-empty strings");
+    assert_eq!(stop, &serde_json::json!(["\n"]));
+}
+
+#[test]
+fn build_chat_options_extra_body_stop_prompts_all_empty_omitted() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        stop_prompts: vec!["".to_string(), "".to_string()],
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_none());
+}
+
+#[test]
+fn build_chat_options_extra_body_all_new_parameters_present() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_k: 20,
+        min_p: 0.1,
+        penalty: 1.1,
+        frequency_penalty: 0.5,
+        presence_penalty: -0.3,
+        logit_bias: r#"{"1234": 2.0}"#.to_string(),
+        stop_prompts: vec!["\n".to_string()],
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert!(options.extra_body.is_some());
+    let extra = options.extra_body.as_ref().unwrap();
+    assert_eq!(extra.get("top_k"), Some(&serde_json::json!(20)));
+
+    // f32→f64 cast preserves the exact bit pattern; compare against that.
+    let min_p = extra.get("min_p").unwrap().as_f64().unwrap();
+    assert!((min_p - 0.1_f64).abs() < 1e-6, "min_p={min_p}");
+    let rep_pen = extra.get("repetition_penalty").unwrap().as_f64().unwrap();
+    assert!(
+        (rep_pen - 1.1_f64).abs() < 1e-6,
+        "repetition_penalty={rep_pen}"
+    );
+    let freq_pen = extra.get("frequency_penalty").unwrap().as_f64().unwrap();
+    assert!(
+        (freq_pen - 0.5_f64).abs() < 1e-6,
+        "frequency_penalty={freq_pen}"
+    );
+    let pres_pen = extra.get("presence_penalty").unwrap().as_f64().unwrap();
+    assert!(
+        (pres_pen - (-0.3_f64)).abs() < 1e-6,
+        "presence_penalty={pres_pen}"
+    );
+
+    assert!(extra.get("logit_bias").is_some());
+    assert_eq!(extra.get("stop"), Some(&serde_json::json!(["\n"])));
 }
 
 #[test]
