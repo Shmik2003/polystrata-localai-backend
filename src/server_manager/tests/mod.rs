@@ -153,6 +153,8 @@ fn server_config_from_model_options_basic() {
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
+        None,
+        false,
     );
     assert_eq!(config.model_name, "test-model");
     assert_eq!(config.model_file, "/models/test.gguf/test-model");
@@ -207,6 +209,8 @@ fn server_config_from_model_options_min_values() {
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
+        None,
+        false,
     );
     assert_eq!(config.context_length, 1);
     assert_eq!(config.threads, 1);
@@ -244,6 +248,8 @@ fn server_config_from_model_options_gpu_id() {
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
+        None,
+        false,
     );
     assert_eq!(config.gpu_id, 1);
 
@@ -277,6 +283,8 @@ fn server_config_from_model_options_gpu_id() {
         "python3".to_string(),
         "serve/server.py".to_string(),
         None,
+        None,
+        false,
     );
     assert_eq!(config2.gpu_id, 0);
 }

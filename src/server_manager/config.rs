@@ -39,6 +39,12 @@ pub struct ServerConfig {
     pub python_exe: String,
     pub server_script: String,
     pub existing_polystrata: Option<String>,
+    /// If Some, spawn with --engine mock instead of --engine strata.
+    /// The value is a list of response scripts; the first request gets script[0],
+    /// second gets script[1], etc. The last script repeats for all subsequent requests.
+    pub mock_scripts: Option<Vec<String>>,
+    /// If true, the mock server uses --lazy mode (unloaded until first request).
+    pub mock_lazy: bool,
 }
 
 impl ServerConfig {
@@ -88,6 +94,8 @@ impl ServerConfig {
         python_exe: String,
         server_script: String,
         existing_polystrata: Option<String>,
+        mock_scripts: Option<Vec<String>>,
+        mock_lazy: bool,
     ) -> Self {
         Self {
             model_name: opts.model.clone(),
@@ -121,6 +129,8 @@ impl ServerConfig {
             python_exe,
             server_script,
             existing_polystrata,
+            mock_scripts,
+            mock_lazy,
         }
     }
 }

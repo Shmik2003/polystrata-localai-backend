@@ -222,6 +222,8 @@ impl ServerManager {
             python_exe,
             server_script,
             existing_polystrata,
+            None,
+            false,
         );
 
         self.models

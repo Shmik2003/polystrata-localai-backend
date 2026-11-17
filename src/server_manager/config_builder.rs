@@ -206,6 +206,15 @@ pub struct ParsedOptions {
     #[serde(default)]
     pub existing_polystrata: Option<String>,
 
+    // === Mock engine ===
+    /// Mock engine response scripts (one per --script CLI arg).
+    #[serde(default)]
+    pub mock_scripts: Option<Vec<String>>,
+
+    /// Mock engine lazy mode.
+    #[serde_inline_default(StrAsBool(false))]
+    pub mock_lazy: StrAsBool,
+
     // === Catch-all for unknown / arbitrary engine arguments ===
     #[serde(default, flatten)]
     pub raw_args: HashMap<String, String>,
