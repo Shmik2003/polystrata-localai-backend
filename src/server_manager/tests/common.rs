@@ -39,6 +39,8 @@ pub fn base_config(model_name: &str, engine: &str) -> super::super::config::Serv
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         }
 }
 
@@ -94,6 +96,8 @@ pub fn strata_config() -> super::super::config::ServerConfig {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         }
 }
 
@@ -131,5 +135,7 @@ pub fn poly_config() -> super::super::config::ServerConfig {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         }
 }

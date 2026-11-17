@@ -35,7 +35,10 @@ fn make_strata_config() -> ServerConfig {
         raw_args: HashMap::new(),
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
+        reasoning_budget_tokens: None,
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     }
 }
 
@@ -112,6 +115,7 @@ fn config_delivery_strata_full_spec_compliance() {
         engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
         context_length: 8192,
         gpu_id: 0,
+        reasoning_budget_tokens: None,
         threads: 8,
         batch_size: 512,
         expert_profile: Some("/models/expert-profile.bin".to_string()),
@@ -133,6 +137,8 @@ fn config_delivery_strata_full_spec_compliance() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
 
     let json = build_polystrata_config(&config);
@@ -231,6 +237,9 @@ fn config_delivery_strata_poly_full_spec_compliance() {
         spec_layers: 0,
         spec_min_p: 0.0,
         existing_polystrata: None,
+        reasoning_budget_tokens: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
 
     let json = build_polystrata_config(&config);

@@ -751,6 +751,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         // Should not error — just warn (we can't easily capture warn! in tests,
         // but the function must not return Err)
@@ -822,6 +824,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         let budget = json
@@ -866,6 +870,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         assert!(
@@ -910,6 +916,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         assert!(
@@ -953,6 +961,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         assert!(
@@ -996,6 +1006,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: Some("http://external-host:9000".to_string()),
+            mock_scripts: None,
+            mock_lazy: false,
         };
         assert_eq!(
             config.existing_polystrata,
@@ -1309,6 +1321,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1361,6 +1375,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1417,6 +1433,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1470,6 +1488,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1524,6 +1544,8 @@ mod tests {
             python_exe: "python3".to_string(),
             server_script: "serve/server.py".to_string(),
             existing_polystrata: None,
+            mock_scripts: None,
+            mock_lazy: false,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]

@@ -111,6 +111,8 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
@@ -301,6 +303,8 @@ fn build_polystrata_config_model_name_extracted_from_path() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
 
     let json = build_polystrata_config(&config);
@@ -344,6 +348,8 @@ fn build_polystrata_config_model_name_short_when_no_path() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
 
     let json = build_polystrata_config(&config);
@@ -387,6 +393,8 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
 
     let json = build_polystrata_config(&config);
@@ -430,6 +438,8 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
 
     let json = build_polystrata_config(&config);

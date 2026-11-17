@@ -44,6 +44,8 @@ fn server_config_base_url() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
     assert_eq!(config.base_url(), "http://127.0.0.1:8080");
     assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");

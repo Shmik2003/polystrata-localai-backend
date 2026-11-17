@@ -165,6 +165,8 @@ fn validate_config_empty_model_name_fails() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
     assert!(
         matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name"))
@@ -205,6 +207,8 @@ fn validate_config_valid_config_passes() {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        mock_scripts: None,
+        mock_lazy: false,
     };
     assert!(validate_config(&config).is_ok());
 }
@@ -243,6 +247,8 @@ fn validate_config_args_non_empty() {
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,
+        mock_scripts: None,
+        mock_lazy: false,
     };
     let json = build_polystrata_config(&config);
     let args = json["args"].as_array().unwrap();
@@ -452,6 +458,8 @@ fn validate_config_engine_binary_missing_warns_not_errors() {
         python_exe: "python3".to_string(),
         server_script: "serve/server.py".to_string(),
         existing_polystrata: None,
+        mock_scripts: None,
+        mock_lazy: false,
     };
     // Should succeed (warn, not error)
     assert!(validate_config(&config).is_ok());
