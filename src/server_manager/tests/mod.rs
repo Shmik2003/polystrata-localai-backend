@@ -46,6 +46,7 @@ fn server_config_base_url() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
     assert_eq!(config.base_url(), "http://127.0.0.1:8080");
     assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
@@ -157,6 +158,7 @@ fn server_config_from_model_options_basic() {
         None,
         None,
         false,
+        None,
     );
     assert_eq!(config.model_name, "test-model");
     assert_eq!(config.model_file, "/models/test.gguf/test-model");
@@ -213,6 +215,7 @@ fn server_config_from_model_options_min_values() {
         None,
         None,
         false,
+        None,
     );
     assert_eq!(config.context_length, 1);
     assert_eq!(config.threads, 1);
@@ -252,6 +255,7 @@ fn server_config_from_model_options_gpu_id() {
         None,
         None,
         false,
+        None,
     );
     assert_eq!(config.gpu_id, 1);
 
@@ -287,6 +291,7 @@ fn server_config_from_model_options_gpu_id() {
         None,
         None,
         false,
+        None,
     );
     assert_eq!(config2.gpu_id, 0);
 }

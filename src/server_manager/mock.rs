@@ -102,6 +102,7 @@ impl MockServerGuard {
             existing_polystrata: None,
             mock_scripts: Some(scripts),
             mock_lazy: false,
+            enforce_engine: None,
         };
 
         // 5. Spawn the mock server via ServerHandle

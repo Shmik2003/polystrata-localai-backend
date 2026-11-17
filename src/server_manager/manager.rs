@@ -95,6 +95,19 @@ impl ServerManager {
             // Default to "polystrata" which resolves to the strata-poly binary
             "polystrata".to_string()
         };
+        // enforce_engine: if set, override the resolved engine name.
+        // For example, LocalAI may send "polystrata-dev" but we need "polystrata" internally.
+        let engine = match &parsed.enforce_engine {
+            Some(overridden) => {
+                debug!(
+                    original_engine = %engine,
+                    enforce_engine = %overridden,
+                    "Overriding engine via enforce_engine"
+                );
+                overridden.clone()
+            }
+            None => engine,
+        };
         let ready_timeout_secs = parsed.ready_timeout_secs.0;
         let _ignore_batch = parsed.ignore_batch.0;
         let _share_webui = parsed.share_webui.0;
@@ -212,6 +225,7 @@ impl ServerManager {
 
         let mock_scripts = parsed.mock_scripts.clone();
         let mock_lazy = parsed.mock_lazy.0;
+        let enforce_engine = parsed.enforce_engine.clone();
 
         let config = super::config::ServerConfig::from_model_options(
             opts,
@@ -242,6 +256,7 @@ impl ServerManager {
             existing_polystrata,
             mock_scripts,
             mock_lazy,
+            enforce_engine.clone(),
         );
 
         self.models

@@ -45,6 +45,10 @@ pub struct ServerConfig {
     pub mock_scripts: Option<Vec<String>>,
     /// If true, the mock server uses --lazy mode (unloaded until first request).
     pub mock_lazy: bool,
+    /// If Some, override the resolved engine name with this value.
+    /// For example, when LocalAI sends "polystrata-dev" but we need "polystrata"
+    /// internally, this enforces the engine name to the specified value.
+    pub enforce_engine: Option<String>,
 }
 
 impl ServerConfig {
@@ -96,6 +100,7 @@ impl ServerConfig {
         existing_polystrata: Option<String>,
         mock_scripts: Option<Vec<String>>,
         mock_lazy: bool,
+        enforce_engine: Option<String>,
     ) -> Self {
         Self {
             model_name: opts.model.clone(),
@@ -131,6 +136,7 @@ impl ServerConfig {
             existing_polystrata,
             mock_scripts,
             mock_lazy,
+            enforce_engine,
         }
     }
 }

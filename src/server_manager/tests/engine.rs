@@ -113,6 +113,7 @@ fn build_polystrata_config_strata_with_speculative_decoding() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
@@ -305,6 +306,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
 
     let json = build_polystrata_config(&config);
@@ -350,6 +352,7 @@ fn build_polystrata_config_model_name_short_when_no_path() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
 
     let json = build_polystrata_config(&config);
@@ -395,6 +398,7 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
 
     let json = build_polystrata_config(&config);
@@ -440,6 +444,7 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
 
     let json = build_polystrata_config(&config);

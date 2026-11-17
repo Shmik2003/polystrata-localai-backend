@@ -156,6 +156,11 @@ pub struct ParsedOptions {
     #[serde_inline_default(StrAsBool(true))]
     pub vision: StrAsBool,
 
+    // === Engine name override ===
+    /// When set, overrides the resolved engine name (e.g. map "polystrata-dev" → "polystrata").
+    #[serde(default)]
+    pub enforce_engine: Option<String>,
+
     // === Expert profile ===
     #[serde(default)]
     pub expert_profile: Option<String>,
@@ -753,6 +758,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         // Should not error — just warn (we can't easily capture warn! in tests,
         // but the function must not return Err)
@@ -826,6 +832,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         let budget = json
@@ -872,6 +879,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         assert!(
@@ -918,6 +926,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         assert!(
@@ -963,6 +972,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         assert!(
@@ -1008,6 +1018,7 @@ mod tests {
             existing_polystrata: Some("http://external-host:9000".to_string()),
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         assert_eq!(
             config.existing_polystrata,
@@ -1327,6 +1338,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1381,6 +1393,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1439,6 +1452,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1494,6 +1508,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1550,6 +1565,7 @@ mod tests {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         };
         let json = build_polystrata_config(&config);
         let args: Vec<&str> = json["args"]
@@ -1564,5 +1580,42 @@ mod tests {
         assert!(args.contains(&"1.5"));
         assert!(args.contains(&"--vram-reserve-mib"));
         assert!(args.contains(&"512"));
+    }
+
+    #[test]
+    fn parse_model_options_enforce_engine_simple() {
+        let entries = vec!["enforce_engine:polystrata".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.enforce_engine, Some("polystrata".to_string()));
+    }
+
+    #[test]
+    fn parse_model_options_enforce_engine_map_dev_to_prod() {
+        // LocalAI sends "polystrata-dev" but we want "polystrata" internally
+        let entries = vec!["enforce_engine:polystrata".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.enforce_engine, Some("polystrata".to_string()));
+    }
+
+    #[test]
+    fn parse_model_options_enforce_engine_empty_omits() {
+        let entries = vec!["port:8080".to_string()];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.enforce_engine, None);
+    }
+
+    #[test]
+    fn parse_model_options_enforce_engine_with_other_fields() {
+        let entries = vec![
+            "port:8080".to_string(),
+            "host:127.0.0.1".to_string(),
+            "enforce_engine:polystrata".to_string(),
+            "vision:true".to_string(),
+        ];
+        let parsed = parse_model_options(&entries).unwrap();
+        assert_eq!(parsed.enforce_engine, Some("polystrata".to_string()));
+        assert_eq!(parsed.port.0, 8080);
+        assert_eq!(parsed.host, "127.0.0.1");
+        assert!(parsed.vision.0);
     }
 }

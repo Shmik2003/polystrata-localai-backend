@@ -41,6 +41,7 @@ pub fn base_config(model_name: &str, engine: &str) -> super::super::config::Serv
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         }
 }
 
@@ -98,6 +99,7 @@ pub fn strata_config() -> super::super::config::ServerConfig {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         }
 }
 
@@ -137,5 +139,6 @@ pub fn poly_config() -> super::super::config::ServerConfig {
             existing_polystrata: None,
             mock_scripts: None,
             mock_lazy: false,
+            enforce_engine: None,
         }
 }

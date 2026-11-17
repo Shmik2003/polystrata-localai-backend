@@ -39,6 +39,7 @@ fn make_strata_config() -> ServerConfig {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     }
 }
 
@@ -139,6 +140,7 @@ fn config_delivery_strata_full_spec_compliance() {
         existing_polystrata: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
 
     let json = build_polystrata_config(&config);
@@ -240,6 +242,7 @@ fn config_delivery_strata_poly_full_spec_compliance() {
         reasoning_budget_tokens: None,
         mock_scripts: None,
         mock_lazy: false,
+        enforce_engine: None,
     };
 
     let json = build_polystrata_config(&config);
