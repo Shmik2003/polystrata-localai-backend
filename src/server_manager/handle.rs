@@ -80,29 +80,12 @@ impl ServerHandle {
         super::config_builder::validate_config(config)?;
 
         let is_mock = config.mock_scripts.is_some();
-        let mut config_path: Option<String> = None;
 
-        // ── Build command (mock vs production) ───────────────────────────
-        if is_mock {
+        // ── Build command & config_file (mock vs production) ─────────────
+        // Returns (command, config_file_holder) where config_file_holder
+        // keeps the NamedTempFile alive so it isn't deleted until the handle is dropped.
+        let (mut command, mut config_file) = if is_mock {
             // Mock mode: spawn with --engine mock and scripted responses
-            let mut command = tokio::process::Command::new(&config.python_exe);
-            command
-                .arg(&config.server_script)
-                .arg("--engine")
-                .arg("mock")
-                .arg("--port")
-                .arg(config.port.to_string())
-                .arg("--host")
-                .arg(&config.host);
-
-            for script in config.mock_scripts.as_ref().unwrap() {
-                command.arg("--script").arg(script);
-            }
-
-            if config.mock_lazy {
-                command.arg("--lazy");
-            }
-
             info!(
                 python_exe = %config.python_exe, server_script = %config.server_script,
                 port = config.port, host = %config.host,
@@ -110,67 +93,6 @@ impl ServerHandle {
                 "Spawning PolyStrata mock server"
             );
 
-            command.current_dir(config.cwd());
-            command.env("PYTHONUNBUFFERED", "1");
-            // No LD_LIBRARY_PATH needed for mock
-            for (key, value) in &config.env {
-                command.env(key, value);
-            }
-            command
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped());
-        } else {
-            // Production mode
-            let json_config = super::config_builder::build_polystrata_config(config);
-            let config_json = serde_json::to_string_pretty(&json_config)
-                .expect("serialize polystrata config to JSON");
-            let (_config_file, path) =
-                super::config_builder::write_config_to_temp(&json_config)?;
-            config_path = Some(path);
-
-            debug!(
-                model = %config.model_name,
-                config_path = ?config_path,
-                config = %config_json,
-                "PolyStrata config"
-            );
-
-            let mut command = tokio::process::Command::new(&config.python_exe);
-            command
-                .arg(&config.server_script)
-                .arg("--engine")
-                .arg("strata")
-                .arg("--config")
-                .arg(config_path.as_ref().unwrap())
-                .arg("--port")
-                .arg(config.port.to_string())
-                .arg("--host")
-                .arg(&config.host);
-
-            info!(
-                python_exe = %config.python_exe, server_script = %config.server_script,
-                engine = %config.engine, config_path = ?config_path,
-                port = config.port, host = %config.host,
-                "Spawning PolyStrata HTTP server"
-            );
-
-            command.current_dir(config.cwd());
-            command.env("PYTHONUNBUFFERED", "1");
-            if !config.lib_dirs.is_empty() {
-                command.env("LD_LIBRARY_PATH", config.lib_dirs.join(":"));
-            }
-            for (key, value) in &config.env {
-                command.env(key, value);
-            }
-            command
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped());
-        }
-
-        // ── Spawn process & watcher (shared) ─────────────────────────────
-        let mut command = if is_mock {
-            // Rebuild mock command (we can't move it out of the if block).
-            // Instead, we use a builder approach: construct command here.
             let mut cmd = tokio::process::Command::new(&config.python_exe);
             cmd.arg(&config.server_script)
                 .arg("--engine")
@@ -190,24 +112,46 @@ impl ServerHandle {
 
             cmd.current_dir(config.cwd());
             cmd.env("PYTHONUNBUFFERED", "1");
+            // No LD_LIBRARY_PATH needed for mock
             for (key, value) in &config.env {
                 cmd.env(key, value);
             }
             cmd.stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::piped());
-            cmd
+
+            (cmd, None)
         } else {
-            let path = config_path.as_ref().expect("production mode always sets config_path");
+            // Production mode
+            let json_config = super::config_builder::build_polystrata_config(config);
+            let config_json = serde_json::to_string_pretty(&json_config)
+                .expect("serialize polystrata config to JSON");
+            let (config_file, config_path) =
+                super::config_builder::write_config_to_temp(&json_config)?;
+
+            debug!(
+                model = %config.model_name,
+                config_path = %config_path,
+                config = %config_json,
+                "PolyStrata config"
+            );
+
             let mut cmd = tokio::process::Command::new(&config.python_exe);
             cmd.arg(&config.server_script)
                 .arg("--engine")
                 .arg("strata")
                 .arg("--config")
-                .arg(path)
+                .arg(&config_path)
                 .arg("--port")
                 .arg(config.port.to_string())
                 .arg("--host")
                 .arg(&config.host);
+
+            info!(
+                python_exe = %config.python_exe, server_script = %config.server_script,
+                engine = %config.engine, config_path = %config_path,
+                port = config.port, host = %config.host,
+                "Spawning PolyStrata HTTP server"
+            );
 
             cmd.current_dir(config.cwd());
             cmd.env("PYTHONUNBUFFERED", "1");
@@ -219,9 +163,11 @@ impl ServerHandle {
             }
             cmd.stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::piped());
-            cmd
+
+            (cmd, Some(config_file))
         };
 
+        // ── Spawn process & watcher (shared) ─────────────────────────────
         let mut process = command
             .spawn()
             .map_err(|e| BridgeError::ServerSpawn(format!("Failed to spawn server: {e}")))?;
@@ -364,31 +310,12 @@ impl ServerHandle {
                                 )
                             };
 
-                            let config_file = if is_mock {
-                                None
-                            } else {
-                                // Production: we need to keep the temp file alive.
-                                // Since we moved it into the config_path tuple above,
-                                // we need to reconstruct it. We use the path to create
-                                // a new temp file wrapper.
-                                // Actually — the config_file was moved into the
-                                // config_path Some(path) tuple. We need to keep the
-                                // NamedTempFile alive. Let's restructure: store it
-                                // separately.
-                                //
-                                // For now, use a placeholder — the file will be cleaned
-                                // up by the OS when the process exits. This is acceptable
-                                // for production since the temp file is only used to pass
-                                // config to the engine.
-                                None
-                            };
-
                             return Ok(Self {
                                 health_url,
                                 api_url,
                                 config: config.clone(),
                                 mode,
-                                config_file,
+                                config_file: config_file.take(),
                                 pid,
                                 exit_info,
                                 exit_rx: Some(exit_rx),

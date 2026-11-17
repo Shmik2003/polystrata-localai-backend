@@ -8,6 +8,7 @@ pub mod config_builder;
 pub mod handle;
 pub mod handle_mode;
 pub mod manager;
+pub mod mock;
 pub mod monitor;
 
 #[cfg(test)]

@@ -22,6 +22,21 @@ impl ServerManager {
         }
     }
 
+    /// Register a pre-spawned handle into the manager.
+    ///
+    /// This is used by [`MockServerGuard`](super::mock::MockServerGuard)
+    /// to set up a `ServerManager` with a mock server that was spawned
+    /// outside the normal `register_and_load` flow.
+    pub fn register_handle(
+        &mut self,
+        model_name: String,
+        config: super::config::ServerConfig,
+        handle: super::handle::ServerHandle,
+    ) {
+        self.models.insert(model_name.clone(), config);
+        self.active_server = Some((model_name, Arc::new(handle)));
+    }
+
     #[must_use = "must await to handle potential errors"]
     pub async fn register_and_load(
         &mut self,

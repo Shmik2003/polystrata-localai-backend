@@ -34,6 +34,10 @@ pub enum BridgeError {
     #[error("External server not managed: {0}")]
     ExternalServerNotManaged(String),
 
+    /// Mock engine prerequisites not met (Python or PolyStrata unavailable).
+    #[error("Mock engine unavailable: {0}")]
+    MockUnavailable(String),
+
     /// Model is already loaded.
     #[error("Model already loaded: {0}")]
     AlreadyExists(String),
@@ -165,6 +169,7 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::Internal(_) => tonic::Status::internal(err.to_string()),
             BridgeError::ServerCrashRecovery(_)
             | BridgeError::ExternalServerNotManaged(_)
+            | BridgeError::MockUnavailable(_)
             | BridgeError::AutoRestartHealthCheckFailed
             | BridgeError::HealthCheck(_)
             | BridgeError::ConfigBuild(_)
