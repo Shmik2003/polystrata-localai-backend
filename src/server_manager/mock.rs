@@ -65,8 +65,7 @@ impl MockServerGuard {
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|e| BridgeError::MockUnavailable(format!("Failed to bind free port: {e}")))?;
         let port = listener.local_addr().unwrap().port();
-        // Drop the listener — the server will bind to this port next.
-        drop(listener);
+        // NOTE: do NOT drop(listener) here — keep it alive through ServerHandle::create()
 
         // 4. Construct ServerConfig with mock settings
         let config = ServerConfig {
@@ -110,6 +109,9 @@ impl MockServerGuard {
             ServerHandle::create(&config).await.map_err(|e| {
                 BridgeError::MockUnavailable(format!("Failed to spawn mock server: {e}"))
             })?;
+
+        // Server is now bound and healthy. Safe to release our reserve.
+        drop(listener);
 
         // 6. Register with ServerManager
         let mut manager = ServerManager::new();
