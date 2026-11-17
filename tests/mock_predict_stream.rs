@@ -35,7 +35,8 @@ async fn predict_stream_mock_yields_chunks() {
     let mut stream = result.unwrap().into_inner();
 
     let mut chunks = Vec::new();
-    while let Some(chunk) = stream.message().await.expect("stream should not error") {
+    while let Some(item) = stream.next().await {
+        let chunk = item.expect("stream should not error");
         chunks.push(chunk);
     }
 

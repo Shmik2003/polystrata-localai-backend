@@ -34,7 +34,8 @@ async fn predict_mock_cycles_through_scripts() {
         }))
         .await
         .expect("predict 1 should succeed");
-    let content1 = String::from_utf8_lossy(&r1.into_inner().message);
+    let reply1 = r1.into_inner();
+    let content1 = String::from_utf8_lossy(&reply1.message);
     assert!(content1.contains("first response"),
         "first request should return first script, got: {}", content1);
 
@@ -46,7 +47,8 @@ async fn predict_mock_cycles_through_scripts() {
         }))
         .await
         .expect("predict 2 should succeed");
-    let content2 = String::from_utf8_lossy(&r2.into_inner().message);
+    let reply2 = r2.into_inner();
+    let content2 = String::from_utf8_lossy(&reply2.message);
     assert!(content2.contains("second response"),
         "second request should return second script, got: {}", content2);
 
@@ -58,7 +60,8 @@ async fn predict_mock_cycles_through_scripts() {
         }))
         .await
         .expect("predict 3 should succeed");
-    let content3 = String::from_utf8_lossy(&r3.into_inner().message);
+    let reply3 = r3.into_inner();
+    let content3 = String::from_utf8_lossy(&reply3.message);
     assert!(content3.contains("second response"),
         "third request should repeat last script, got: {}", content3);
 }
@@ -79,40 +82,44 @@ async fn predict_mock_three_scripts_cycle() {
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
-    let r1 = service
+    let reply1 = service
         .predict(Request::new(backend::PredictOptions {
             prompt: "1".to_string(),
             ..Default::default()
         }))
         .await
-        .expect("predict 1 should succeed");
-    assert!(String::from_utf8_lossy(&r1.into_inner().message).contains("alpha"));
+        .expect("predict 1 should succeed")
+        .into_inner();
+    assert!(String::from_utf8_lossy(&reply1.message).contains("alpha"));
 
-    let r2 = service
+    let reply2 = service
         .predict(Request::new(backend::PredictOptions {
             prompt: "2".to_string(),
             ..Default::default()
         }))
         .await
-        .expect("predict 2 should succeed");
-    assert!(String::from_utf8_lossy(&r2.into_inner().message).contains("beta"));
+        .expect("predict 2 should succeed")
+        .into_inner();
+    assert!(String::from_utf8_lossy(&reply2.message).contains("beta"));
 
-    let r3 = service
+    let reply3 = service
         .predict(Request::new(backend::PredictOptions {
             prompt: "3".to_string(),
             ..Default::default()
         }))
         .await
-        .expect("predict 3 should succeed");
-    assert!(String::from_utf8_lossy(&r3.into_inner().message).contains("gamma"));
+        .expect("predict 3 should succeed")
+        .into_inner();
+    assert!(String::from_utf8_lossy(&reply3.message).contains("gamma"));
 
     // Fourth request repeats last script
-    let r4 = service
+    let reply4 = service
         .predict(Request::new(backend::PredictOptions {
             prompt: "4".to_string(),
             ..Default::default()
         }))
         .await
-        .expect("predict 4 should succeed");
-    assert!(String::from_utf8_lossy(&r4.into_inner().message).contains("gamma"));
+        .expect("predict 4 should succeed")
+        .into_inner();
+    assert!(String::from_utf8_lossy(&reply4.message).contains("gamma"));
 }

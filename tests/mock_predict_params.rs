@@ -9,7 +9,9 @@ use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::mock::MockServerGuard;
 use tonic::Request;
 
-fn make_service(manager: strata_localai_backend::server_manager::ServerManager) -> BackendServiceImpl {
+fn make_service(
+    manager: strata_localai_backend::server_manager::ServerManager,
+) -> BackendServiceImpl {
     BackendServiceImpl::new(manager)
 }
 
