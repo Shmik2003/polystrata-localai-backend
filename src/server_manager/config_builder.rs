@@ -1104,8 +1104,9 @@ mod tests {
     fn parse_model_options_empty() {
         let entries: Vec<String> = vec![];
         let parsed = parse_model_options(&entries).unwrap();
-        assert_eq!(parsed.port.0, 0);
-        assert_eq!(parsed.host, "");
+        // serde_inline_default applies: port=8081, host="127.0.0.1"
+        assert_eq!(parsed.port.0, 8081);
+        assert_eq!(parsed.host, "127.0.0.1");
         assert_eq!(parsed.raw_args.len(), 0);
     }
 
@@ -1152,21 +1153,24 @@ mod tests {
     fn parse_model_options_default_port() {
         let entries = vec!["host:127.0.0.1".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
-        assert_eq!(parsed.port.0, 0);
+        // Default port is 8081 (from #[serde_inline_default])
+        assert_eq!(parsed.port.0, 8081);
     }
 
     #[test]
     fn parse_model_options_default_host() {
         let entries = vec!["port:8080".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
-        assert_eq!(parsed.host, "");
+        // Default host is "127.0.0.1" (from #[serde_inline_default])
+        assert_eq!(parsed.host, "127.0.0.1");
     }
 
     #[test]
     fn parse_model_options_default_timeout() {
         let entries = vec!["port:8080".to_string()];
         let parsed = parse_model_options(&entries).unwrap();
-        assert_eq!(parsed.ready_timeout_secs.0, 0.0);
+        // Default timeout is 1200.0s (from #[serde_inline_default])
+        assert_eq!(parsed.ready_timeout_secs.0, 1200.0);
     }
 
     #[test]

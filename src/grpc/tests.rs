@@ -584,23 +584,26 @@ fn parse_tool_choice_auto_object_form() {
 #[test]
 fn tool_call_index_tracker_first_call_allocates_index_0() {
     let mut tracker = crate::grpc::ToolCallIndexTracker::new();
-    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+    // Use "tc_" prefix to avoid matching the regex ^call_(\d+)$ in
+    // get_or_create_index, which would return the numeric suffix instead
+    // of allocating a fresh index.
+    assert_eq!(tracker.get_or_create_index("tc_a"), 0);
 }
 
 #[test]
 fn tool_call_index_tracker_same_call_id_returns_same_index() {
     let mut tracker = crate::grpc::ToolCallIndexTracker::new();
-    assert_eq!(tracker.get_or_create_index("call_1"), 0);
-    assert_eq!(tracker.get_or_create_index("call_1"), 0);
-    assert_eq!(tracker.get_or_create_index("call_1"), 0);
+    assert_eq!(tracker.get_or_create_index("tc_a"), 0);
+    assert_eq!(tracker.get_or_create_index("tc_a"), 0);
+    assert_eq!(tracker.get_or_create_index("tc_a"), 0);
 }
 
 #[test]
 fn tool_call_index_tracker_different_call_ids_get_different_indices() {
     let mut tracker = crate::grpc::ToolCallIndexTracker::new();
-    assert_eq!(tracker.get_or_create_index("call_1"), 0);
-    assert_eq!(tracker.get_or_create_index("call_2"), 1);
-    assert_eq!(tracker.get_or_create_index("call_3"), 2);
+    assert_eq!(tracker.get_or_create_index("tc_a"), 0);
+    assert_eq!(tracker.get_or_create_index("tc_b"), 1);
+    assert_eq!(tracker.get_or_create_index("tc_c"), 2);
 }
 
 #[test]

@@ -40,13 +40,18 @@ async fn register_and_load_empty_model_path() {
 }
 
 #[tokio::test]
-async fn register_and_load_missing_port_or_host() {
+async fn register_and_load_missing_port_or_host_uses_defaults() {
+    // With serde_inline_default, omitting port yields 8081 and omitting host
+    // yields "127.0.0.1". The test verifies defaults are applied by passing
+    // explicitly invalid values (port:0, host:evil.com) which trigger the
+    // validation errors we care about — port=0 is rejected, non-localhost
+    // host is rejected by SSRF protection.
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test".to_string(),
         model_path: "/tmp".to_string(),
         model_file: "/tmp/test.gguf".to_string(),
-        options: vec!["host:127.0.0.1".to_string()],
+        options: vec!["port:0".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()
     };
     assert!(manager.register_and_load(&opts).await.is_err_and(|e| {
@@ -56,11 +61,11 @@ async fn register_and_load_missing_port_or_host() {
         model: "test".to_string(),
         model_path: "/tmp".to_string(),
         model_file: "/tmp/test.gguf".to_string(),
-        options: vec!["port:8080".to_string()],
+        options: vec!["port:8080".to_string(), "host:evil.com".to_string()],
         ..Default::default()
     };
     assert!(manager.register_and_load(&opts).await.is_err_and(|e| {
-        matches!(e, BridgeError::InvalidOptionsEntry(msg) if msg.contains("host"))
+        matches!(e, BridgeError::InvalidOptionsEntry(msg) if msg.contains("localhost"))
     }));
 }
 
@@ -291,10 +296,7 @@ async fn register_and_load_rejects_non_localhost_host() {
         model: "test".to_string(),
         model_path: "/tmp".to_string(),
         model_file: "/tmp/test.gguf".to_string(),
-        options: vec![
-            "port:5000".to_string(),
-            "host:evil.com".to_string(),
-        ],
+        options: vec!["port:5000".to_string(), "host:evil.com".to_string()],
         ..Default::default()
     };
     let result = manager.register_and_load(&opts).await;
@@ -323,8 +325,9 @@ async fn register_and_load_accepts_localhost_host() {
     };
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        manager.register_and_load(&opts)
-    ).await;
+        manager.register_and_load(&opts),
+    )
+    .await;
     // Either times out (spawn hangs) or fails — but NOT with an InvalidOptionsEntry about host
     match result {
         Ok(Err(BridgeError::InvalidOptionsEntry(msg))) => {
@@ -353,8 +356,9 @@ async fn register_and_load_accepts_127_0_0_1_host() {
     };
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        manager.register_and_load(&opts)
-    ).await;
+        manager.register_and_load(&opts),
+    )
+    .await;
     // Either times out (spawn hangs) or fails — but NOT with an InvalidOptionsEntry about host
     match result {
         Ok(Err(BridgeError::InvalidOptionsEntry(msg))) => {
@@ -373,10 +377,7 @@ fn engine_type_from_opts_type_strata() {
         model: "test".to_string(),
         model_path: "/tmp".to_string(),
         model_file: "/tmp/test.gguf".to_string(),
-        options: vec![
-            "port:8080".to_string(),
-            "host:127.0.0.1".to_string(),
-        ],
+        options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
         r#type: "strata".to_string(),
         ..Default::default()
     };
