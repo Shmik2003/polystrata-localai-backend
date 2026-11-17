@@ -10,6 +10,11 @@ pub enum ServerHandleMode {
         /// Base URL of the external server (e.g. "http://host:port").
         base_url: String,
     },
+    /// A locally-spawned mock server (--engine mock).
+    Mock {
+        /// Base URL of the mock server (e.g. "http://127.0.0.1:8095").
+        base_url: String,
+    },
 }
 
 impl ServerHandleMode {
