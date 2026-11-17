@@ -14,6 +14,19 @@ use crate::server_manager::ServerManager;
 use crate::server_manager::ServerConfig;
 use crate::server_manager::ServerHandle;
 
+/// Error returned by [`MockServerGuard::try_new_single`] and [`try_new_multi`]
+/// when mock engine prerequisites (Python, PolyStrata) are unavailable.
+#[derive(Debug, Clone)]
+pub struct MockServerError;
+
+impl std::fmt::Display for MockServerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Mock engine prerequisites not met")
+    }
+}
+
+impl std::error::Error for MockServerError {}
+
 /// A RAII guard that manages a mock PolyStrata server lifecycle.
 ///
 /// When dropped, it unloads the model which terminates the mock server process.
@@ -127,14 +140,14 @@ impl MockServerGuard {
     /// Use this in tests to avoid repeating the skip pattern:
     /// ```ignore
     /// let guard = MockServerGuard::try_new_single("response").await
-    ///     .map_err(|()| { eprintln!("SKIP"); return; })?;
+    ///     .map_err(|_| { eprintln!("SKIP"); return; })?;
     /// ```
-    pub async fn try_new_single(script: &str) -> Result<Self, ()> {
+    pub async fn try_new_single(script: &str) -> Result<Self, MockServerError> {
         match Self::new_single(script).await {
             Ok(g) => Ok(g),
             Err(BridgeError::MockUnavailable(_)) => {
                 eprintln!("SKIP: mock engine prerequisites not met");
-                Err(())
+                Err(MockServerError)
             }
             Err(e) => panic!("unexpected error creating mock server: {e}"),
         }
@@ -142,12 +155,12 @@ impl MockServerGuard {
 
     /// Create a mock server with multiple response scripts, returning `Err(())`
     /// when prerequisites are unavailable.
-    pub async fn try_new_multi(scripts: Vec<String>) -> Result<Self, ()> {
+    pub async fn try_new_multi(scripts: Vec<String>) -> Result<Self, MockServerError> {
         match Self::new_multi(scripts).await {
             Ok(g) => Ok(g),
             Err(BridgeError::MockUnavailable(_)) => {
                 eprintln!("SKIP: mock engine prerequisites not met");
-                Err(())
+                Err(MockServerError)
             }
             Err(e) => panic!("unexpected error creating mock server: {e}"),
         }
