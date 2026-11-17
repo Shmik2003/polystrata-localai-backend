@@ -195,6 +195,9 @@ impl ServerManager {
             existing_polystrata = ?existing_polystrata,
             "Parsed ServerConfig from ModelOptions");
 
+        let mock_scripts = parsed.mock_scripts.clone();
+        let mock_lazy = parsed.mock_lazy.0;
+
         let config = super::config::ServerConfig::from_model_options(
             opts,
             port,
@@ -222,8 +225,8 @@ impl ServerManager {
             python_exe,
             server_script,
             existing_polystrata,
-            None,
-            false,
+            mock_scripts,
+            mock_lazy,
         );
 
         self.models
@@ -412,13 +415,15 @@ impl ServerManager {
             }
         };
 
-        // External servers are not managed — cannot auto-restart
-        if handle.mode.is_connected() {
-            error!(model = %model_name, "Cannot auto-restart external server (not managed)");
+        // Connected (external) and mock servers are not managed — cannot auto-restart
+        if handle.mode.is_connected()
+            || matches!(handle.mode, super::handle_mode::ServerHandleMode::Mock { .. })
+        {
+            error!(model = %model_name, "Cannot auto-restart managed server (not supported)");
             // Put the server back since we can't restart it
             self.active_server = Some((model_name.clone(), handle));
             return Err(BridgeError::ExternalServerNotManaged(
-                format!("Cannot auto-restart external server at {}", model_name)
+                format!("Cannot auto-restart managed server at {}", model_name)
             ));
         }
 
