@@ -16,7 +16,7 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 async fn predict_stream_mock_yields_chunks() {
     let mut guard = match MockServerGuard::try_new_single("chunk1 chunk2").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }

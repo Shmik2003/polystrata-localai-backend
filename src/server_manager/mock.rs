@@ -134,7 +134,7 @@ impl MockServerGuard {
         Ok(Self { manager, port })
     }
 
-    /// Create a mock server with a single response script, returning `Err(())`
+    /// Create a mock server with a single response script, returning `Err(MockServerError)`
     /// when Python or PolyStrata is unavailable (for test-skip ergonomics).
     ///
     /// Use this in tests to avoid repeating the skip pattern:
@@ -153,7 +153,7 @@ impl MockServerGuard {
         }
     }
 
-    /// Create a mock server with multiple response scripts, returning `Err(())`
+    /// Create a mock server with multiple response scripts, returning `Err(MockServerError)`
     /// when prerequisites are unavailable.
     pub async fn try_new_multi(scripts: Vec<String>) -> Result<Self, MockServerError> {
         match Self::new_multi(scripts).await {

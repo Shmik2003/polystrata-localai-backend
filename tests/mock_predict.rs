@@ -16,7 +16,7 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 async fn predict_mock_returns_scripted_response() {
     let mut guard = match MockServerGuard::try_new_single("Hello from mock!").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
@@ -44,7 +44,7 @@ async fn predict_mock_returns_scripted_response() {
 async fn predict_mock_empty_prompt_uses_default() {
     let mut guard = match MockServerGuard::try_new_single("default response").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }

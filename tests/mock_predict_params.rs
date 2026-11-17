@@ -21,7 +21,7 @@ fn make_service(
 async fn predict_with_frequency_penalty_parses_mock() {
     let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
@@ -46,7 +46,7 @@ async fn predict_with_frequency_penalty_parses_mock() {
 async fn predict_with_min_p_parses_mock() {
     let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
@@ -71,7 +71,7 @@ async fn predict_with_min_p_parses_mock() {
 async fn predict_with_all_sampling_params_parses_mock() {
     let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
@@ -103,7 +103,7 @@ async fn predict_with_all_sampling_params_parses_mock() {
 async fn predict_with_empty_prompt_uses_default_mock() {
     let mut guard = match MockServerGuard::try_new_single("default response").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
@@ -127,7 +127,7 @@ async fn predict_with_empty_prompt_uses_default_mock() {
 async fn predict_with_messages_no_prompt_mock() {
     let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }

@@ -19,7 +19,7 @@ async fn predict_mock_cycles_through_scripts() {
         "second response".to_string(),
     ]).await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
@@ -75,7 +75,7 @@ async fn predict_mock_three_scripts_cycle() {
         "gamma".to_string(),
     ]).await {
         Ok(g) => g,
-        Err(()) => {
+        Err(_) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
