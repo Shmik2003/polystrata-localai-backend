@@ -14,18 +14,17 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 /// second gets script 1, then script 1 repeats.
 #[tokio::test]
 async fn predict_mock_cycles_through_scripts() {
-    let guard = match MockServerGuard::new_multi(vec![
+    let mut guard = match MockServerGuard::try_new_multi(vec![
         "first response".to_string(),
         "second response".to_string(),
     ]).await {
         Ok(g) => g,
-        Err(strata_localai_backend::error::BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     // First request → "first response"
     let r1 = service
@@ -67,19 +66,18 @@ async fn predict_mock_cycles_through_scripts() {
 /// Three scripts cycle: 0, 1, 2, 2, 2...
 #[tokio::test]
 async fn predict_mock_three_scripts_cycle() {
-    let guard = match MockServerGuard::new_multi(vec![
+    let mut guard = match MockServerGuard::try_new_multi(vec![
         "alpha".to_string(),
         "beta".to_string(),
         "gamma".to_string(),
     ]).await {
         Ok(g) => g,
-        Err(strata_localai_backend::error::BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let r1 = service
         .predict(Request::new(backend::PredictOptions {

@@ -5,7 +5,6 @@ use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::mock::MockServerGuard;
-use strata_localai_backend::error::BridgeError;
 use tonic::Request;
 
 fn make_service(manager: strata_localai_backend::server_manager::ServerManager) -> BackendServiceImpl {
@@ -15,15 +14,14 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 /// Streaming predict with mock engine yields scripted tokens.
 #[tokio::test]
 async fn predict_stream_mock_yields_chunks() {
-    let guard = match MockServerGuard::new_single("chunk1 chunk2").await {
+    let mut guard = match MockServerGuard::try_new_single("chunk1 chunk2").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     // Act: streaming predict
     let result = service

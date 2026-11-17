@@ -5,7 +5,6 @@
 
 use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
-use strata_localai_backend::error::BridgeError;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::mock::MockServerGuard;
 use tonic::Request;
@@ -18,15 +17,14 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 /// NOW RUNS against mock engine — no PolyStrata binary needed.
 #[tokio::test]
 async fn predict_with_frequency_penalty_parses_mock() {
-    let guard = match MockServerGuard::new_single("OK").await {
+    let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
@@ -44,15 +42,14 @@ async fn predict_with_frequency_penalty_parses_mock() {
 /// Predict with min_p > 0 forwards it correctly.
 #[tokio::test]
 async fn predict_with_min_p_parses_mock() {
-    let guard = match MockServerGuard::new_single("OK").await {
+    let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
@@ -70,15 +67,14 @@ async fn predict_with_min_p_parses_mock() {
 /// Predict with all sampling parameters set.
 #[tokio::test]
 async fn predict_with_all_sampling_params_parses_mock() {
-    let guard = match MockServerGuard::new_single("OK").await {
+    let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
@@ -103,15 +99,14 @@ async fn predict_with_all_sampling_params_parses_mock() {
 /// Predict with empty prompt uses default behavior.
 #[tokio::test]
 async fn predict_with_empty_prompt_uses_default_mock() {
-    let guard = match MockServerGuard::new_single("default response").await {
+    let mut guard = match MockServerGuard::try_new_single("default response").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
@@ -128,15 +123,14 @@ async fn predict_with_empty_prompt_uses_default_mock() {
 /// Predict with messages uses last message as prompt when prompt is empty.
 #[tokio::test]
 async fn predict_with_messages_no_prompt_mock() {
-    let guard = match MockServerGuard::new_single("OK").await {
+    let mut guard = match MockServerGuard::try_new_single("OK").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {

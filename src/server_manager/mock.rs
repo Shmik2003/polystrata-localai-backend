@@ -117,6 +117,38 @@ impl MockServerGuard {
 
         Ok(Self { manager, port })
     }
+
+    /// Create a mock server with a single response script, returning `Err(())`
+    /// when Python or PolyStrata is unavailable (for test-skip ergonomics).
+    ///
+    /// Use this in tests to avoid repeating the skip pattern:
+    /// ```ignore
+    /// let guard = MockServerGuard::try_new_single("response").await
+    ///     .map_err(|()| { eprintln!("SKIP"); return; })?;
+    /// ```
+    pub async fn try_new_single(script: &str) -> Result<Self, ()> {
+        match Self::new_single(script).await {
+            Ok(g) => Ok(g),
+            Err(BridgeError::MockUnavailable(_)) => {
+                eprintln!("SKIP: mock engine prerequisites not met");
+                Err(())
+            }
+            Err(e) => panic!("unexpected error creating mock server: {e}"),
+        }
+    }
+
+    /// Create a mock server with multiple response scripts, returning `Err(())`
+    /// when prerequisites are unavailable.
+    pub async fn try_new_multi(scripts: Vec<String>) -> Result<Self, ()> {
+        match Self::new_multi(scripts).await {
+            Ok(g) => Ok(g),
+            Err(BridgeError::MockUnavailable(_)) => {
+                eprintln!("SKIP: mock engine prerequisites not met");
+                Err(())
+            }
+            Err(e) => panic!("unexpected error creating mock server: {e}"),
+        }
+    }
 }
 
 impl Drop for MockServerGuard {

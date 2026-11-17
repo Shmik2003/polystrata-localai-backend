@@ -4,7 +4,6 @@ use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::mock::MockServerGuard;
-use strata_localai_backend::error::BridgeError;
 use tonic::Request;
 
 fn make_service(manager: strata_localai_backend::server_manager::ServerManager) -> BackendServiceImpl {
@@ -15,15 +14,14 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 /// Skipped if Python or PolyStrata is unavailable.
 #[tokio::test]
 async fn predict_mock_returns_scripted_response() {
-    let guard = match MockServerGuard::new_single("Hello from mock!").await {
+    let mut guard = match MockServerGuard::try_new_single("Hello from mock!").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     // Act: predict
     let result = service
@@ -44,15 +42,14 @@ async fn predict_mock_returns_scripted_response() {
 /// Predict with empty prompt uses server defaults.
 #[tokio::test]
 async fn predict_mock_empty_prompt_uses_default() {
-    let guard = match MockServerGuard::new_single("default response").await {
+    let mut guard = match MockServerGuard::try_new_single("default response").await {
         Ok(g) => g,
-        Err(BridgeError::MockUnavailable(_)) => {
+        Err(()) => {
             eprintln!("SKIP: mock engine prerequisites not met");
             return;
         }
-        Err(e) => panic!("unexpected error: {}", e),
     };
-    let service = make_service(guard.manager);
+    let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
