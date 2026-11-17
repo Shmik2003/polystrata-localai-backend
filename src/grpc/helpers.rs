@@ -81,7 +81,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
 
     // top_k (1–64, clamped; int32 may be negative)
     if opts.top_k > 0 {
-        let clamped = (opts.top_k as u32).min(64).max(1);
+        let clamped = (opts.top_k as u32).clamp(1, 64);
         extra_body.insert("top_k".into(), serde_json::json!(clamped));
     }
 
