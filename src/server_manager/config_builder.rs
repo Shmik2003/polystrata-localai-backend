@@ -201,6 +201,27 @@ pub struct ParsedOptions {
     #[serde_inline_default(StrAs(0.0))]
     pub spec_min_p: StrAs<f32>,
 
+    // === Sampling defaults ===
+    // Engine-level sampling parameters applied to every request. ModelOptions has
+    // no dedicated proto fields for these (they live on PredictOptions, the
+    // per-request message), so LocalAI supplies them through the Options list as
+    // "key:value" strings. Inline defaults are the engine defaults used when
+    // LocalAI omits the key; a 0.0 default means "not set".
+    #[serde_inline_default(StrAs(1.0))]
+    pub temperature: StrAs<f64>,
+    #[serde_inline_default(StrAs(0.95))]
+    pub top_p: StrAs<f64>,
+    #[serde_inline_default(StrAs(20.0))]
+    pub top_k: StrAs<f64>,
+    #[serde_inline_default(StrAs(0.0))]
+    pub min_p: StrAs<f64>,
+    #[serde_inline_default(StrAs(0.0))]
+    pub frequency_penalty: StrAs<f64>,
+    #[serde_inline_default(StrAs(0.0))]
+    pub presence_penalty: StrAs<f64>,
+    #[serde_inline_default(StrAs(0.0))]
+    pub penalty_repeat: StrAs<f64>,
+
     // === Server script ===
     #[serde_inline_default("python".to_string())]
     pub python_exe: String,
@@ -1245,6 +1266,13 @@ mod tests {
             "existing_polystrata:http://external:9000".to_string(),
             "gpu_id:1".to_string(),
             "reasoning_budget_tokens:256".to_string(),
+            "temperature:0.7".to_string(),
+            "top_p:0.9".to_string(),
+            "top_k:32".to_string(),
+            "min_p:0.1".to_string(),
+            "frequency_penalty:0.3".to_string(),
+            "presence_penalty:0.2".to_string(),
+            "penalty_repeat:1.5".to_string(),
             "raw_kv:8".to_string(),
             "raw_some_new_flag:hello".to_string(),
         ];
@@ -1262,6 +1290,14 @@ mod tests {
         assert!(!parsed.raw_args.contains_key("vision"));
         assert!(!parsed.raw_args.contains_key("gpu_id"));
         assert!(!parsed.raw_args.contains_key("reasoning_budget_tokens"));
+        // Sampling keys are known fields now — must not leak into raw_args.
+        assert!(!parsed.raw_args.contains_key("temperature"));
+        assert!(!parsed.raw_args.contains_key("top_p"));
+        assert!(!parsed.raw_args.contains_key("top_k"));
+        assert!(!parsed.raw_args.contains_key("min_p"));
+        assert!(!parsed.raw_args.contains_key("frequency_penalty"));
+        assert!(!parsed.raw_args.contains_key("presence_penalty"));
+        assert!(!parsed.raw_args.contains_key("penalty_repeat"));
     }
 
     #[test]

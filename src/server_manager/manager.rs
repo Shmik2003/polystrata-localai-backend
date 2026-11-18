@@ -194,19 +194,40 @@ impl ServerManager {
             None
         };
 
+        // Build the engine-level sampling defaults from the typed ParsedOptions
+        // fields. ModelOptions has no dedicated proto fields for these (they
+        // live on PredictOptions, the per-request message), so LocalAI supplies
+        // them through the Options list; serde parses them into the fields below.
+        // Inline defaults in ParsedOptions are the engine defaults used when
+        // LocalAI omits a key. Values are formatted as strings here and parsed
+        // back into JSON numbers by config_builder.rs at serialization time.
         let mut default_sampling: HashMap<String, String> = HashMap::new();
-        default_sampling.insert("temperature".to_string(), "1".to_string());
-        default_sampling.insert("top_p".to_string(), "0.95".to_string());
-        default_sampling.insert("top_k".to_string(), "20".to_string());
-        for key in &[
-            "min_p",
-            "frequency_penalty",
-            "presence_penalty",
-            "penalty_repeat",
-        ] {
-            if let Some(value) = parsed.raw_args.get(*key) {
-                default_sampling.insert(key.to_string(), value.clone());
-            }
+        default_sampling.insert(
+            "temperature".to_string(),
+            format!("{}", parsed.temperature.0),
+        );
+        default_sampling.insert("top_p".to_string(), format!("{}", parsed.top_p.0));
+        default_sampling.insert("top_k".to_string(), format!("{}", parsed.top_k.0));
+        if parsed.min_p.0 > 0.0 {
+            default_sampling.insert("min_p".to_string(), format!("{}", parsed.min_p.0));
+        }
+        if parsed.frequency_penalty.0 != 0.0 {
+            default_sampling.insert(
+                "frequency_penalty".to_string(),
+                format!("{}", parsed.frequency_penalty.0),
+            );
+        }
+        if parsed.presence_penalty.0 != 0.0 {
+            default_sampling.insert(
+                "presence_penalty".to_string(),
+                format!("{}", parsed.presence_penalty.0),
+            );
+        }
+        if parsed.penalty_repeat.0 != 0.0 {
+            default_sampling.insert(
+                "penalty_repeat".to_string(),
+                format!("{}", parsed.penalty_repeat.0),
+            );
         }
 
         debug!(model = %model_name, port = port, host = %host, engine = %engine,
@@ -404,7 +425,9 @@ impl ServerManager {
     }
 
     #[must_use = "must await to handle potential errors"]
-    pub async fn get_http_client(&self) -> Result<genai_client::PolyStrataGenAIClient, BridgeError> {
+    pub async fn get_http_client(
+        &self,
+    ) -> Result<genai_client::PolyStrataGenAIClient, BridgeError> {
         match &self.active_server {
             Some((_, handle)) => Ok(genai_client::PolyStrataGenAIClient::new(
                 handle.api_url.clone(),
@@ -447,14 +470,18 @@ impl ServerManager {
 
         // Connected (external) and mock servers are not managed — cannot auto-restart
         if handle.mode.is_connected()
-            || matches!(handle.mode, super::handle_mode::ServerHandleMode::Mock { .. })
+            || matches!(
+                handle.mode,
+                super::handle_mode::ServerHandleMode::Mock { .. }
+            )
         {
             error!(model = %model_name, "Cannot auto-restart managed server (not supported)");
             // Put the server back since we can't restart it
             self.active_server = Some((model_name.clone(), handle));
-            return Err(BridgeError::ExternalServerNotManaged(
-                format!("Cannot auto-restart managed server at {}", model_name)
-            ));
+            return Err(BridgeError::ExternalServerNotManaged(format!(
+                "Cannot auto-restart managed server at {}",
+                model_name
+            )));
         }
 
         info!(model = %model_name, "Auto-restart triggered");
@@ -577,14 +604,18 @@ mod tests {
         let target_dir = compute_target_dir(&opts.model_path);
         let expected_ep = target_dir.join("expert_profile");
         // Parent of a file path should be the directory containing the file
-        assert!(expected_ep
-            .to_string_lossy()
-            .to_string()
-            .ends_with("/expert_profile"));
-        assert!(!expected_ep
-            .to_string_lossy()
-            .to_string()
-            .ends_with("/strata-test-model-file.gguf/expert_profile"));
+        assert!(
+            expected_ep
+                .to_string_lossy()
+                .to_string()
+                .ends_with("/expert_profile")
+        );
+        assert!(
+            !expected_ep
+                .to_string_lossy()
+                .to_string()
+                .ends_with("/strata-test-model-file.gguf/expert_profile")
+        );
 
         // Cleanup
         let _ = std::fs::remove_file(&tmp_file);
@@ -683,5 +714,38 @@ mod tests {
         );
         assert_eq!(options.get("port"), Some(&"8080".to_string()));
         assert_eq!(options.get("host"), Some(&"127.0.0.1".to_string()));
+    }
+
+    #[test]
+    fn sampling_params_from_options_parse_into_typed_fields() {
+        // ModelOptions has no dedicated temperature/top_p/top_k proto fields
+        // (those live on PredictOptions), so LocalAI sends them via the
+        // Options list. ParsedOptions now parses them into typed StrAs<f64>
+        // fields; this test guards that path.
+        let opts = ModelOptions {
+            model: "test-model".to_string(),
+            model_path: "/tmp".to_string(),
+            model_file: "/tmp/model.gguf".to_string(),
+            options: vec![
+                "port:8080".to_string(),
+                "host:127.0.0.1".to_string(),
+                "temperature:0.7".to_string(),
+                "top_p:0.9".to_string(),
+                "top_k:32".to_string(),
+                "min_p:0.1".to_string(),
+            ],
+            ..Default::default()
+        };
+        let parsed =
+            crate::server_manager::config_builder::parse_model_options(&opts.options).unwrap();
+
+        assert_eq!(parsed.temperature.0, 0.7);
+        assert_eq!(parsed.top_p.0, 0.9);
+        assert_eq!(parsed.top_k.0, 32.0);
+        assert_eq!(parsed.min_p.0, 0.1);
+        // Sampling keys are known fields now, so they must NOT leak into raw_args.
+        assert!(!parsed.raw_args.contains_key("temperature"));
+        assert!(!parsed.raw_args.contains_key("top_p"));
+        assert!(!parsed.raw_args.contains_key("top_k"));
     }
 }
