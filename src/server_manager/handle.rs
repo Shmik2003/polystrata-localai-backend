@@ -4,7 +4,6 @@ use std::sync::Arc;
 use tokio::io::AsyncBufReadExt;
 use tokio::sync::broadcast;
 use tokio::sync::mpsc;
-use tokio::sync::RwLock;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use tracing::{debug, error, info, warn};
@@ -63,8 +62,8 @@ pub struct ServerHandle {
     /// PID of the spawned subprocess. None for connected (external) servers.
     pub(super) pid: Option<u32>,
 
-    /// Shared exit info state, updated by the watcher task when the process exits.
-    pub exit_info: Arc<RwLock<Option<ExitInfo>>>,
+    /// Shared state sender for the engine lifecycle. Watched by health monitors and exposed via helper methods.
+    pub state: Arc<tokio::sync::watch::Sender<ServerState>>,
 
     /// Exit notification channel receiver.
     pub(super) exit_rx: Option<mpsc::UnboundedReceiver<ExitInfo>>,
@@ -227,13 +226,15 @@ impl ServerHandle {
         let health_url = config.health_url();
         let api_url = config.base_url();
 
-        // Create shared exit info state and exit notification channel.
-        let exit_info: Arc<RwLock<Option<ExitInfo>>> = Arc::new(RwLock::new(None));
+        // Create shared state and exit notification channel.
+        let state = Arc::new(tokio::sync::watch::Sender::new(ServerState::Ready {
+            since: std::time::Instant::now(),
+        }));
         let (exit_tx, exit_rx) = mpsc::unbounded_channel::<ExitInfo>();
         let (exit_broadcast_tx, _) = broadcast::channel::<ExitInfo>(16);
 
         // Clone handles for the watcher task.
-        let watcher_exit_info = exit_info.clone();
+        let state_for_watcher = state.clone();
         let watcher_exit_tx = exit_tx.clone();
         let watcher_exit_broadcast = exit_broadcast_tx.clone();
 
@@ -244,7 +245,10 @@ impl ServerHandle {
             match process.wait().await {
                 Ok(status) => {
                     let exit_info_val = ExitInfo::from_status(&status);
-                    *watcher_exit_info.write().await = Some(exit_info_val.clone());
+                    let _ = state_for_watcher.send_replace(ServerState::Crashed {
+                        exit_info: Some(exit_info_val.clone()),
+                        detected_at: std::time::Instant::now(),
+                    });
                     let _ = watcher_exit_tx.send(exit_info_val.clone());
                     let _ = watcher_exit_broadcast.send(exit_info_val);
                 }
@@ -256,7 +260,10 @@ impl ServerHandle {
                         exited_at: std::time::SystemTime::now(),
                         was_clean: false,
                     };
-                    *watcher_exit_info.write().await = Some(synthetic.clone());
+                    let _ = state_for_watcher.send_replace(ServerState::Crashed {
+                        exit_info: Some(synthetic.clone()),
+                        detected_at: std::time::Instant::now(),
+                    });
                     let _ = watcher_exit_tx.send(synthetic.clone());
                     let _ = watcher_exit_broadcast.send(synthetic);
                 }
@@ -332,7 +339,7 @@ impl ServerHandle {
                                 mode,
                                 config_file: config_file.take(),
                                 pid,
-                                exit_info,
+                                state,
                                 exit_rx: Some(exit_rx),
                                 exit_tx: Some(exit_tx),
                                 exit_broadcast_tx: Some(exit_broadcast_tx),
@@ -396,7 +403,9 @@ impl ServerHandle {
                         },
                         config_file: None,
                         pid: None,
-                        exit_info: Arc::new(RwLock::new(None)),
+                        state: Arc::new(tokio::sync::watch::Sender::new(ServerState::Ready {
+                            since: std::time::Instant::now(),
+                        })),
                         exit_rx: None,
                         exit_tx: None,
                         exit_broadcast_tx: None,
@@ -421,18 +430,23 @@ impl ServerHandle {
     /// Returns true if the engine is in Crashed state.
     /// Fast, lock-free read — used by every RPC handler as first check.
     pub fn is_crashed(&self) -> bool {
-        matches!(self.state.borrow().as_ref(), Ok(ServerState::Crashed { .. }))
+        matches!(*self.state.borrow(), ServerState::Crashed { .. })
     }
 
     /// Returns exit info if the engine has crashed (spawned servers only).
-    pub fn crash_info(&self) -> Option<&ExitInfo> {
-        match self.state.borrow().as_ref() {
-            Ok(ServerState::Crashed { exit_info: Some(info), .. }) => Some(&info),
+    pub fn crash_info(&self) -> Option<ExitInfo> {
+        let state = self.state.borrow();
+        match &*state {
+            ServerState::Crashed {
+                exit_info: Some(info),
+                ..
+            } => Some(info.clone()),
             _ => None,
         }
     }
 
     /// Transition the state to Crashed. Called by watcher task or health monitor.
+    #[expect(dead_code)]
     pub(super) fn mark_crashed(&self, exit_info: Option<ExitInfo>) {
         let now = std::time::Instant::now();
         let _ = self.state.send_replace(ServerState::Crashed {

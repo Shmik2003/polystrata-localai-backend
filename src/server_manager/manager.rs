@@ -490,10 +490,10 @@ impl ServerManager {
         // still holds a clone), the health monitor will clean up the process on
         // its next health check cycle.
         if let Ok(mut inner_handle) = Arc::try_unwrap(handle) {
-            // Check if process already exited by reading shared exit info state.
+            // Check if process already exited by reading shared state.
             {
-                let exit_info_guard = inner_handle.exit_info.read().await;
-                if let Some(ref exit_info) = *exit_info_guard {
+                let exit_info = inner_handle.crash_info();
+                if let Some(exit_info) = exit_info {
                     warn!(
                         model = %model_name,
                         exit_code = exit_info.exit_code,
@@ -547,8 +547,11 @@ impl ServerManager {
     /// Returns Some(ExitInfo) if the process has exited, None otherwise.
     pub async fn get_server_crash_info(&self) -> Option<super::handle::ExitInfo> {
         let (_name, handle) = self.active_server.as_ref()?;
-        let exit_info = handle.exit_info.read().await;
-        exit_info.clone()
+        let state = handle.state.borrow();
+        match *state {
+            super::handle::ServerState::Crashed { exit_info: Some(ref info), .. } => Some(info.clone()),
+            _ => None,
+        }
     }
 
     pub fn get_active_config(&self) -> Option<&super::config::ServerConfig> {
