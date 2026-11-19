@@ -12,7 +12,7 @@ use tracing::{debug, error, info, warn};
 use crate::error::BridgeError;
 
 /// Captured exit information from a terminated PolyStrata subprocess.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExitInfo {
     /// The process exit code (0 = success, non-zero = error).
     /// On Unix, signal-based deaths use negative codes.
@@ -37,6 +37,21 @@ impl ExitInfo {
             was_clean: status.code() == Some(0),
         }
     }
+}
+
+/// Lifecycle state of the PolyStrata engine backing a ServerHandle.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ServerState {
+    /// Engine is running and healthy. Ready to accept requests.
+    Ready {
+        since: std::time::Instant,
+    },
+    /// Engine has died or unreachable. No new requests allowed.
+    /// Contains exit information for spawned servers; None for externally-detected crashes.
+    Crashed {
+        exit_info: Option<ExitInfo>,
+        detected_at: std::time::Instant,
+    },
 }
 
 pub struct ServerHandle {
@@ -401,6 +416,29 @@ impl ServerHandle {
                 "External server unreachable at {base_url}: {e}"
             ))),
         }
+    }
+
+    /// Returns true if the engine is in Crashed state.
+    /// Fast, lock-free read — used by every RPC handler as first check.
+    pub fn is_crashed(&self) -> bool {
+        matches!(self.state.borrow().as_ref(), Ok(ServerState::Crashed { .. }))
+    }
+
+    /// Returns exit info if the engine has crashed (spawned servers only).
+    pub fn crash_info(&self) -> Option<&ExitInfo> {
+        match self.state.borrow().as_ref() {
+            Ok(ServerState::Crashed { exit_info: Some(info), .. }) => Some(&info),
+            _ => None,
+        }
+    }
+
+    /// Transition the state to Crashed. Called by watcher task or health monitor.
+    pub(super) fn mark_crashed(&self, exit_info: Option<ExitInfo>) {
+        let now = std::time::Instant::now();
+        let _ = self.state.send_replace(ServerState::Crashed {
+            exit_info,
+            detected_at: now,
+        });
     }
 
     #[must_use = "must await to handle potential errors"]
