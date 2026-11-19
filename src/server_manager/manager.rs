@@ -453,92 +453,6 @@ impl ServerManager {
             .unwrap_or(false)
     }
 
-    #[must_use = "must await to handle potential errors"]
-    pub async fn auto_restart(&mut self, _restart_delay_secs: f64) -> Result<(), BridgeError> {
-        // Take ownership of the active server to prevent races.
-        // If another caller unloads between the health check and here,
-        // self.active_server will be None and we return an error.
-        let (model_name, handle) = match self.active_server.take() {
-            Some(pair) => pair,
-            None => {
-                error!("Auto-restart: no active server");
-                return Err(BridgeError::ServerCrashRecovery(
-                    "No active server to restart".to_string(),
-                ));
-            }
-        };
-
-        // Connected (external) and mock servers are not managed — cannot auto-restart
-        if handle.mode.is_connected()
-            || matches!(
-                handle.mode,
-                super::handle_mode::ServerHandleMode::Mock { .. }
-            )
-        {
-            error!(model = %model_name, "Cannot auto-restart managed server (not supported)");
-            // Put the server back since we can't restart it
-            self.active_server = Some((model_name.clone(), handle));
-            return Err(BridgeError::ExternalServerNotManaged(format!(
-                "Cannot auto-restart managed server at {}",
-                model_name
-            )));
-        }
-
-        info!(model = %model_name, "Auto-restart triggered");
-
-        // Try to kill the old process. If Arc::try_unwrap fails (health monitor
-        // still holds a clone), the health monitor will clean up the process on
-        // its next health check cycle.
-        if let Ok(mut inner_handle) = Arc::try_unwrap(handle) {
-            // Check if process already exited by reading shared state.
-            {
-                let exit_info = inner_handle.crash_info();
-                if let Some(exit_info) = exit_info {
-                    warn!(
-                        model = %model_name,
-                        exit_code = exit_info.exit_code,
-                        signal = ?exit_info.signal,
-                        "Server already exited before auto_restart. Capturing exit code."
-                    );
-                    // The watcher task already sent on exit_tx (handle.rs:163).
-                    // The rx.recv() below (line 444) will receive that message.
-                    // The health monitor uses the broadcast channel, not mpsc.
-                    // gRPC handlers read exit_info directly, not from this channel.
-                    // No separate send is needed here.
-                }
-            }
-
-            // Kill the process (process is owned by the watcher task).
-            if let Some(pid) = inner_handle.pid {
-                #[cfg(unix)]
-                {
-                    let _ = tokio::process::Command::new("kill")
-                        .arg("-KILL")
-                        .arg(pid.to_string())
-                        .output()
-                        .await;
-                }
-            }
-
-            // Wait for exit notification from the watcher task.
-            if let Some(ref mut rx) = inner_handle.exit_rx {
-                let _ = tokio::time::timeout(std::time::Duration::from_secs(30), rx.recv()).await;
-            }
-        } else {
-            debug!(
-                model = %model_name,
-                "auto_restart: Arc has extra references, deferred cleanup"
-            );
-        }
-
-        // Small delay before restart
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-        // Reload with the same config
-        info!(model = %model_name, "Auto-restart: reloading model");
-        self.load_model(&model_name).await
-    }
-
     pub fn active_server(&self) -> Option<&(String, Arc<super::handle::ServerHandle>)> {
         self.active_server.as_ref()
     }
@@ -552,6 +466,14 @@ impl ServerManager {
             super::handle::ServerState::Crashed { exit_info: Some(ref info), .. } => Some(info.clone()),
             _ => None,
         }
+    }
+
+    /// Returns true if the active engine is in Crashed state.
+    pub async fn is_engine_crashed(&self) -> bool {
+        self.active_server
+            .as_ref()
+            .map(|(_, handle)| handle.is_crashed())
+            .unwrap_or(false)
     }
 
     pub fn get_active_config(&self) -> Option<&super::config::ServerConfig> {

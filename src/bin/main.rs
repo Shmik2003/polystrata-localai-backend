@@ -112,12 +112,8 @@ async fn main() {
                                 warn!(
                                     exit_code = exit_info.exit_code,
                                     signal = ?exit_info.signal,
-                                    "PolyStrata server exited. Triggering immediate restart."
+                                    "PolyStrata server exited. Auto-restart disabled."
                                 );
-                                let mut mgr = health_monitor.manager.lock().await;
-                                if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                                    error!(error = %e, "Auto-restart after exit failed");
-                                }
                             }
                             // Loop continues, re-subscribes at top
                             continue;
@@ -149,18 +145,10 @@ async fn main() {
                                 }
                             }
                             Ok(_) => {
-                                error!(health_url = %health_url, "Health check failed, attempting restart");
-                                let mut mgr = health_monitor.manager.lock().await;
-                                if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                                    error!(health_url = %health_url, error = %e, "Auto-restart failed");
-                                }
+                                error!(health_url = %health_url, "Health check failed. Auto-restart disabled.");
                             }
                             Err(e) => {
-                                error!(health_url = %health_url, error = %e, "Health check connection error");
-                                let mut mgr = health_monitor.manager.lock().await;
-                                if let Err(e) = mgr.auto_restart(health_check_timeout as f64).await {
-                                    error!(health_url = %health_url, error = %e, "Auto-restart failed");
-                                }
+                                error!(health_url = %health_url, error = %e, "Health check connection error. Auto-restart disabled.");
                             }
                         }
                     }

@@ -25,10 +25,6 @@ pub enum BridgeError {
     #[error("Server crashed: {0}")]
     ServerCrash(String),
 
-    /// Server crashed and failed to restart.
-    #[error("Server crashed and failed to restart: {0}")]
-    ServerCrashRecovery(String),
-
     /// External PolyStrata server is not managed by this backend.
     /// Operations like auto-restart are not supported for externally-managed servers.
     #[error("External server not managed: {0}")]
@@ -167,8 +163,7 @@ impl From<BridgeError> for tonic::Status {
                 tonic::Status::invalid_argument(err.to_string())
             }
             BridgeError::Internal(_) => tonic::Status::internal(err.to_string()),
-            BridgeError::ServerCrashRecovery(_)
-            | BridgeError::ExternalServerNotManaged(_)
+            BridgeError::ExternalServerNotManaged(_)
             | BridgeError::MockUnavailable(_)
             | BridgeError::AutoRestartHealthCheckFailed
             | BridgeError::HealthCheck(_)
