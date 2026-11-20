@@ -25,11 +25,6 @@ pub enum BridgeError {
     #[error("Server crashed: {0}")]
     ServerCrash(String),
 
-    /// External PolyStrata server is not managed by this backend.
-    /// Operations like auto-restart are not supported for externally-managed servers.
-    #[error("External server not managed: {0}")]
-    ExternalServerNotManaged(String),
-
     /// Mock engine prerequisites not met (Python or PolyStrata unavailable).
     #[error("Mock engine unavailable: {0}")]
     MockUnavailable(String),
@@ -68,10 +63,6 @@ pub enum BridgeError {
     /// Tool call limit exceeded (max 8): {0}.
     #[error("Tool call limit exceeded (max 8): {0}")]
     ToolCallLimit(u32),
-
-    /// Server health check failed during auto-restart.
-    #[error("Server health check failed during auto-restart")]
-    AutoRestartHealthCheckFailed,
 
     /// OpenAI API error with structured fields.
     #[error("OpenAI API error (status {status}): {message}")]
@@ -163,9 +154,7 @@ impl From<BridgeError> for tonic::Status {
                 tonic::Status::invalid_argument(err.to_string())
             }
             BridgeError::Internal(_) => tonic::Status::internal(err.to_string()),
-            BridgeError::ExternalServerNotManaged(_)
-            | BridgeError::MockUnavailable(_)
-            | BridgeError::AutoRestartHealthCheckFailed
+            BridgeError::MockUnavailable(_)
             | BridgeError::HealthCheck(_)
             | BridgeError::ConfigBuild(_)
             | BridgeError::TokenizerDirCreate(_)
@@ -326,14 +315,5 @@ mod tests {
         let display = format!("{}", err);
         assert!(display.contains("11"));
         assert!(display.contains("segmentation fault"));
-    }
-
-    #[test]
-    fn external_server_not_managed_maps_to_unavailable() {
-        let err = BridgeError::ExternalServerNotManaged(
-            "Cannot auto-restart external server".to_string()
-        );
-        let status: tonic::Status = err.into();
-        assert_eq!(status.code(), tonic::Code::Unavailable);
     }
 }
