@@ -13,6 +13,7 @@ use super::BackendServiceImpl;
 use super::helpers::{SSE_CHANNEL_SIZE, build_chat_options, build_chat_request};
 use super::streaming_index_tracker::ToolCallIndexTracker;
 use crate::backend;
+use crate::server_manager::handle::ServerState;
 use serde_json;
 use tracing::{debug, error, info, warn};
 
@@ -85,30 +86,27 @@ pub(crate) async fn predict_stream_impl(
         )));
     }
 
-    // Check if the server has crashed (exit code captured by watcher task)
+    // FAST PATH: reject immediately if engine is in Crashed state.
     let manager = service.server_manager.lock().await;
-    if let Some(exit_info) = manager.get_server_crash_info().await
-        && !exit_info.was_clean
+    if let Some((_, handle)) = manager.active_server()
+        && handle.is_crashed()
     {
-        let status_msg = if let Some(signal) = exit_info.signal {
-            format!(
-                "PolyStrata server killed by signal {} (exit code {})",
-                signal, exit_info.exit_code
-            )
-        } else {
-            format!("PolyStrata server exited with code {}", exit_info.exit_code)
+        let status_msg = match handle.crash_info() {
+            Some(ref info) => format!(
+                "PolyStrata server exited (code: {}, signal: {:?})",
+                info.exit_code, info.signal
+            ),
+            None => "PolyStrata server is not available".to_string(),
         };
         drop(manager);
-        warn!(
-            exit_code = exit_info.exit_code,
-            signal = ?exit_info.signal,
-            "Server crashed. Returning UNAVAILABLE to LocalAI (streaming)."
-        );
+        warn!("Engine crashed. Returning UNAVAILABLE to LocalAI (streaming).");
         return Err(Status::unavailable(status_msg));
     }
 
     let http_client = manager.get_http_client().await?;
     let start = std::time::Instant::now();
+    let mut state_rx = manager.active_server()
+        .map(|(_, h)| h.state.subscribe());
     drop(manager);
     let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
     let tx_guard = tx.clone();
@@ -133,12 +131,36 @@ pub(crate) async fn predict_stream_impl(
             }
         };
         loop {
-            let delta_result = tokio::select! {
-                delta = stream_rx.recv() => delta,
-                _ = tx_guard.closed() => {
-                    info!(total_chunks = chunk_count, "genai stream cancelled by client");
-                    break;
-                }
+            // Check for crash before waiting for stream data.
+            if let Some(ref state_rx) = state_rx
+                && matches!(*state_rx.borrow(), ServerState::Crashed { .. })
+            {
+                warn!("Engine crashed during streaming. Cancelling stream.");
+                break;
+            }
+
+            let delta_result = match &mut state_rx {
+                Some(rx) => tokio::select! {
+                    _ = rx.changed() => {
+                        if matches!(*rx.borrow(), ServerState::Crashed { .. }) {
+                            warn!("Engine crashed during streaming. Cancelling stream.");
+                            break;
+                        }
+                        continue;
+                    }
+                    delta = stream_rx.recv() => delta,
+                    _ = tx_guard.closed() => {
+                        info!(total_chunks = chunk_count, "genai stream cancelled by client");
+                        break;
+                    }
+                },
+                None => tokio::select! {
+                    delta = stream_rx.recv() => delta,
+                    _ = tx_guard.closed() => {
+                        info!(total_chunks = chunk_count, "genai stream cancelled by client");
+                        break;
+                    }
+                },
             };
             let token_generation_ms = start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
             match delta_result {
