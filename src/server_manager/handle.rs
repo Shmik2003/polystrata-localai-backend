@@ -304,6 +304,15 @@ impl ServerHandle {
                 )));
             }
 
+            // If the watcher task already detected process exit, fail fast
+            // instead of spinning until timeout.
+            if matches!(*state.borrow(), ServerState::Crashed { .. }) {
+                error!(pid = pid, "Engine died during startup health checks");
+                return Err(BridgeError::ServerCrash(
+                    "Engine exited before becoming ready".to_string(),
+                ));
+            }
+
             health_attempts += 1;
             match health_client.get(&health_url).send().await {
                 Ok(resp) => {
