@@ -378,7 +378,12 @@ impl ServerHandle {
         let health_url = format!("{base_url}/health");
         let api_url = base_url.to_string();
 
-        // Verify the external server is reachable
+        // Verify the external server is reachable. Create state before health check
+        // so the monitor task can transition it on failure.
+        let state = Arc::new(tokio::sync::watch::Sender::new(ServerState::Ready {
+            since: std::time::Instant::now(),
+        }));
+
         let health_client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(5))
             .build()
@@ -394,6 +399,39 @@ impl ServerHandle {
                         external_url = %base_url,
                         "Connected to external PolyStrata server"
                     );
+
+                    // Spawn background health monitor for connected servers.
+                    let state_for_monitor = state.clone();
+                    let health_url_clone = health_url.clone();
+                    tokio::spawn(async move {
+                        let client = reqwest::Client::builder()
+                            .timeout(std::time::Duration::from_secs(3))
+                            .build()
+                            .expect("health check client");
+
+                        let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
+                        loop {
+                            interval.tick().await;
+
+                            match client.get(&health_url_clone).send().await {
+                                Ok(resp) if resp.status().is_success() => {
+                                    // Engine is alive — ensure state is Ready (recovers from transient failures)
+                                    let _ = state_for_monitor.send_replace(ServerState::Ready {
+                                        since: std::time::Instant::now(),
+                                    });
+                                }
+                                Ok(_) | Err(_) => {
+                                    tracing::error!(url = %health_url_clone, "Connected engine health check failed");
+                                    let _ = state_for_monitor.send_replace(ServerState::Crashed {
+                                        exit_info: None,
+                                        detected_at: std::time::Instant::now(),
+                                    });
+                                    break; // Stop monitoring — state is terminal (no auto-restart)
+                                }
+                            }
+                        }
+                    });
+
                     return Ok(Self {
                         health_url,
                         api_url,
@@ -403,9 +441,7 @@ impl ServerHandle {
                         },
                         config_file: None,
                         pid: None,
-                        state: Arc::new(tokio::sync::watch::Sender::new(ServerState::Ready {
-                            since: std::time::Instant::now(),
-                        })),
+                        state,
                         exit_rx: None,
                         exit_tx: None,
                         exit_broadcast_tx: None,

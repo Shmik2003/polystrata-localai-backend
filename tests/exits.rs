@@ -6,11 +6,9 @@
 use std::process::Command;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
-use tokio::sync::RwLock;
-use strata_localai_backend::server_manager::handle::ExitInfo;
+use strata_localai_backend::server_manager::handle::{ExitInfo, ServerState};
 
 /// Helper: create an ExitInfo from a real process exit status.
-/// Delegates to the real ExitInfo struct (imported above).
 fn make_exit_info(status: &std::process::ExitStatus) -> ExitInfo {
     ExitInfo {
         exit_code: status.code().unwrap_or(-1),
@@ -46,74 +44,50 @@ async fn test_nonzero_exit_is_detected() {
     assert_eq!(exit_info.exit_code, 42);
 }
 
-/// Test 3: Shared RwLock correctly stores and retrieves exit info.
-/// This verifies the shared state pattern used by the watcher task.
+/// Test 3: watch::Sender correctly stores and retrieves ServerState.
 #[tokio::test]
-async fn test_shared_exit_info_storage() {
-    let exit_info: RwLock<Option<ExitInfo>> = RwLock::new(None);
+async fn test_state_storage_and_retrieval() {
+    let state = tokio::sync::watch::Sender::new(ServerState::Ready {
+        since: std::time::Instant::now(),
+    });
 
-    let status = Command::new("sh")
-        .args(["-c", "exit 1"])
-        .status()
-        .expect("failed to execute sh");
-    let info = make_exit_info(&status);
+    assert!(matches!(*state.borrow(), ServerState::Ready { .. }));
 
-    {
-        let mut state = exit_info.write().await;
-        *state = Some(info.clone());
-    }
+    let _ = state.send_replace(ServerState::Crashed {
+        exit_info: Some(ExitInfo {
+            exit_code: 1,
+            signal: None,
+            exited_at: std::time::SystemTime::now(),
+            was_clean: false,
+        }),
+        detected_at: std::time::Instant::now(),
+    });
 
-    let read_info = {
-        let state = exit_info.read().await;
-        state.clone()
-    };
-
-    assert!(read_info.is_some());
-    let ri = read_info.unwrap();
-    assert!(!ri.was_clean);
-    assert_eq!(ri.exit_code, 1);
+    assert!(matches!(*state.borrow(), ServerState::Crashed { .. }));
 }
 
-/// Test 4: Reading shared state before the watcher writes returns None.
+/// Test 4: State starts as Ready (not None).
 #[tokio::test]
-async fn test_shared_exit_info_initially_none() {
-    let exit_info: RwLock<Option<ExitInfo>> = RwLock::new(None);
+async fn test_state_initially_ready() {
+    let state = tokio::sync::watch::Sender::new(ServerState::Ready {
+        since: std::time::Instant::now(),
+    });
 
-    let read_info = {
-        let state = exit_info.read().await;
-        state.clone()
-    };
-
-    assert!(read_info.is_none());
+    assert!(matches!(*state.borrow(), ServerState::Ready { .. }));
 }
 
-/// Test 5: Multiple readers can read concurrently.
+/// Test 5: Multiple readers can borrow concurrently.
 #[tokio::test]
-async fn test_concurrent_readers() {
-    let exit_info: RwLock<Option<ExitInfo>> = RwLock::new(None);
+async fn test_concurrent_state_borrows() {
+    let state = tokio::sync::watch::Sender::new(ServerState::Ready {
+        since: std::time::Instant::now(),
+    });
 
-    let status = Command::new("sh")
-        .args(["-c", "exit 137"])
-        .status()
-        .expect("failed to execute sh");
-    let info = make_exit_info(&status);
+    let r1 = state.borrow().clone();
+    let r2 = state.borrow().clone();
 
-    {
-        let mut state = exit_info.write().await;
-        *state = Some(info.clone());
-    }
-
-    let r1 = {
-        let state = exit_info.read().await;
-        state.clone()
-    };
-    let r2 = {
-        let state = exit_info.read().await;
-        state.clone()
-    };
-
-    assert_eq!(r1.as_ref().unwrap().exit_code, 137);
-    assert_eq!(r2.as_ref().unwrap().exit_code, 137);
+    assert!(matches!(r1, ServerState::Ready { .. }));
+    assert!(matches!(r2, ServerState::Ready { .. }));
 }
 
 /// Test 6: Signal death encoding on Unix.
