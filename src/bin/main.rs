@@ -4,9 +4,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use clap::Parser;
-use strata_localai_backend::server_manager::{handle::ExitInfo, HealthMonitor, ServerManager};
+use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
 use tokio::signal;
-use tokio::sync::broadcast;
 use tracing::{debug, error, info, warn};
 
 /// Response from the PolyStrata server health endpoint.
@@ -89,68 +88,33 @@ async fn main() {
 
     tokio::spawn(async move {
         let mut check_count = 0u64;
-        #[allow(unused_assignments)]
-        let mut exit_rx: Option<broadcast::Receiver<ExitInfo>> = None;
 
         loop {
-            // Get a fresh exit receiver before each select
-            exit_rx = health_monitor.exit_receiver().await;
+            tokio::time::sleep(std::time::Duration::from_secs(health_check_interval)).await;
+            check_count += 1;
 
-            tokio::select! {
-                // Priority 1: Exit notification — react immediately
-                result = async {
-                    if let Some(ref mut rx) = exit_rx {
-                        rx.recv().await
-                    } else {
-                        // No active server; return a dummy error so select picks the other branch
-                        Err(broadcast::error::RecvError::Lagged(0))
-                    }
-                } => {
-                    match result {
-                        Ok(exit_info) => {
-                            if !exit_info.was_clean {
-                                warn!(
-                                    exit_code = exit_info.exit_code,
-                                    signal = ?exit_info.signal,
-                                    "PolyStrata server exited. Auto-restart disabled."
-                                );
-                            }
-                            // Loop continues, re-subscribes at top
-                            continue;
-                        }
-                        Err(broadcast::error::RecvError::Lagged(_)) => {
-                            // No receiver — fall through to interval
-                        }
-                        Err(broadcast::error::RecvError::Closed) => {
-                            debug!("Exit broadcast channel closed");
-                        }
-                    }
+            if let Some((_name, handle)) = health_monitor.active_server().await {
+                // Check engine state via the new ServerState — no auto_restart.
+                if handle.is_crashed() {
+                    error!(health_url = %handle.health_url, "Engine already in crashed state (detected by watcher/monitor)");
+                    continue;
                 }
-                // Priority 2: Periodic health check (fallback)
-                _ = tokio::time::sleep(std::time::Duration::from_secs(health_check_interval)) => {
-                    check_count += 1;
 
-                    if let Some((_name, handle)) = health_monitor.active_server().await {
-                        let health_url = handle.health_url.clone();
-                        match health_client.get(&health_url).send().await {
-                            Ok(resp) if resp.status().is_success() => {
-                                let body: HealthResponse = resp.json().await.unwrap_or_else(|e| {
-                                    warn!(error = %e, health_url = %health_url, "Failed to parse health response");
-                                    HealthResponse { loaded: false }
-                                });
-                                if body.loaded
-                                    && check_count.is_multiple_of(60)
-                                {
-                                    debug!(health_url = %health_url, "Health check passed (periodic)");
-                                }
-                            }
-                            Ok(_) => {
-                                error!(health_url = %health_url, "Health check failed. Auto-restart disabled.");
-                            }
-                            Err(e) => {
-                                error!(health_url = %health_url, error = %e, "Health check connection error. Auto-restart disabled.");
-                            }
+                match health_client.get(&handle.health_url).send().await {
+                    Ok(resp) if resp.status().is_success() => {
+                        let body: HealthResponse = resp.json().await.unwrap_or_else(|e| {
+                            warn!(error = %e, health_url = %handle.health_url, "Failed to parse health response");
+                            HealthResponse { loaded: false }
+                        });
+                        if body.loaded && check_count.is_multiple_of(60) {
+                            debug!(health_url = %handle.health_url, "Health check passed (periodic)");
                         }
+                    }
+                    Ok(_) => {
+                        error!(health_url = %handle.health_url, "Health check failed — engine not ready. No auto-restart.");
+                    }
+                    Err(e) => {
+                        error!(health_url = %handle.health_url, error = %e, "Health check connection error — no auto-restart.");
                     }
                 }
             }
