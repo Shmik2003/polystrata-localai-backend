@@ -58,19 +58,22 @@ pub(crate) async fn predict_impl(
             tools_arr.len()
         )));
     }
+    // Lock manager for crash check.
     let manager = service.server_manager.lock().await;
 
-    // Check if the server has crashed (exit code captured instantly by watcher task)
-    if let Some(exit_info) = manager.get_server_crash_info().await
-        && !exit_info.was_clean
+    // FAST PATH: reject immediately if engine is in Crashed state.
+    if let Some((_, handle)) = manager.active_server()
+        && handle.is_crashed()
     {
-        let status_msg = if let Some(signal) = exit_info.signal {
-            format!("PolyStrata server killed by signal {} (exit code {})", signal, exit_info.exit_code)
-        } else {
-            format!("PolyStrata server exited with code {}", exit_info.exit_code)
+        let status_msg = match handle.crash_info() {
+            Some(info) => format!(
+                "PolyStrata server exited (code: {}, signal: {:?})",
+                info.exit_code, info.signal
+            ),
+            None => "PolyStrata server is not available".to_string(),
         };
         drop(manager);
-        warn!(exit_code = exit_info.exit_code, signal = ?exit_info.signal, "Server crashed. Returning UNAVAILABLE to LocalAI.");
+        warn!("Engine crashed. Returning UNAVAILABLE to LocalAI.");
         return Err(Status::unavailable(status_msg));
     }
 
