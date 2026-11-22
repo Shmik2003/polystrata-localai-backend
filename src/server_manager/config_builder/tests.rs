@@ -115,7 +115,6 @@ fn verify_python_script_accepts_flag_style_args() {
 #[test]
 fn build_polystrata_config_includes_reasoning_budget_tokens() {
     // #123: reasoning_budget_tokens as a typed field should appear in the JSON config.
-    use crate::server_manager::config::ServerConfig;
     let mut config = server_config_defaults();
     config.engine = "/opt/polystrata/strata".to_string();
     config.reasoning_budget_tokens = Some(512);
@@ -144,7 +143,6 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_zero() {
 #[test]
 fn build_polystrata_config_omits_reasoning_budget_tokens_when_negative() {
     // Negative values should not appear in the config.
-    use crate::server_manager::config::ServerConfig;
     let mut config = server_config_defaults();
     config.engine = "/opt/polystrata/strata".to_string();
     config.reasoning_budget_tokens = Some(-1);
@@ -158,7 +156,6 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_negative() {
 
 #[test]
 fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
-    use crate::server_manager::config::ServerConfig;
     let mut config = server_config_defaults();
     config.model_name = "test".to_string();
     config.model_file = "/tmp/test.gguf".to_string();
@@ -173,7 +170,6 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
 
 #[test]
 fn server_config_stores_existing_polystrata_url() {
-    use crate::server_manager::config::ServerConfig;
     let mut config = server_config_defaults();
     config.model_name = "test".to_string();
     config.model_file = "/tmp/test.gguf".to_string();
@@ -476,7 +472,6 @@ fn parse_model_options_reasoning_budget_tokens_default_zero() {
 
 #[test]
 fn build_config_includes_raw_args() {
-    use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("kv".to_string(), "8".to_string());
     let mut config = server_config_defaults();
@@ -499,7 +494,6 @@ fn build_config_includes_raw_args() {
 
 #[test]
 fn build_config_snake_to_kebab() {
-    use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("vram_reserve_mib".to_string(), "512".to_string());
     let mut config = server_config_defaults();
@@ -526,7 +520,6 @@ fn build_config_snake_to_kebab() {
 
 #[test]
 fn build_config_raw_args_after_known() {
-    use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("kv".to_string(), "8".to_string());
     let mut config = server_config_defaults();
@@ -552,7 +545,6 @@ fn build_config_raw_args_after_known() {
 
 #[test]
 fn build_config_empty_raw_args() {
-    use crate::server_manager::config::ServerConfig;
     let config = server_config_defaults();
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
@@ -570,7 +562,6 @@ fn build_config_empty_raw_args() {
 
 #[test]
 fn build_config_multiple_raw_args() {
-    use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("kv".to_string(), "8".to_string());
     raw_args.insert("rope_scale".to_string(), "1.5".to_string());

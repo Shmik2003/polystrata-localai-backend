@@ -1,7 +1,5 @@
 //! Shared test fixtures for server_manager tests.
 
-use std::collections::HashMap;
-
 use crate::backend::ModelOptions;
 use crate::server_manager::builders::{model_options, server_config_defaults};
 
