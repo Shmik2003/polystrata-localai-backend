@@ -82,6 +82,16 @@ struct HealthResponse {
 }
 
 impl ServerHandle {
+    /// Derive the bind host for the subprocess: when `share_webui` is true, use `0.0.0.0`;
+    /// otherwise fall back to the config's own host (always `127.0.0.1` after SSRF validation).
+    fn bind_host(config: &super::config::ServerConfig) -> String {
+        if config.share_webui {
+            "0.0.0.0".to_string()
+        } else {
+            config.host.clone()
+        }
+    }
+
     pub async fn create(config: &super::config::ServerConfig) -> Result<Self, BridgeError> {
         if let Some(ref existing_url) = config.existing_polystrata {
             Self::create_connected(config, existing_url).await
@@ -100,9 +110,10 @@ impl ServerHandle {
         // keeps the NamedTempFile alive so it isn't deleted until the handle is dropped.
         let (mut command, mut config_file) = if is_mock {
             // Mock mode: spawn with --engine mock and scripted responses
+            let host = Self::bind_host(config);
             info!(
                 python_exe = %config.python_exe, server_script = %config.server_script,
-                port = config.port, host = %config.host,
+                port = config.port, host = %host,
                 script_count = config.mock_scripts.as_ref().unwrap().len(),
                 "Spawning PolyStrata mock server"
             );
@@ -114,7 +125,7 @@ impl ServerHandle {
                 .arg("--port")
                 .arg(config.port.to_string())
                 .arg("--host")
-                .arg(&config.host);
+                .arg(&host);
 
             for script in config.mock_scripts.as_ref().unwrap() {
                 cmd.arg("--script").arg(script);
@@ -149,6 +160,7 @@ impl ServerHandle {
                 "PolyStrata config"
             );
 
+            let host = Self::bind_host(config);
             let mut cmd = tokio::process::Command::new(&config.python_exe);
             cmd.arg(&config.server_script)
                 .arg("--engine")
@@ -158,12 +170,12 @@ impl ServerHandle {
                 .arg("--port")
                 .arg(config.port.to_string())
                 .arg("--host")
-                .arg(&config.host);
+                .arg(&host);
 
             info!(
                 python_exe = %config.python_exe, server_script = %config.server_script,
                 engine = %config.engine, config_path = %config_path,
-                port = config.port, host = %config.host,
+                port = config.port, host = %host,
                 "Spawning PolyStrata HTTP server"
             );
 
