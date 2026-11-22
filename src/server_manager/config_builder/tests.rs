@@ -1,5 +1,9 @@
+use std::collections::HashMap;
+
 use super::*;
+use crate::error::BridgeError;
 use crate::server_manager::builders::server_config_defaults;
+use super::tokenizer::locate_tokenizer_script;
 
 #[test]
 fn ensure_tokenizer_dir_returns_created_for_missing() {
