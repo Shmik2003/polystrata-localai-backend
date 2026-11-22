@@ -3,6 +3,7 @@
 //! Manages spawning, health checking, and terminating the Python-based
 //! PolyStrata server process, and provides the base URL for HTTP communication.
 
+pub mod builders;
 pub mod config;
 pub mod config_builder;
 pub mod handle;
