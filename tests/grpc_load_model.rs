@@ -54,6 +54,7 @@ async fn load_model_missing_port_returns_invalid_argument() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
             options: vec!["host:127.0.0.1".to_string()],
             ..Default::default()
         }))
@@ -73,6 +74,7 @@ async fn load_model_missing_host_returns_invalid_argument() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
             options: vec!["port:8080".to_string()],
             ..Default::default()
         }))
@@ -92,6 +94,7 @@ async fn load_model_invalid_port_returns_invalid_argument() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
             options: vec!["port:notanumber".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
@@ -111,6 +114,7 @@ async fn load_model_invalid_options_format_returns_invalid_argument() {
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
+            model_file: "/tmp/test.gguf".to_string(),
             options: vec![
                 "port:8080".to_string(),
                 "host:127.0.0.1".to_string(),

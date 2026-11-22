@@ -10,44 +10,14 @@ use crate::error::BridgeError;
 use super::*;
 use common::make_opts;
 
+use crate::server_manager::builders::server_config_defaults;
+
 #[test]
 fn server_config_base_url() {
-    let config = ServerConfig {
-        model_name: "test-model".to_string(),
-        model_file: "/tmp".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "strata".to_string(),
-        context_length: 131072,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "test-model".to_string();
+    config.model_file = "/tmp".to_string();
+    config.context_length = 131072;
     assert_eq!(config.base_url(), "http://127.0.0.1:8080");
     assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
 }

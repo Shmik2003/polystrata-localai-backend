@@ -1,4 +1,5 @@
 use super::*;
+use crate::server_manager::builders::server_config_defaults;
 
 #[test]
 fn ensure_tokenizer_dir_returns_created_for_missing() {
@@ -74,43 +75,9 @@ async fn extract_tokenizer_from_gguf_returns_error_for_missing_gguf() {
 
 #[test]
 fn validate_config_warns_on_missing_expert_profile() {
-    use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: Some("/nonexistent/expert_profile".to_string()),
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.expert_profile = Some("/nonexistent/expert_profile".to_string());
     // Should not error — just warn (we can't easily capture warn! in tests,
     // but the function must not return Err)
     let result = validate_config(&config);
@@ -149,42 +116,10 @@ fn verify_python_script_accepts_flag_style_args() {
 fn build_polystrata_config_includes_reasoning_budget_tokens() {
     // #123: reasoning_budget_tokens as a typed field should appear in the JSON config.
     use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: Some(512),
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.reasoning_budget_tokens = Some(512);
+    config.engine_type = "polystrata".to_string();
     let json = build_polystrata_config(&config);
     let budget = json
         .get("reasoning_budget_tokens")
@@ -195,43 +130,10 @@ fn build_polystrata_config_includes_reasoning_budget_tokens() {
 #[test]
 fn build_polystrata_config_omits_reasoning_budget_tokens_when_zero() {
     // Zero values should not appear in the config.
-    use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: Some(0),
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.reasoning_budget_tokens = Some(0);
+    config.engine_type = "polystrata".to_string();
     let json = build_polystrata_config(&config);
     assert!(
         json.get("reasoning_budget_tokens").is_none(),
@@ -243,42 +145,10 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_zero() {
 fn build_polystrata_config_omits_reasoning_budget_tokens_when_negative() {
     // Negative values should not appear in the config.
     use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: Some(-1),
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.reasoning_budget_tokens = Some(-1);
+    config.engine_type = "polystrata".to_string();
     let json = build_polystrata_config(&config);
     assert!(
         json.get("reasoning_budget_tokens").is_none(),
@@ -289,42 +159,11 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_negative() {
 #[test]
 fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
     use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "test".to_string();
+    config.model_file = "/tmp/test.gguf".to_string();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
     let json = build_polystrata_config(&config);
     assert!(
         json.get("reasoning_budget_tokens").is_none(),
@@ -335,42 +174,12 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
 #[test]
 fn server_config_stores_existing_polystrata_url() {
     use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: Some("http://external-host:9000".to_string()),
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "test".to_string();
+    config.model_file = "/tmp/test.gguf".to_string();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
+    config.existing_polystrata = Some("http://external-host:9000".to_string());
     assert_eq!(
         config.existing_polystrata,
         Some("http://external-host:9000".to_string())
@@ -670,42 +479,10 @@ fn build_config_includes_raw_args() {
     use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("kv".to_string(), "8".to_string());
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        ignore_batch: false,
-        share_webui: false,
-        raw_args,
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
+    config.raw_args = raw_args;
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -725,42 +502,10 @@ fn build_config_snake_to_kebab() {
     use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("vram_reserve_mib".to_string(), "512".to_string());
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        ignore_batch: false,
-        share_webui: false,
-        raw_args,
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
+    config.raw_args = raw_args;
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -784,42 +529,10 @@ fn build_config_raw_args_after_known() {
     use crate::server_manager::config::ServerConfig;
     let mut raw_args = HashMap::new();
     raw_args.insert("kv".to_string(), "8".to_string());
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        ignore_batch: false,
-        share_webui: false,
-        raw_args,
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
+    config.raw_args = raw_args;
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -840,42 +553,7 @@ fn build_config_raw_args_after_known() {
 #[test]
 fn build_config_empty_raw_args() {
     use crate::server_manager::config::ServerConfig;
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        ignore_batch: false,
-        share_webui: false,
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let config = server_config_defaults();
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -897,42 +575,10 @@ fn build_config_multiple_raw_args() {
     raw_args.insert("kv".to_string(), "8".to_string());
     raw_args.insert("rope_scale".to_string(), "1.5".to_string());
     raw_args.insert("vram_reserve_mib".to_string(), "512".to_string());
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/opt/polystrata/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        ignore_batch: false,
-        share_webui: false,
-        raw_args,
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
+    config.raw_args = raw_args;
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()

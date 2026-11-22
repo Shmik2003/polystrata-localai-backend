@@ -139,9 +139,7 @@ impl<'de> serde::Deserialize<'de> for StrAsBool {
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct ParsedOptions {
     // === Core identification ===
-    #[serde_inline_default(StrAs(8081))]
     pub port: StrAs<u16>,
-    #[serde_inline_default("127.0.0.1".to_string())]
     pub host: String,
 
     // === Lifecycle ===

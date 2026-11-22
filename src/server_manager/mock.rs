@@ -11,7 +11,7 @@ use std::net::TcpListener;
 
 use crate::error::BridgeError;
 use crate::server_manager::ServerManager;
-use crate::server_manager::ServerConfig;
+use crate::server_manager::builders::server_config_defaults;
 use crate::server_manager::ServerHandle;
 
 /// Error returned by [`MockServerGuard::try_new_single`] and [`try_new_multi`]
@@ -81,42 +81,18 @@ impl MockServerGuard {
         // NOTE: do NOT drop(listener) here — keep it alive through ServerHandle::create()
 
         // 4. Construct ServerConfig with mock settings
-        let config = ServerConfig {
-            model_name: "mock-test".to_string(),
-            model_file: "/tmp/mock/model.gguf".to_string(),
-            port,
-            host: "127.0.0.1".to_string(),
-            ready_timeout_secs: 10.0, // Short timeout for mock
-            env: std::collections::HashMap::new(),
-            engine: "polystrata".to_string(),
-            context_length: 8192,
-            gpu_id: 0,
-            reasoning_budget_tokens: None,
-            threads: 1,
-            batch_size: 1,
-            expert_profile: None,
-            conversation_cache_mib: None,
-            tail_skip: None,
-            tokenizer: None,
-            lib_dirs: Vec::new(),
-            log_path: None,
-            cuda_version: None,
-            vision: false,
-            ignore_batch: false,
-            share_webui: false,
-            mtp_layers: 0,
-            spec_layers: 0,
-            spec_min_p: 0.0,
-            engine_type: "polystrata".to_string(),
-            default_sampling: std::collections::HashMap::new(),
-            raw_args: std::collections::HashMap::new(),
-            python_exe: python,
-            server_script: format!("{}/serve/server.py", root),
-            existing_polystrata: None,
-            mock_scripts: Some(scripts),
-            mock_lazy: false,
-            enforce_engine: None,
-        };
+        let mut config = server_config_defaults();
+        config.model_name = "mock-test".to_string();
+        config.model_file = "/tmp/mock/model.gguf".to_string();
+        config.port = port;
+        config.ready_timeout_secs = 10.0; // Short timeout for mock
+        config.engine = "polystrata".to_string();
+        config.threads = 1;
+        config.batch_size = 1;
+        config.engine_type = "polystrata".to_string();
+        config.python_exe = python;
+        config.server_script = format!("{}/serve/server.py", root);
+        config.mock_scripts = Some(scripts);
 
         // 5. Spawn the mock server via ServerHandle
         let handle =

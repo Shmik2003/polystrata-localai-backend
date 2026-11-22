@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::error::BridgeError;
+use crate::server_manager::builders::server_config_defaults;
 
 use super::*;
 
@@ -138,42 +139,13 @@ async fn register_and_load_defaults() {
 
 #[test]
 fn validate_config_empty_model_name_fails() {
-    let config = ServerConfig {
-        model_name: "".to_string(),
-        model_file: "/tmp/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let config = ServerConfig::builder()
+        .engine("/home/user/Progs/PolyStrata/engine/strata")
+        .model_file("/tmp/test.gguf")
+        .build();
+    // Override model_name to empty via direct field access (no builder method for this)
+    let mut config = config;
+    config.model_name = "".to_string();
     assert!(
         matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name"))
     );
@@ -181,83 +153,19 @@ fn validate_config_empty_model_name_fails() {
 
 #[test]
 fn validate_config_valid_config_passes() {
-    let config = ServerConfig {
-        model_name: "qwen3.8".to_string(),
-        model_file: "/models/qwen3.8.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let config = ServerConfig::builder()
+        .engine("/home/user/Progs/PolyStrata/engine/strata")
+        .model_file("/models/qwen3.8.gguf")
+        .build();
     assert!(validate_config(&config).is_ok());
 }
 
 #[test]
 fn validate_config_args_non_empty() {
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/models/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let config = ServerConfig::builder()
+        .engine("/home/user/Progs/PolyStrata/engine/strata")
+        .model_file("/models/test.gguf")
+        .build();
     let json = build_polystrata_config(&config);
     let args = json["args"].as_array().unwrap();
     assert!(args.len() >= 6);

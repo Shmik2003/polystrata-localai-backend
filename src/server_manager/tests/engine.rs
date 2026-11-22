@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::*;
+use crate::server_manager::builders::server_config_defaults;
 use common::{poly_config, strata_config};
 
 #[test]
@@ -79,42 +80,16 @@ fn build_polystrata_config_strata_poly_engine() {
 
 #[test]
 fn build_polystrata_config_strata_with_speculative_decoding() {
-    let config = ServerConfig {
-        model_name: "qwen3.8".to_string(),
-        model_file: "/models/qwen3.8.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: Some("/models/expert-profile.bin".to_string()),
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: Some(12),
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 4,
-        spec_layers: 4,
-        spec_min_p: 0.5,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "qwen3.8".to_string();
+    config.model_file = "/models/qwen3.8.gguf".to_string();
+    config.engine = "/home/user/Progs/PolyStrata/engine/strata".to_string();
+    config.expert_profile = Some("/models/expert-profile.bin".to_string());
+    config.cuda_version = Some(12);
+    config.mtp_layers = 4;
+    config.spec_layers = 4;
+    config.spec_min_p = 0.5;
+    config.engine_type = "strata".to_string();
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]
         .as_array()
@@ -272,42 +247,13 @@ fn build_polystrata_config_sampling_values_are_numbers_not_strings() {
 #[test]
 fn build_polystrata_config_model_name_extracted_from_path() {
     // model_name in ServerConfig may be a full path (from opts.model)
-    let config = ServerConfig {
-        model_name: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
-        model_file: "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
-        port: 8081,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
-        context_length: 131072,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string();
+    config.model_file = "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string();
+    config.port = 8081;
+    config.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
+    config.context_length = 131072;
+    config.engine_type = "polystrata".to_string();
 
     let json = build_polystrata_config(&config);
 
@@ -318,42 +264,12 @@ fn build_polystrata_config_model_name_extracted_from_path() {
 
 #[test]
 fn build_polystrata_config_model_name_short_when_no_path() {
-    let config = ServerConfig {
-        model_name: "qwen3.8-flash-next".to_string(),
-        model_file: "/models/qwen3.8-flash-next.gguf".to_string(),
-        port: 8081,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine/strata".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "qwen3.8-flash-next".to_string();
+    config.model_file = "/models/qwen3.8-flash-next.gguf".to_string();
+    config.port = 8081;
+    config.engine = "/home/user/Progs/PolyStrata/engine/strata".to_string();
+    config.context_length = 8192;
 
     let json = build_polystrata_config(&config);
 
@@ -364,42 +280,14 @@ fn build_polystrata_config_model_name_short_when_no_path() {
 #[test]
 fn build_polystrata_config_tokenizer_fallback_from_model_path() {
     // tokenizer is None — should derive from model_path
-    let config = ServerConfig {
-        model_name: "test-model".to_string(),
-        model_file: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
-        port: 8081,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
-        context_length: 131072,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,  // explicitly None
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "test-model".to_string();
+    config.model_file = "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string();
+    config.port = 8081;
+    config.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
+    config.context_length = 131072;
+    config.tokenizer = None;  // explicitly None — derive from model dir
+    config.engine_type = "polystrata".to_string();
 
     let json = build_polystrata_config(&config);
 
@@ -410,42 +298,13 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
 #[test]
 fn build_polystrata_config_tokenizer_explicit_value_used() {
     // tokenizer is Some — should use explicit value
-    let config = ServerConfig {
-        model_name: "test-model".to_string(),
-        model_file: "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string(),
-        port: 8081,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string(),
-        context_length: 131072,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: Some("/custom/path/tokenizer".to_string()),
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "polystrata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = server_config_defaults();
+    config.model_name = "test-model".to_string();
+    config.model_file = "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string();
+    config.port = 8081;
+    config.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
+    config.context_length = 131072;
+    config.tokenizer = Some("/custom/path/tokenizer".to_string());
 
     let json = build_polystrata_config(&config);
 
