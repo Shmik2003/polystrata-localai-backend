@@ -1,5 +1,6 @@
 use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
+use strata_localai_backend::grpc::helpers::MAX_TOOL_CALLS;
 use strata_localai_backend::grpc::server::BackendServiceImpl;
 use strata_localai_backend::server_manager::ServerManager;
 use tonic::Request;
@@ -19,12 +20,12 @@ fn make_tools_json(count: u32) -> String {
 }
 
 #[tokio::test]
-async fn tool_call_limit_rejected_when_exceeds_8() {
+async fn tool_call_limit_rejected_when_exceeds_maximum() {
     let service = make_service();
     let result = service
         .predict(Request::new(backend::PredictOptions {
             model_identity: "test-model".to_string(),
-            tools: make_tools_json(9),
+            tools: make_tools_json(MAX_TOOL_CALLS+1),
             ..Default::default()
         }))
         .await;
@@ -35,12 +36,12 @@ async fn tool_call_limit_rejected_when_exceeds_8() {
 }
 
 #[tokio::test]
-async fn tool_call_limit_accepted_when_8_or_less() {
+async fn tool_call_limit_accepted_when_max_or_less() {
     let service = make_service();
     let result = service
         .predict(Request::new(backend::PredictOptions {
             model_identity: "test-model".to_string(),
-            tools: make_tools_json(8),
+            tools: make_tools_json(MAX_TOOL_CALLS-1),
             ..Default::default()
         }))
         .await;

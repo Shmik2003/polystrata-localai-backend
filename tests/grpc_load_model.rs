@@ -17,7 +17,7 @@ async fn load_model_empty_name_returns_invalid_argument() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             ..Default::default()
         }))
         .await;
@@ -55,8 +55,8 @@ async fn load_model_missing_port_returns_invalid_argument() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            model_file: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec!["port:".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
@@ -76,8 +76,8 @@ async fn load_model_missing_host_returns_invalid_argument() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            model_file: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec!["port:8080".to_string(), "host:".to_string()],
             ..Default::default()
         }))
@@ -96,8 +96,8 @@ async fn load_model_invalid_port_returns_invalid_argument() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            model_file: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec!["port:notanumber".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
@@ -116,8 +116,8 @@ async fn load_model_invalid_options_format_returns_invalid_argument() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
-            model_file: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec![
                 "port:8080".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -143,7 +143,8 @@ async fn load_model_no_engine_binary_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec!["port:19999".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
@@ -165,7 +166,8 @@ async fn load_model_explicit_engine_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec![
                 "port:19998".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -189,7 +191,8 @@ async fn load_model_with_timeout_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
+            model_file: "/tmp/models/test.gguf".to_string(),
             options: vec![
                 "port:19997".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -213,7 +216,7 @@ async fn load_model_with_vision_option_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "vision-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19996".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -237,7 +240,7 @@ async fn load_model_with_lib_dirs_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "libdirs-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19995".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -261,7 +264,7 @@ async fn load_model_with_cuda_option_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "cuda-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19994".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -285,7 +288,7 @@ async fn load_model_with_tokenizer_option_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "tokenizer-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19993".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -309,7 +312,7 @@ async fn load_model_all_options_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "full-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19992".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -342,7 +345,7 @@ async fn load_model_with_context_size() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "context-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             context_size: 32768,
             options: vec!["port:19991".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
@@ -363,7 +366,7 @@ async fn load_model_with_gpu_layers() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "gpu-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             ngpu_layers: -1,
             main_gpu: "0".to_string(),
             options: vec!["port:19990".to_string(), "host:127.0.0.1".to_string()],
@@ -385,7 +388,7 @@ async fn load_model_with_threads_and_batch() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "threads-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             threads: 16,
             n_batch: 1024,
             options: vec!["port:19989".to_string(), "host:127.0.0.1".to_string()],
@@ -407,7 +410,7 @@ async fn load_model_with_seed() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "seed-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             seed: 12345,
             options: vec!["port:19988".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
@@ -430,7 +433,7 @@ async fn load_model_with_env_vars() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "env-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             env_vars,
             options: vec!["port:19987".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
@@ -451,7 +454,7 @@ async fn load_model_strata_poly_engine_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "poly-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19986".to_string(),
                 "host:127.0.0.1".to_string(),
@@ -475,7 +478,7 @@ async fn load_model_unknown_engine_returns_internal() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "unknown-engine-model".to_string(),
-            model_path: "/tmp/test.gguf".to_string(),
+            model_path: "/tmp/models".to_string(),
             options: vec![
                 "port:19985".to_string(),
                 "host:127.0.0.1".to_string(),

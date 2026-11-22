@@ -174,7 +174,7 @@ pub const IMAGE_PAD: &str = "<|image|>";
 pub const DEFAULT_MAX_TOKENS: i32 = 1024000;
 
 /// Maximum number of tool calls allowed per prediction request.
-pub const MAX_TOOL_CALLS: u32 = 64;
+pub const MAX_TOOL_CALLS: u32 = 640;
 
 /// Size of the SSE channel for streaming responses.
 pub const SSE_CHANNEL_SIZE: usize = 1024000;
