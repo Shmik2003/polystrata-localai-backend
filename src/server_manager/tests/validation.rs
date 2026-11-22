@@ -1,7 +1,4 @@
-use std::collections::HashMap;
-
 use crate::error::BridgeError;
-
 
 use super::*;
 
@@ -338,42 +335,14 @@ fn engine_type_defaults_to_polystrata_when_none() {
 
 #[test]
 fn validate_config_engine_binary_missing_warns_not_errors() {
-    let config = ServerConfig {
-        model_name: "test".to_string(),
-        model_file: "/models/test.gguf".to_string(),
-        port: 8080,
-        host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
-        env: HashMap::new(),
-        engine: "/nonexistent/path/engine".to_string(),
-        context_length: 8192,
-        gpu_id: 0,
-        reasoning_budget_tokens: None,
-        threads: 8,
-        batch_size: 512,
-        expert_profile: None,
-        conversation_cache_mib: None,
-        tail_skip: None,
-        tokenizer: None,
-        lib_dirs: Vec::new(),
-        log_path: None,
-        cuda_version: None,
-        vision: false,
-        ignore_batch: false,
-        share_webui: false,
-        mtp_layers: 0,
-        spec_layers: 0,
-        spec_min_p: 0.0,
-        engine_type: "strata".to_string(),
-        default_sampling: HashMap::new(),
-        raw_args: HashMap::new(),
-        python_exe: "python3".to_string(),
-        server_script: "serve/server.py".to_string(),
-        existing_polystrata: None,
-        mock_scripts: None,
-        mock_lazy: false,
-        enforce_engine: None,
-    };
+    let mut config = ServerConfig::builder()
+        .engine("/nonexistent/path/engine")
+        .model_file("/models/test.gguf")
+        .port(8080)
+        .engine_type("strata")
+        .build();
+    config.model_name = "test".to_string();
+    // Fields not covered by the builder keep defaults (ready_timeout_secs=180.0, threads=8, batch_size=512).
     // Should succeed (warn, not error)
     assert!(validate_config(&config).is_ok());
 }
