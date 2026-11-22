@@ -206,7 +206,7 @@ pub fn model_options(model: &str, model_path: &str, options: &[&str]) -> ModelOp
     ModelOptions {
         model: model.to_string(),
         model_path: model_path.to_string(),
-        model_file: format!("{}/{}", model_path, model).to_string(),
+        model_file: format!("{}/{}", model_path, model),
         options: options.iter().map(|s| s.to_string()).collect(),
         ..model_options_defaults()
     }
