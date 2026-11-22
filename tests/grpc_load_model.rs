@@ -50,12 +50,14 @@ async fn load_model_empty_path_returns_invalid_argument() {
 #[tokio::test]
 async fn load_model_missing_port_returns_invalid_argument() {
     let service = make_service();
+    // With inline defaults on ParsedOptions, omitting port gets 8081.
+    // Explicitly send empty port to trigger the validation check.
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
-            options: vec!["host:127.0.0.1".to_string()],
+            options: vec!["port:".to_string(), "host:127.0.0.1".to_string()],
             ..Default::default()
         }))
         .await;
@@ -67,6 +69,7 @@ async fn load_model_missing_port_returns_invalid_argument() {
 }
 
 /// LoadModel with missing host in options returns InvalidArgument.
+/// With inline defaults, omitting host gets "127.0.0.1" — so we send explicit empty value.
 #[tokio::test]
 async fn load_model_missing_host_returns_invalid_argument() {
     let service = make_service();
@@ -75,7 +78,7 @@ async fn load_model_missing_host_returns_invalid_argument() {
             model: "test-model".to_string(),
             model_path: "/tmp/test.gguf".to_string(),
             model_file: "/tmp/test.gguf".to_string(),
-            options: vec!["port:8080".to_string()],
+            options: vec!["port:8080".to_string(), "host:".to_string()],
             ..Default::default()
         }))
         .await;
