@@ -1,0 +1,168 @@
+//! Chat request and options builders for gRPC predictions.
+
+use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
+use serde_json::{Map, Value};
+
+use crate::backend;
+
+/// Build a ChatRequest from PredictOptions.
+///
+/// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
+/// and produce None in the request (relying on server-side defaults).
+pub fn build_chat_request(
+    opts: &backend::PredictOptions,
+    _stream: bool,
+    _model: &str,
+) -> ChatRequest {
+    let messages = build_chat_messages(opts, _model);
+    let mut request = ChatRequest::new(messages);
+
+    if let Some(ref tools) = super::tools::parse_tools_to_genai(&opts.tools) {
+        let tool_names: Vec<&str> = tools.iter().map(|t| match &t.name {
+            genai::chat::ToolName::Custom(n) => n.as_str(),
+            _ => "builtin",
+        }).collect();
+        tracing::info!(
+            tool_count = tools.len(),
+            tool_names = ?tool_names,
+            "Tools parsed and attached to ChatRequest"
+        );
+        request = request.with_tools(tools.clone());
+    } else {
+        if !opts.tools.is_empty() {
+            tracing::warn!(
+                tools_json_len = opts.tools.len(),
+                tools_json_preview = ?opts.tools.chars().take(200).collect::<String>(),
+                "tools JSON was non-empty but failed to parse into genai Tool objects"
+            );
+        } else {
+            tracing::debug!("No tools provided in PredictOptions");
+        }
+    }
+
+    request
+}
+
+/// Build ChatOptions from PredictOptions.
+///
+/// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
+/// and are omitted (relying on server-side defaults).
+pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
+    let mut options = ChatOptions::default();
+
+    if opts.temperature > 0.0 {
+        options = options.with_temperature(opts.temperature as f64);
+    }
+    if opts.top_p > 0.0 {
+        options = options.with_top_p(opts.top_p as f64);
+    }
+    if opts.tokens > 0 {
+        options = options.with_max_tokens(opts.tokens as u32);
+    }
+    if opts.seed != 0 {
+        options = options.with_seed(opts.seed as u64);
+    }
+
+    if let Some(tool_choice) = super::tools::parse_tool_choice_to_genai(&opts.tool_choice) {
+        options = options.with_tool_choice(tool_choice);
+    }
+
+    // Cache key: group requests by model identity so PolyStrata's
+    // conversation cache can reuse checkpoints for the same model.
+    if !opts.model_identity.is_empty() {
+        options = options.with_prompt_cache_key(&opts.model_identity);
+    }
+
+    options = options.with_capture_usage(true);
+
+    // ── extra_body for genai-unsupported fields ──
+
+    let mut extra_body = Map::new();
+
+    // top_k (1–64, clamped; int32 may be negative)
+    if opts.top_k > 0 {
+        let clamped = (opts.top_k as u32).clamp(1, 64);
+        extra_body.insert("top_k".into(), serde_json::json!(clamped));
+    }
+
+    // min_p (0 < F ≤ 1)
+    if opts.min_p > 0.0 && opts.min_p <= 1.0 {
+        extra_body.insert("min_p".into(), serde_json::json!(opts.min_p as f64));
+    }
+
+    // repetition_penalty (Penalty field, F ≠ 1.0)
+    if opts.penalty > 0.0 && (opts.penalty - 1.0).abs() > f32::EPSILON {
+        extra_body.insert(
+            "repetition_penalty".into(),
+            serde_json::json!(opts.penalty as f64),
+        );
+    }
+
+    // frequency_penalty (F ≠ 0)
+    if opts.frequency_penalty != 0.0 {
+        extra_body.insert(
+            "frequency_penalty".into(),
+            serde_json::json!(opts.frequency_penalty as f64),
+        );
+    }
+
+    // presence_penalty (F ≠ 0)
+    if opts.presence_penalty != 0.0 {
+        extra_body.insert(
+            "presence_penalty".into(),
+            serde_json::json!(opts.presence_penalty as f64),
+        );
+    }
+
+    // logit_bias (JSON string → parsed object)
+    if !opts.logit_bias.is_empty() {
+        if let Ok(parsed) = serde_json::from_str::<Value>(&opts.logit_bias) {
+            extra_body.insert("logit_bias".into(), parsed);
+        } else {
+            tracing::warn!(
+                "LogitBias is not valid JSON, skipping: {}",
+                opts.logit_bias
+            );
+        }
+    }
+
+    // stop strings (StopPrompts → "stop" key)
+    let stop_strings: Vec<&str> = opts
+        .stop_prompts
+        .iter()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.as_str())
+        .collect();
+    if !stop_strings.is_empty() {
+        extra_body.insert(
+            "stop".into(),
+            serde_json::Value::Array(
+                stop_strings
+                    .into_iter()
+                    .map(|s| serde_json::Value::String(s.to_string()))
+                    .collect(),
+            ),
+        );
+    }
+
+    // Attach extra_body only if it has content
+    if !extra_body.is_empty() {
+        options = options.with_extra_body(Value::Object(extra_body));
+    }
+
+    options
+}
+
+/// Build chat messages from PredictOptions.
+pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
+    if !opts.messages.is_empty() {
+        opts.messages
+            .iter()
+            .map(|m| ChatMessage::user(&m.content))
+            .collect()
+    } else if !opts.prompt.is_empty() {
+        vec![ChatMessage::user(&opts.prompt)]
+    } else {
+        vec![]
+    }
+}
