@@ -5,10 +5,10 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tokio::sync::mpsc;
 
+use super::super::config::ServerConfig;
+use super::super::handle_mode::{ServerHandleMode, ServerHandleSpawned};
 use super::core::{HealthResponse, ServerHandle, ServerState};
 use super::exit::ExitInfo;
-use super::super::handle_mode::{ServerHandleMode, ServerHandleSpawned};
-use super::super::config::ServerConfig;
 use crate::error::BridgeError;
 
 /// Wait for a spawned server to become ready via health checks.
@@ -70,9 +70,7 @@ pub(super) async fn wait_until_ready(
             Ok(resp) => {
                 if resp.status().is_success() {
                     let body: HealthResponse = resp.json().await.map_err(|e| {
-                        BridgeError::HealthCheck(format!(
-                            "Failed to parse health response: {e}"
-                        ))
+                        BridgeError::HealthCheck(format!("Failed to parse health response: {e}"))
                     })?;
                     if body.loaded {
                         tracing::info!(

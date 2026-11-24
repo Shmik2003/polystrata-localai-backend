@@ -37,6 +37,14 @@ serial_test = "3"
 [build-dependencies]
 tonic-build = "0.13"
 
+[[test]]
+name = "config_delivery"
+path = "tests/config_delivery/mod.rs"
+
+[[test]]
+name = "grpc_load_model"
+path = "tests/grpc_load_model/mod.rs"
+
 [profile.release]
 opt-level = 3
 lto = "fat"

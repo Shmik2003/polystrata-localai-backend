@@ -1,6 +1,16 @@
 mod common;
-mod engine;
-mod validation;
+mod engine {
+    pub mod config_basic;
+    pub mod config_misc;
+    pub mod config_sampling;
+    pub mod resolve;
+}
+mod validation {
+    pub mod engine_type;
+    pub mod lifecycle;
+    pub mod register;
+    pub mod validate;
+}
 
 use std::collections::HashMap;
 
