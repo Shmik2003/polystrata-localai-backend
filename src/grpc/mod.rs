@@ -12,7 +12,6 @@ pub mod server;
 pub mod streaming;
 pub mod streaming_index_tracker;
 pub mod unimplemented;
-pub mod unimplemented_extra;
 
 #[cfg(test)]
 mod tests;

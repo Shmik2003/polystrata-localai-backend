@@ -1,4 +1,4 @@
-//! Prediction RPC helpers: health, free, predict, load_model.
+//! Prediction implementation.
 
 use tonic::{Request, Response, Status};
 
@@ -7,31 +7,6 @@ use super::BackendServiceImpl;
 use crate::backend;
 use tracing::{debug, error, info, warn};
 
-pub(crate) async fn health_impl(
-    _service: &BackendServiceImpl,
-    _request: Request<backend::HealthMessage>,
-) -> Result<Response<backend::Reply>, Status> {
-    tracing::debug!("Health check requested");
-    Ok(Response::new(backend::Reply {
-        message: b"OK".to_vec(),
-        ..Default::default()
-    }))
-}
-
-pub(crate) async fn free_impl(
-    service: &BackendServiceImpl,
-    _request: Request<backend::HealthMessage>,
-) -> Result<Response<backend::Result>, Status> {
-    let mut manager = service.server_manager.lock().await;
-
-    match manager.unload_model().await {
-        Ok(()) => Ok(Response::new(backend::Result {
-            success: true,
-            message: "Model unloaded successfully".to_string(),
-        })),
-        Err(e) => Err(Status::internal(format!("Failed to free model: {e}"))),
-    }
-}
 pub(crate) async fn predict_impl(
     service: &BackendServiceImpl,
     request: Request<backend::PredictOptions>,
@@ -167,49 +142,4 @@ pub(crate) async fn predict_impl(
     );
 
     Ok(Response::new(reply))
-}
-
-pub(crate) async fn load_model_impl(
-    service: &BackendServiceImpl,
-    request: Request<backend::ModelOptions>,
-) -> Result<Response<backend::Result>, Status> {
-    let opts = request.into_inner();
-
-    tracing::info!(
-        model = %opts.model,
-        model_path = %opts.model_path,
-        model_file = %opts.model_file,
-        context_size = opts.context_size,
-        ngpu_layers = opts.ngpu_layers,
-        threads = opts.threads,
-        options_count = opts.options.len(),
-        "LoadModel called by LocalAI"
-    );
-
-    // Validate required fields
-    if opts.model.is_empty() {
-        return Err(Status::invalid_argument(
-            "Model name is required".to_string(),
-        ));
-    }
-    if opts.model_path.is_empty() {
-        return Err(Status::invalid_argument(
-            "ModelPath is required".to_string(),
-        ));
-    }
-    if opts.model_file.is_empty() {
-        return Err(Status::invalid_argument(
-            "ModelFile is required".to_string(),
-        ));
-    }
-
-    let mut manager = service.server_manager.lock().await;
-
-    match manager.register_and_load(&opts).await {
-        Ok(()) => Ok(Response::new(backend::Result {
-            success: true,
-            message: format!("Model '{}' loaded successfully", opts.model),
-        })),
-        Err(e) => Err(e.into()),
-    }
 }

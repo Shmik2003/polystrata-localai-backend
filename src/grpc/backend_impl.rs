@@ -16,7 +16,7 @@ use super::unimplemented::{
     generate_video_impl, sound_generation_impl, status_impl, tokenize_string_impl, tts_impl,
     tts_stream_impl, upscale_image_impl,
 };
-use super::unimplemented_extra::{
+use super::unimplemented::{
     audio_decode_impl, audio_encode_impl, audio_to_audio_stream_impl, audio_transform_impl,
     audio_transform_stream_impl, depth_impl, detect_impl, diarize_impl, export_model_impl,
     face_analyze_impl, face_verify_impl, fine_tune_progress_impl, forward_impl,
