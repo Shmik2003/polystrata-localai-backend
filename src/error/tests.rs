@@ -1,19 +1,6 @@
 use super::*;
 
 #[test]
-fn engine_stats_display() {
-    let stats = EngineStats {
-        generated: 42,
-        engine_ms: 150.5,
-        total_ms: 200.0,
-    };
-    let display = format!("{}", stats);
-    assert!(display.contains("generated=42"));
-    assert!(display.contains("engine_ms=150.50"));
-    assert!(display.contains("total_ms=200.00"));
-}
-
-#[test]
 fn error_to_tonic_status() {
     let err = BridgeError::ModelNotFound("test".to_string());
     let status: tonic::Status = err.into();

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 
 use thiserror::Error;
 
@@ -176,52 +175,6 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::SSEParseError(_) => tonic::Status::data_loss(err.to_string()),
         }
     }
-}
-
-/// Statistics from engine generation, parsed from DONE/BDONE lines.
-/// Kept for backward compatibility with tests.
-#[derive(Debug, Clone, PartialEq)]
-pub struct EngineStats {
-    /// Number of tokens generated.
-    pub generated: u32,
-    /// Engine processing time in milliseconds.
-    pub engine_ms: f64,
-    /// Total processing time in milliseconds.
-    pub total_ms: f64,
-}
-
-impl std::fmt::Display for EngineStats {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "generated={}, engine_ms={:.2}, total_ms={:.2}",
-            self.generated, self.engine_ms, self.total_ms
-        )
-    }
-}
-
-/// Output from the engine process, parsed from stdout lines.
-/// Kept for backward compatibility with tests.
-#[derive(Debug, Clone, PartialEq)]
-pub enum EngineOutput {
-    /// A single token in solo mode.
-    Token(u32),
-    /// A single token in batch mode with slot ID.
-    BatchToken(u32, u32),
-    /// Generation done in solo mode.
-    Done(String, EngineStats),
-    /// Generation done in batch mode.
-    BatchDone(u32, String, EngineStats),
-    /// Prefill progress update.
-    Prefill(u32),
-    /// Engine info key-value pairs.
-    Info(HashMap<String, String>),
-    /// Engine is ready for requests.
-    Ready(u32, bool),
-    /// Error from the engine.
-    Error(String),
-    /// Batch slot admission result.
-    BatchAdmission(u32, bool),
 }
 
 #[cfg(test)]
