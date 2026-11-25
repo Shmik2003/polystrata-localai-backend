@@ -10,7 +10,7 @@ fn build_polystrata_config_tokenizer_fallback_from_model_path() {
     config.model_file = "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string();
     config.port = 8081;
     config.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
-    config.context_length = 131072;
+    config.context_length = 131_072;
     config.tokenizer = None;  // explicitly None — derive from model dir
     config.engine_type = "polystrata".to_string();
 
@@ -28,7 +28,7 @@ fn build_polystrata_config_tokenizer_explicit_value_used() {
     config.model_file = "/models/qwen36/Qwen3.6-35B-A3B.gguf".to_string();
     config.port = 8081;
     config.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
-    config.context_length = 131072;
+    config.context_length = 131_072;
     config.tokenizer = Some("/custom/path/tokenizer".to_string());
 
     let json = build_polystrata_config(&config);

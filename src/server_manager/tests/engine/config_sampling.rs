@@ -135,7 +135,7 @@ fn build_polystrata_config_model_name_extracted_from_path() {
     config.model_file = "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string();
     config.port = 8081;
     config.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
-    config.context_length = 131072;
+    config.context_length = 131_072;
     config.engine_type = "polystrata".to_string();
 
     let json = build_polystrata_config(&config);

@@ -27,7 +27,7 @@ fn server_config_base_url() {
     let mut config = server_config_defaults();
     config.model_name = "test-model".to_string();
     config.model_file = "/tmp".to_string();
-    config.context_length = 131072;
+    config.context_length = 131_072;
     assert_eq!(config.base_url(), "http://127.0.0.1:8080");
     assert_eq!(config.health_url(), "http://127.0.0.1:8080/health");
 }

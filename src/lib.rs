@@ -1,11 +1,11 @@
-//! strata-localai-backend — Rust bridge between LocalAI gRPC and PolyStrata HTTP server.
+//! strata-localai-backend — Rust bridge between `LocalAI` gRPC and `PolyStrata` HTTP server.
 //!
 //! This library provides:
 //! - Model configuration parsing
 //! - Error types
 //! - gRPC service skeleton
-//! - HTTP client for PolyStrata server communication
-//! - Server manager for PolyStrata server lifecycle
+//! - HTTP client for `PolyStrata` server communication
+//! - Server manager for `PolyStrata` server lifecycle
 //! - Metrics collection
 //! - Model registry
 

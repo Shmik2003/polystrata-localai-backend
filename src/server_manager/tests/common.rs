@@ -46,7 +46,7 @@ pub fn poly_config() -> super::super::config::ServerConfig {
     c.model_file = "/models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string();
     c.port = 8081;
     c.engine = "/home/user/Progs/PolyStrata/engine-poly/strata-poly".to_string();
-    c.context_length = 131072;
+    c.context_length = 131_072;
     c.expert_profile = Some("/models/qwen36/expert-profile.txt".to_string());
     c.conversation_cache_mib = Some(8192);
     c.tail_skip = Some(6);
