@@ -8,8 +8,8 @@ fn make_service() -> BackendServiceImpl {
     BackendServiceImpl::new(ServerManager::new())
 }
 
-/// LoadModel with a valid model registers it before attempting spawn.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// `LoadModel` with a valid model registers it before attempting spawn.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn load_model_registers_before_spawn() {
@@ -27,8 +27,8 @@ async fn load_model_registers_before_spawn() {
     assert!(result.is_err());
 }
 
-/// Two LoadModel calls for the same model return AlreadyExists.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Two `LoadModel` calls for the same model return `AlreadyExists`.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn duplicate_load_model_returns_already_exists() {
@@ -62,9 +62,9 @@ async fn duplicate_load_model_returns_already_exists() {
     assert!(status.message().contains("already loaded"));
 }
 
-/// LoadModel for a different model after first one fails at spawn.
+/// `LoadModel` for a different model after first one fails at spawn.
 /// The second call should still attempt spawn (different model name).
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn different_model_load_attempts_spawn() {
@@ -97,7 +97,7 @@ async fn different_model_load_attempts_spawn() {
 }
 
 /// Free (unload) after a failed load should not panic.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn free_after_failed_load_does_not_panic() {

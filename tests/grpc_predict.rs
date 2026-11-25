@@ -8,7 +8,7 @@ fn make_service() -> BackendServiceImpl {
     BackendServiceImpl::new(ServerManager::new())
 }
 
-/// Predict without a loaded model returns NotFound.
+/// Predict without a loaded model returns `NotFound`.
 #[tokio::test]
 async fn predict_without_loaded_model_returns_not_found() {
     let service = make_service();
@@ -24,10 +24,10 @@ async fn predict_without_loaded_model_returns_not_found() {
     assert_eq!(status.code(), tonic::Code::NotFound);
 }
 
-/// Predict with frequency_penalty > 0 forwards it correctly.
+/// Predict with `frequency_penalty` > 0 forwards it correctly.
 /// We can't test the actual HTTP call without a running server,
-/// but we verify that PredictOptions with frequency_penalty parses.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// but we verify that `PredictOptions` with `frequency_penalty` parses.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn predict_with_frequency_penalty_parses() {
@@ -58,8 +58,8 @@ async fn predict_with_frequency_penalty_parses() {
     assert_eq!(status.code(), tonic::Code::Unavailable);
 }
 
-/// Predict with min_p > 0 forwards it correctly.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Predict with `min_p` > 0 forwards it correctly.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn predict_with_min_p_parses() {
@@ -88,7 +88,7 @@ async fn predict_with_min_p_parses() {
 }
 
 /// Predict with all sampling parameters set.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn predict_with_all_sampling_params_parses() {
@@ -124,7 +124,7 @@ async fn predict_with_all_sampling_params_parses() {
 }
 
 /// Predict with empty prompt uses default behavior.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn predict_with_empty_prompt_uses_default() {
@@ -141,7 +141,7 @@ async fn predict_with_empty_prompt_uses_default() {
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
-            prompt: "".to_string(),
+            prompt: String::new(),
             ..Default::default()
         }))
         .await;
@@ -152,7 +152,7 @@ async fn predict_with_empty_prompt_uses_default() {
 }
 
 /// Predict with messages uses last message as prompt when prompt is empty.
-/// Requires PolyStrata binary to be installed; skipped in dev/CI.
+/// Requires `PolyStrata` binary to be installed; skipped in dev/CI.
 #[tokio::test]
 #[ignore]
 async fn predict_with_messages_no_prompt() {

@@ -1,9 +1,9 @@
-//! Shared test fixtures for server_manager tests.
+//! Shared test fixtures for `server_manager` tests.
 
 use crate::backend::ModelOptions;
 use crate::server_manager::builders::{model_options, server_config_defaults};
 
-/// Build a default ServerConfig for validate_config tests.
+/// Build a default `ServerConfig` for `validate_config` tests.
 #[allow(dead_code)]
 pub fn base_config(model_name: &str, engine: &str) -> super::super::config::ServerConfig {
     let mut config = server_config_defaults();
@@ -12,7 +12,7 @@ pub fn base_config(model_name: &str, engine: &str) -> super::super::config::Serv
     config
 }
 
-/// Build a ModelOptions for register_and_load tests.
+/// Build a `ModelOptions` for `register_and_load` tests.
 pub fn make_opts(model: &str, model_path: &str, options: Vec<&str>) -> ModelOptions {
     let mut opts = model_options(model, model_path, &options);
     opts.context_size = 8192;
@@ -24,7 +24,7 @@ pub fn make_opts(model: &str, model_path: &str, options: Vec<&str>) -> ModelOpti
     opts
 }
 
-/// Build a strata engine config for build_polystrata_config tests.
+/// Build a strata engine config for `build_polystrata_config` tests.
 pub fn strata_config() -> super::super::config::ServerConfig {
     let mut c = server_config_defaults();
     c.model_name = "qwen3.8".to_string();
@@ -39,7 +39,7 @@ pub fn strata_config() -> super::super::config::ServerConfig {
     c
 }
 
-/// Build a strata-poly engine config for build_polystrata_config tests.
+/// Build a strata-poly engine config for `build_polystrata_config` tests.
 pub fn poly_config() -> super::super::config::ServerConfig {
     let mut c = server_config_defaults();
     c.model_name = "qwen3.6-35b-a3b-ud-q4_k_m".to_string();

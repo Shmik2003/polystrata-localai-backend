@@ -10,7 +10,7 @@ fn validate_config_empty_model_name_fails() {
         .build();
     // Override model_name to empty via direct field access (no builder method for this)
     let mut config = config;
-    config.model_name = "".to_string();
+    config.model_name = String::new();
     assert!(
         matches!(validate_config(&config), Err(BridgeError::ConfigValidation(msg)) if msg.contains("model_name"))
     );

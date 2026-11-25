@@ -30,11 +30,11 @@ pub fn parse_options(entries: &[String]) -> Result<HashMap<String, String>, Brid
     Ok(options)
 }
 
-/// Parse gRPC ModelOptions.Options into ParsedOptions.
+/// Parse gRPC ModelOptions.Options into `ParsedOptions`.
 ///
 /// Two-stage pipeline:
-/// 1. parse_options() — Vec<String> → HashMap<String, String>
-/// 2. serde_json — HashMap → ParsedOptions (known fields typed, unknown → raw_args)
+/// 1. `parse_options()` — Vec<String> → `HashMap`<String, String>
+/// 2. `serde_json` — `HashMap` → `ParsedOptions` (known fields typed, unknown → `raw_args`)
 ///
 /// # Errors
 ///

@@ -1,7 +1,7 @@
 //! Helper functions for gRPC prediction handling.
 //!
 //! Split by responsibility:
-//! - **chat** — ChatRequest, ChatOptions, message builders
+//! - **chat** — `ChatRequest`, `ChatOptions`, message builders
 //! - **tools** — tool and tool-choice parsing from JSON
 //! - **format** — model family inference and tool format markers
 //! - **constants** — shared constants

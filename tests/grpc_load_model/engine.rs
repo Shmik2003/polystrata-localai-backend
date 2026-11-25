@@ -5,7 +5,7 @@ use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
 use tonic::Request;
 
-/// LoadModel with valid options but no actual engine binary returns Internal.
+/// `LoadModel` with valid options but no actual engine binary returns Internal.
 #[tokio::test]
 #[ignore]
 async fn load_model_no_engine_binary_returns_internal() {

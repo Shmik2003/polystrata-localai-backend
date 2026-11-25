@@ -10,7 +10,7 @@ async fn load_model_empty_name_returns_invalid_argument() {
     let service = make_service();
     let result = service
         .load_model(Request::new(backend::ModelOptions {
-            model: "".to_string(),
+            model: String::new(),
             model_path: "/tmp/models".to_string(),
             ..Default::default()
         }))
@@ -28,7 +28,7 @@ async fn load_model_empty_path_returns_invalid_argument() {
     let result = service
         .load_model(Request::new(backend::ModelOptions {
             model: "test-model".to_string(),
-            model_path: "".to_string(),
+            model_path: String::new(),
             ..Default::default()
         }))
         .await;

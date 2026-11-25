@@ -1,4 +1,4 @@
-//! Stream event processing: convert genai ChatStreamEvent → backend::Reply.
+//! Stream event processing: convert genai `ChatStreamEvent` → `backend::Reply`.
 
 use genai::chat::ChatStreamEvent;
 use tokio::sync::mpsc;
@@ -60,7 +60,7 @@ async fn handle_tool_call_chunk(
     token_generation_ms: f64,
     chunk_count: &mut u32,
 ) -> EventResult {
-    let name = if !fn_name.is_empty() { Some(fn_name.to_string()) } else { None };
+    let name = if fn_name.is_empty() { None } else { Some(fn_name.to_string()) };
     let index = tracker.get_or_create_index(tc_id);
     tracing::debug!(
         index = %index,
@@ -146,7 +146,7 @@ pub(super) async fn process_event(
             let tc = &tool_chunk.tool_call;
             let tc_id = tc.call_id.as_str();
             let args = tc.fn_arguments.as_str().unwrap_or("");
-            let fn_name = if !tc.fn_name.is_empty() { &tc.fn_name } else { "" };
+            let fn_name = if tc.fn_name.is_empty() { "" } else { &tc.fn_name };
             match handle_tool_call_chunk(
                 tx, tracker, tc_id, args, fn_name,
                 prompt_processing_ms, token_generation_ms, chunk_count,

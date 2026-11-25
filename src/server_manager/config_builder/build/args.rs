@@ -11,9 +11,7 @@ use crate::server_manager::config::ServerConfig;
 pub(super) fn extract_model_name(name: &str) -> String {
     if name.contains('/') {
         Path::new(name)
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| name.to_string())
+            .file_stem().map_or_else(|| name.to_string(), |s| s.to_string_lossy().to_string())
     } else {
         name.to_string()
     }

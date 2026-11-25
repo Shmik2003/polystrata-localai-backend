@@ -1,4 +1,4 @@
-//! Model registration: parse ModelOptions, build config, and register it.
+//! Model registration: parse `ModelOptions`, build config, and register it.
 
 use std::sync::Arc;
 
@@ -35,7 +35,7 @@ pub(super) async fn register_and_load(
     Ok(())
 }
 
-/// Build a ServerConfig from parsed fields and the original ModelOptions.
+/// Build a `ServerConfig` from parsed fields and the original `ModelOptions`.
 fn build_config(parsed: ParsedFields, opts: &crate::backend::ModelOptions) -> super::super::config::ServerConfig {
     super::build::build_config(
         opts,

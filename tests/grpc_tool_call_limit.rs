@@ -56,7 +56,7 @@ async fn tool_call_limit_accepted_when_empty() {
     let result = service
         .predict(Request::new(backend::PredictOptions {
             model_identity: "test-model".to_string(),
-            tools: "".to_string(),
+            tools: String::new(),
             ..Default::default()
         }))
         .await;

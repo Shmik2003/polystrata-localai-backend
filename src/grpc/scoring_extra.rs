@@ -1,4 +1,4 @@
-//! Scoring RPCs: score, get_metrics, model_metadata.
+//! Scoring RPCs: score, `get_metrics`, `model_metadata`.
 
 use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
 use tonic::{Request, Response, Status};

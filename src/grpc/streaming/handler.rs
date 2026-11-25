@@ -1,4 +1,4 @@
-//! Streaming RPC handler: predict_stream_impl.
+//! Streaming RPC handler: `predict_stream_impl`.
 
 use std::time::Instant;
 
@@ -72,36 +72,33 @@ pub(crate) async fn predict_stream_impl(
             Err(e) => {
                 tracing::error!(error = %e, "genai HTTP request failed");
                 let _ = tx_guard
-                    .send(Err(Status::internal(format!("HTTP request failed: {}", e))))
+                    .send(Err(Status::internal(format!("HTTP request failed: {e}"))))
                     .await;
                 return;
             }
         };
         loop {
             // Check for crash before waiting for stream data.
-            let delta_result = match &mut state_rx {
-                Some(rx) => tokio::select! {
-                    _ = rx.changed() => {
-                        if matches!(*rx.borrow(), ServerState::Crashed { .. }) {
-                            tracing::warn!("Engine crashed during streaming. Cancelling stream.");
-                            break;
-                        }
-                        continue;
-                    }
-                    delta = stream_rx.recv() => delta,
-                    _ = tx_guard.closed() => {
-                        tracing::info!(total_chunks = chunk_count, "genai stream cancelled by client");
+            let delta_result = if let Some(rx) = &mut state_rx { tokio::select! {
+                _ = rx.changed() => {
+                    if matches!(*rx.borrow(), ServerState::Crashed { .. }) {
+                        tracing::warn!("Engine crashed during streaming. Cancelling stream.");
                         break;
                     }
-                },
-                None => tokio::select! {
-                    delta = stream_rx.recv() => delta,
-                    _ = tx_guard.closed() => {
-                        tracing::info!(total_chunks = chunk_count, "genai stream cancelled by client");
-                        break;
-                    }
-                },
-            };
+                    continue;
+                }
+                delta = stream_rx.recv() => delta,
+                () = tx_guard.closed() => {
+                    tracing::info!(total_chunks = chunk_count, "genai stream cancelled by client");
+                    break;
+                }
+            } } else { tokio::select! {
+                delta = stream_rx.recv() => delta,
+                () = tx_guard.closed() => {
+                    tracing::info!(total_chunks = chunk_count, "genai stream cancelled by client");
+                    break;
+                }
+            } };
 
             let Some(delta) = delta_result else {
                 tracing::info!(total_chunks = chunk_count, "genai stream completed");
@@ -125,7 +122,7 @@ pub(crate) async fn predict_stream_impl(
                 Err(e) => {
                     tracing::error!(error = %e, chunk_count, "genai stream chunk error");
                     let _ = tx_guard
-                        .send(Err(Status::internal(format!("Stream error: {}", e))))
+                        .send(Err(Status::internal(format!("Stream error: {e}"))))
                         .await;
                     break;
                 }

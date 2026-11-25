@@ -8,7 +8,7 @@ use strata_localai_backend::server_manager::{HealthMonitor, ServerManager};
 use tokio::signal;
 use tracing::{debug, error, info, warn};
 
-/// Response from the PolyStrata server health endpoint.
+/// Response from the `PolyStrata` server health endpoint.
 #[derive(Debug, serde::Deserialize)]
 struct HealthResponse {
     loaded: bool,
@@ -153,8 +153,8 @@ async fn shutdown_signal() {
     let terminate = std::future::pending::<()>();
 
     tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
+        () = ctrl_c => {},
+        () = terminate => {},
     }
 
     info!("Shutdown signal received, draining...");

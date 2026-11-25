@@ -21,8 +21,8 @@ pub(super) async fn handle_end(
 ) -> EventResult {
     // Extract usage statistics.
     let usage = end_event.captured_usage.as_ref();
-    let prompt_tokens = usage.and_then(|u| u.prompt_tokens).map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
-    let completion_tokens = usage.and_then(|u| u.completion_tokens).map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
+    let prompt_tokens = usage.and_then(|u| u.prompt_tokens).map_or(0u32, |v| (v.max(0) as u64).min(u64::from(u32::MAX)) as u32);
+    let completion_tokens = usage.and_then(|u| u.completion_tokens).map_or(0u32, |v| (v.max(0) as u64).min(u64::from(u32::MAX)) as u32);
     let _total_tokens = usage.and_then(|u| u.total_tokens).unwrap_or(0);
 
     // Extract cache statistics.
@@ -54,7 +54,7 @@ pub(super) async fn handle_end(
     // Record metrics.
     let elapsed_secs = total_elapsed_ms / 1000.0;
     let tps = if elapsed_secs > 0.0 {
-        (completion_tokens as f64) / elapsed_secs
+        f64::from(completion_tokens) / elapsed_secs
     } else {
         0.0
     };

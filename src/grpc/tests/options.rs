@@ -138,7 +138,7 @@ fn build_chat_options_with_model_identity_sets_cache_key() {
 #[test]
 fn build_chat_options_empty_model_identity_no_cache_key() {
     let opts = backend::PredictOptions {
-        model_identity: "".to_string(),
+        model_identity: String::new(),
         temperature: 0.7,
         ..Default::default()
     };

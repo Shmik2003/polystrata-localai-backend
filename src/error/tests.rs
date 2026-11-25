@@ -40,7 +40,7 @@ fn server_exit_maps_to_unavailable() {
     };
     let status: tonic::Status = err.into();
     assert_eq!(status.code(), tonic::Code::Unavailable);
-    assert!(status.message().contains("1"));
+    assert!(status.message().contains('1'));
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn server_signal_maps_to_unavailable() {
     };
     let status: tonic::Status = err.into();
     assert_eq!(status.code(), tonic::Code::Unavailable);
-    assert!(status.message().contains("9"));
+    assert!(status.message().contains('9'));
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn server_exit_display() {
         exit_code: 137,
         details: "OOM killed".to_string(),
     };
-    let display = format!("{}", err);
+    let display = format!("{err}");
     assert!(display.contains("137"));
     assert!(display.contains("OOM killed"));
 }
@@ -71,7 +71,7 @@ fn server_signal_display() {
         signal: 11,
         details: "segmentation fault".to_string(),
     };
-    let display = format!("{}", err);
+    let display = format!("{err}");
     assert!(display.contains("11"));
     assert!(display.contains("segmentation fault"));
 }

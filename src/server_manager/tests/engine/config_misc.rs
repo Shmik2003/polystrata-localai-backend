@@ -52,7 +52,7 @@ fn build_polystrata_config_ignore_batch_strata_omits_batch() {
 
     // --batch must NOT be present in args
     assert!(!args.contains(&"--batch"),
-        "ignore_batch=true should omit --batch from args, but found: {:?}", args);
+        "ignore_batch=true should omit --batch from args, but found: {args:?}");
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn build_polystrata_config_ignore_batch_polystrata_omits_batch() {
 
     // --batch must NOT be present in args
     assert!(!args.contains(&"--batch"),
-        "ignore_batch=true should omit --batch from args, but found: {:?}", args);
+        "ignore_batch=true should omit --batch from args, but found: {args:?}");
 }
 
 #[test]

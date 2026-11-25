@@ -36,7 +36,7 @@ fn build_chat_options_extra_body_logit_bias_invalid_json_skipped() {
 fn build_chat_options_extra_body_logit_bias_empty_string_skipped() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
-        logit_bias: "".to_string(),
+        logit_bias: String::new(),
         ..Default::default()
     };
     let options = build_chat_options(&opts);
@@ -61,7 +61,7 @@ fn build_chat_options_extra_body_stop_prompts_mapped() {
 fn build_chat_options_extra_body_stop_prompts_empty_strings_filtered() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
-        stop_prompts: vec!["\n".to_string(), "".to_string()],
+        stop_prompts: vec!["\n".to_string(), String::new()],
         ..Default::default()
     };
     let options = build_chat_options(&opts);
@@ -75,7 +75,7 @@ fn build_chat_options_extra_body_stop_prompts_empty_strings_filtered() {
 fn build_chat_options_extra_body_stop_prompts_all_empty_omitted() {
     let opts = backend::PredictOptions {
         prompt: "test".to_string(),
-        stop_prompts: vec!["".to_string(), "".to_string()],
+        stop_prompts: vec![String::new(), String::new()],
         ..Default::default()
     };
     let options = build_chat_options(&opts);

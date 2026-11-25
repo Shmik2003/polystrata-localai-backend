@@ -54,6 +54,10 @@ impl PolyStrataHttpClient {
     }
 
     /// Check the health of the PolyStrata server.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BridgeError::RequestFailed`] if the HTTP request fails.
     pub async fn health(&self) -> Result<bool, BridgeError> {
         let url = format!("{}/health", self.base_url);
         info!(url = %url, "Health check request");

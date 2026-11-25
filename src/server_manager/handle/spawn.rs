@@ -15,6 +15,12 @@ use super::health::wait_until_ready;
 use super::process::build_command_and_config;
 
 /// Spawn a new server process and wait for it to become ready.
+///
+/// # Errors
+///
+/// Returns [`BridgeError::ConfigValidation`] if the config is invalid,
+/// [`BridgeError::ServerSpawn`] if the process fails to start,
+/// or [`BridgeError::ServerNotReady`] if the server does not become ready in time.
 pub(super) async fn create_spawned(config: &ServerConfig) -> Result<ServerHandle, BridgeError> {
     super::super::config_builder::validate_config(config)?;
 

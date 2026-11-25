@@ -54,8 +54,8 @@ pub(crate) async fn rerank_impl(
         };
 
         let usage = &resp.usage;
-        total_tokens += usage.total_tokens.map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
-        prompt_tokens += usage.prompt_tokens.map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
+        total_tokens += usage.total_tokens.map_or(0i32, |v| i64::from(v.max(0)).min(i64::from(i32::MAX)) as i32);
+        prompt_tokens += usage.prompt_tokens.map_or(0i32, |v| i64::from(v.max(0)).min(i64::from(i32::MAX)) as i32);
 
         let score = if let Some(content) = resp.first_text() {
             let json_str = content

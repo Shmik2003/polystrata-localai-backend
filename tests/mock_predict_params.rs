@@ -1,7 +1,7 @@
-//! Mock-based versions of existing ignored tests in grpc_predict.rs.
+//! Mock-based versions of existing ignored tests in `grpc_predict.rs`.
 //!
 //! These exercises the same scenarios as the #[ignore] tests but against
-//! a mock PolyStrata server — no GPU or real model needed.
+//! a mock `PolyStrata` server — no GPU or real model needed.
 
 use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
@@ -15,16 +15,13 @@ fn make_service(
     BackendServiceImpl::new(manager)
 }
 
-/// Predict with frequency_penalty forwards it correctly.
-/// NOW RUNS against mock engine — no PolyStrata binary needed.
+/// Predict with `frequency_penalty` forwards it correctly.
+/// NOW RUNS against mock engine — no `PolyStrata` binary needed.
 #[tokio::test]
 async fn predict_with_frequency_penalty_parses_mock() {
-    let mut guard = match MockServerGuard::try_new_single("OK").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("OK").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
@@ -41,15 +38,12 @@ async fn predict_with_frequency_penalty_parses_mock() {
     assert!(!reply.message.is_empty());
 }
 
-/// Predict with min_p > 0 forwards it correctly.
+/// Predict with `min_p` > 0 forwards it correctly.
 #[tokio::test]
 async fn predict_with_min_p_parses_mock() {
-    let mut guard = match MockServerGuard::try_new_single("OK").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("OK").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
@@ -69,12 +63,9 @@ async fn predict_with_min_p_parses_mock() {
 /// Predict with all sampling parameters set.
 #[tokio::test]
 async fn predict_with_all_sampling_params_parses_mock() {
-    let mut guard = match MockServerGuard::try_new_single("OK").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("OK").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
@@ -101,18 +92,15 @@ async fn predict_with_all_sampling_params_parses_mock() {
 /// Predict with empty prompt uses default behavior.
 #[tokio::test]
 async fn predict_with_empty_prompt_uses_default_mock() {
-    let mut guard = match MockServerGuard::try_new_single("default response").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("default response").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
-            prompt: "".to_string(),
+            prompt: String::new(),
             ..Default::default()
         }))
         .await;
@@ -125,12 +113,9 @@ async fn predict_with_empty_prompt_uses_default_mock() {
 /// Predict with messages uses last message as prompt when prompt is empty.
 #[tokio::test]
 async fn predict_with_messages_no_prompt_mock() {
-    let mut guard = match MockServerGuard::try_new_single("OK").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("OK").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 

@@ -1,6 +1,6 @@
-//! genai-based HTTP client for PolyStrata's OpenAI-compatible API.
+//! genai-based HTTP client for `PolyStrata`'s OpenAI-compatible API.
 //!
-//! Wraps `genai::Client` (with OpenAI adapter) for chat completions
+//! Wraps `genai::Client` (with `OpenAI` adapter) for chat completions
 //! and maintains a standalone `reqwest::Client` for health checks and
 //! other non-chat endpoints.
 
@@ -12,9 +12,9 @@ use tracing::debug;
 
 use crate::error::BridgeError;
 
-/// HTTP client for PolyStrata server communication.
+/// HTTP client for `PolyStrata` server communication.
 ///
-/// Wraps `genai::Client` (OpenAI adapter) for chat completions
+/// Wraps `genai::Client` (`OpenAI` adapter) for chat completions
 /// and `reqwest::Client` for health checks and other endpoints.
 pub struct PolyStrataGenAIClient {
     genai_client: GenAIClient,
@@ -28,7 +28,7 @@ impl PolyStrataGenAIClient {
     /// The `base_url` is the server address (e.g. `http://127.0.0.1:8080`).
     /// The genai client uses `/v1` as the API prefix for OpenAI-compatible endpoints.
     pub fn new(base_url: String) -> Self {
-        let api_base = format!("{}/v1/", base_url);
+        let api_base = format!("{base_url}/v1/");
         debug!(api_base = &api_base, "creating GenAI client");
         let genai_client = GenAIClient::builder()
             .with_adapter_kind(AdapterKind::OpenAI)
@@ -57,7 +57,7 @@ impl PolyStrataGenAIClient {
     /// Create a new HTTP client with a custom base URL.
     #[must_use]
     pub fn with_base_url(&self, base_url: String) -> Self {
-        let api_base = format!("{}/v1", base_url);
+        let api_base = format!("{base_url}/v1");
 
         let genai_client = GenAIClient::builder()
             .with_adapter_kind(AdapterKind::OpenAI)

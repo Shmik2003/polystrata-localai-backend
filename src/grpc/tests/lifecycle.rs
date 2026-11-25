@@ -39,7 +39,7 @@ async fn load_model_requires_name() {
 
     // Empty model name should return error
     let request = Request::new(backend::ModelOptions {
-        model: "".to_string(),
+        model: String::new(),
         ..Default::default()
     });
     let result = service.load_model(request).await;

@@ -28,7 +28,7 @@ fn stream_end_usage_extraction_empty_usage() {
     let completion_tokens: u32 = 0;
     let elapsed_secs: f64 = 0.0;
     let tps = if elapsed_secs > 0.0 {
-        (completion_tokens as f64) / elapsed_secs
+        f64::from(completion_tokens) / elapsed_secs
     } else {
         0.0
     };
@@ -43,7 +43,7 @@ fn stream_end_usage_extraction_with_values() {
     let prompt_tokens: u32 = 128;
     let completion_tokens: u32 = 256;
     let elapsed_secs: f64 = 2.5;
-    let tps = (completion_tokens as f64) / elapsed_secs;
+    let tps = f64::from(completion_tokens) / elapsed_secs;
     assert_eq!(prompt_tokens, 128);
     assert_eq!(completion_tokens, 256);
     assert!((tps - 102.4).abs() < f64::EPSILON);
@@ -73,7 +73,7 @@ fn stream_end_cache_stats_json_encoding_all_zero() {
         "cache_creation_tokens": 0,
     });
     let encoded = serde_json::to_string(&stats_json).unwrap();
-    assert!(encoded.contains("0"));
+    assert!(encoded.contains('0'));
 }
 
 #[test]

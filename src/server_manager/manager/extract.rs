@@ -1,4 +1,4 @@
-//! Extract typed fields from parsed ModelOptions.
+//! Extract typed fields from parsed `ModelOptions`.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use tracing::debug;
 use super::super::config_builder::{ensure_tokenizer_dir, extract_tokenizer_from_gguf, TokenDirStatus};
 use crate::error::BridgeError;
 
-/// Partial parsed fields extracted from ModelOptions (before sampling defaults).
+/// Partial parsed fields extracted from `ModelOptions` (before sampling defaults).
 pub(super) struct PartialFields {
     pub port: u16,
     pub host: String,
@@ -36,13 +36,13 @@ pub(super) struct PartialFields {
 pub(super) fn resolve_target_dir(model_file: &str) -> PathBuf {
     let model_file_buf = Path::new(model_file);
     if model_file_buf.is_file() {
-        model_file_buf.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| model_file_buf.to_path_buf())
+        model_file_buf.parent().map_or_else(|| model_file_buf.to_path_buf(), std::path::Path::to_path_buf)
     } else {
         model_file_buf.to_path_buf()
     }
 }
 
-/// Extract fields from parsed options (tokenizer, expert_profile, etc.).
+/// Extract fields from parsed options (tokenizer, `expert_profile`, etc.).
 pub(super) async fn extract_fields(
     target_dir: &Path,
     parsed: &super::super::config_builder::ParsedOptions,
@@ -113,20 +113,17 @@ async fn resolve_tokenizer(
     tokenizer: &Option<String>,
     gguf_path: &str,
 ) -> Result<Option<String>, BridgeError> {
-    match tokenizer {
-        Some(v) => Ok(Some(v.clone())),
-        None => {
-            let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
-            let status = ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
-            debug!(
-                tokenizer_dir = %tokenizer_path,
-                status = ?status,
-                "Tokenizer directory ready"
-            );
-            if matches!(status, TokenDirStatus::Created) {
-                extract_tokenizer_from_gguf(gguf_path, target_dir.to_string_lossy().as_ref()).await?;
-            }
-            Ok(Some(tokenizer_path))
+    if let Some(v) = tokenizer { Ok(Some(v.clone())) } else {
+        let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
+        let status = ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
+        debug!(
+            tokenizer_dir = %tokenizer_path,
+            status = ?status,
+            "Tokenizer directory ready"
+        );
+        if matches!(status, TokenDirStatus::Created) {
+            extract_tokenizer_from_gguf(gguf_path, target_dir.to_string_lossy().as_ref()).await?;
         }
+        Ok(Some(tokenizer_path))
     }
 }

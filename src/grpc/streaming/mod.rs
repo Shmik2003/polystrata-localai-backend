@@ -1,4 +1,4 @@
-//! Streaming RPC helpers: stub types, event processing, and predict_stream.
+//! Streaming RPC helpers: stub types, event processing, and `predict_stream`.
 
 mod constants;
 mod end;

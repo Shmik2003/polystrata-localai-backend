@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::backend;
 
-/// Build a ChatRequest from PredictOptions.
+/// Build a `ChatRequest` from `PredictOptions`.
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
 /// and produce None in the request (relying on server-side defaults).
@@ -28,22 +28,20 @@ pub fn build_chat_request(
             "Tools parsed and attached to ChatRequest"
         );
         request = request.with_tools(tools.clone());
+    } else if opts.tools.is_empty() {
+        tracing::debug!("No tools provided in PredictOptions");
     } else {
-        if !opts.tools.is_empty() {
-            tracing::warn!(
-                tools_json_len = opts.tools.len(),
-                tools_json_preview = ?opts.tools.chars().take(200).collect::<String>(),
-                "tools JSON was non-empty but failed to parse into genai Tool objects"
-            );
-        } else {
-            tracing::debug!("No tools provided in PredictOptions");
-        }
+        tracing::warn!(
+            tools_json_len = opts.tools.len(),
+            tools_json_preview = ?opts.tools.chars().take(200).collect::<String>(),
+            "tools JSON was non-empty but failed to parse into genai Tool objects"
+        );
     }
 
     request
 }
 
-/// Build ChatOptions from PredictOptions.
+/// Build `ChatOptions` from `PredictOptions`.
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
 /// and are omitted (relying on server-side defaults).
@@ -95,23 +93,23 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     if opts.penalty > 0.0 && (opts.penalty - 1.0).abs() > f32::EPSILON {
         extra_body.insert(
             "repetition_penalty".into(),
-            serde_json::json!(opts.penalty as f64),
+            serde_json::json!(f64::from(opts.penalty)),
         );
     }
 
     // frequency_penalty (F ≠ 0)
-    if opts.frequency_penalty > 0.0 || opts.frequency_penalty < 0.0 {
+    if opts.frequency_penalty != 0.0 {
         extra_body.insert(
             "frequency_penalty".into(),
-            serde_json::json!(opts.frequency_penalty as f64),
+            serde_json::json!(f64::from(opts.frequency_penalty)),
         );
     }
 
     // presence_penalty (F ≠ 0)
-    if opts.presence_penalty > 0.0 || opts.presence_penalty < 0.0 {
+    if opts.presence_penalty != 0.0 {
         extra_body.insert(
             "presence_penalty".into(),
-            serde_json::json!(opts.presence_penalty as f64),
+            serde_json::json!(f64::from(opts.presence_penalty)),
         );
     }
 
@@ -132,7 +130,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
         .stop_prompts
         .iter()
         .filter(|s| !s.is_empty())
-        .map(|s| s.as_str())
+        .map(std::string::String::as_str)
         .collect();
     if !stop_strings.is_empty() {
         extra_body.insert(
@@ -154,7 +152,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     options
 }
 
-/// Build chat messages from PredictOptions.
+/// Build chat messages from `PredictOptions`.
 #[must_use]
 pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
     if !opts.messages.is_empty() {

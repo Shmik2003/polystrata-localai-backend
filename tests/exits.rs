@@ -1,14 +1,14 @@
 //! Integration tests for the subprocess exit code capture and detection flow.
 //!
 //! These tests verify that when a subprocess exits, the watcher task captures
-//! the exit info and it becomes visible through get_server_crash_info().
+//! the exit info and it becomes visible through `get_server_crash_info()`.
 
 use std::process::Command;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use strata_localai_backend::server_manager::handle::{ExitInfo, ServerState};
 
-/// Helper: create an ExitInfo from a real process exit status.
+/// Helper: create an `ExitInfo` from a real process exit status.
 fn make_exit_info(status: &std::process::ExitStatus) -> ExitInfo {
     ExitInfo {
         exit_code: status.code().unwrap_or(-1),
@@ -21,7 +21,7 @@ fn make_exit_info(status: &std::process::ExitStatus) -> ExitInfo {
     }
 }
 
-/// Test 1: Clean exit (code 0) produces was_clean = true.
+/// Test 1: Clean exit (code 0) produces `was_clean` = true.
 #[tokio::test]
 async fn test_clean_exit_is_detected() {
     let status = Command::new("true").status().expect("failed to execute true");
@@ -31,7 +31,7 @@ async fn test_clean_exit_is_detected() {
     assert_eq!(exit_info.exit_code, 0);
 }
 
-/// Test 2: Non-zero exit produces was_clean = false.
+/// Test 2: Non-zero exit produces `was_clean` = false.
 #[tokio::test]
 async fn test_nonzero_exit_is_detected() {
     let status = Command::new("sh")
@@ -44,7 +44,7 @@ async fn test_nonzero_exit_is_detected() {
     assert_eq!(exit_info.exit_code, 42);
 }
 
-/// Test 3: watch::Sender correctly stores and retrieves ServerState.
+/// Test 3: `watch::Sender` correctly stores and retrieves `ServerState`.
 #[tokio::test]
 async fn test_state_storage_and_retrieval() {
     let state = tokio::sync::watch::Sender::new(ServerState::Ready {
@@ -117,7 +117,7 @@ async fn test_signal_death_encoding() {
     assert_eq!(exit_info.exit_code, -1);
 }
 
-/// Test 7: Verify exit_info.exited_at is recent (not stale).
+/// Test 7: Verify `exit_info.exited_at` is recent (not stale).
 #[tokio::test]
 async fn test_exit_info_timestamp_is_recent() {
     let status = Command::new("true").status().expect("failed to execute true");

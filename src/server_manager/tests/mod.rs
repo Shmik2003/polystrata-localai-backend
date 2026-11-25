@@ -67,7 +67,7 @@ fn parse_options_duplicate_keys_last_wins() {
 #[test]
 fn parse_options_empty_and_invalid() {
     assert!(parse_options(&[]).unwrap().is_empty());
-    assert!(parse_options(&["".to_string(), ":value".to_string()]).is_err());
+    assert!(parse_options(&[String::new(), ":value".to_string()]).is_err());
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn parse_options_invalid_format_no_colon() {
     assert!(result.is_err());
     match result {
         Err(BridgeError::InvalidOptionsEntry(msg)) => {
-            assert!(msg.contains("invalid_entry_no_colon"))
+            assert!(msg.contains("invalid_entry_no_colon"));
         }
         _ => panic!("Expected InvalidOptionsEntry"),
     }

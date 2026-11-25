@@ -20,7 +20,9 @@ pub enum TokenDirStatus {
 /// `create_dir_all`, logs the creation, and returns `Ok(TokenDirStatus::Created)`.
 #[must_use = "result must be handled — failed directory creation breaks server startup"]
 pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<TokenDirStatus, BridgeError> {
-    if !dir.exists() {
+    if dir.exists() {
+        Ok(TokenDirStatus::AlreadyExists)
+    } else {
         std::fs::create_dir_all(dir).map_err(|e| {
             BridgeError::TokenizerDirCreate(format!(
                 "Failed to create tokenizer directory '{}': {e}",
@@ -32,12 +34,10 @@ pub fn ensure_tokenizer_dir(dir: &std::path::Path) -> Result<TokenDirStatus, Bri
             "Created tokenizer directory"
         );
         Ok(TokenDirStatus::Created)
-    } else {
-        Ok(TokenDirStatus::AlreadyExists)
     }
 }
 
-/// Locate the strata_tokenizer.py script.
+/// Locate the `strata_tokenizer.py` script.
 ///
 /// Search order:
 /// 1. `CARGO_MANIFEST_DIR/polystrata/tools/strata_tokenizer.py`
@@ -78,7 +78,7 @@ pub(super) fn locate_tokenizer_script() -> std::path::PathBuf {
 ///
 /// Returns:
 ///   - Ok(()) on success
-///   - Err(BridgeError::TokenizerExtract(...)) on failure
+///   - `Err(BridgeError::TokenizerExtract`(...)) on failure
 #[must_use = "result must be handled — failed extraction breaks server startup"]
 pub async fn extract_tokenizer_from_gguf(
     gguf_path: &str,

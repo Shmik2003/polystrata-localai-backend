@@ -81,13 +81,13 @@ pub(crate) async fn predict_impl(
         }
         Err(e) => {
             error!(error = %e, "genai HTTP request failed");
-            return Err(Status::internal(format!("HTTP request failed: {}", e)));
+            return Err(Status::internal(format!("HTTP request failed: {e}")));
         }
     };
     let elapsed = start.elapsed();
     let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
-    let prompt_tokens = response.usage.prompt_tokens.map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
-    let completion_tokens = response.usage.completion_tokens.map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
+    let prompt_tokens = response.usage.prompt_tokens.map_or(0u32, |v| (v.max(0) as u64).min(u64::from(u32::MAX)) as u32);
+    let completion_tokens = response.usage.completion_tokens.map_or(0u32, |v| (v.max(0) as u64).min(u64::from(u32::MAX)) as u32);
     let mut metrics = service.metrics.lock().await;
     metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
     drop(metrics);

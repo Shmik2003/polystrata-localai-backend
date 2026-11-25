@@ -1,7 +1,7 @@
 //! Tool call index tracking for SSE streaming.
 //!
 //! Assigns unique, stable indices to tool calls identified by their `call_id`.
-//! Mirrors LocalAI's deltaBuilder behavior where each tool call gets a unique
+//! Mirrors `LocalAI`'s deltaBuilder behavior where each tool call gets a unique
 //! index for proper SSE streaming.
 
 use regex::Regex;

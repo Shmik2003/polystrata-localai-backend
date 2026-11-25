@@ -1,4 +1,4 @@
-//! Parse and validate ModelOptions fields into typed values.
+//! Parse and validate `ModelOptions` fields into typed values.
 
 use std::collections::HashMap;
 
@@ -8,7 +8,7 @@ use super::extract::{extract_fields, resolve_target_dir};
 use super::sampling::build_sampling_defaults;
 use crate::error::BridgeError;
 
-/// Parsed and validated fields extracted from ModelOptions.
+/// Parsed and validated fields extracted from `ModelOptions`.
 pub(super) struct ParsedFields {
     pub port: u16,
     pub host: String,
@@ -41,7 +41,7 @@ pub(super) struct ParsedFields {
     pub default_sampling: HashMap<String, String>,
 }
 
-/// Parse and validate ModelOptions into typed fields.
+/// Parse and validate `ModelOptions` into typed fields.
 pub(super) async fn parse_and_validate(
     opts: &crate::backend::ModelOptions,
 ) -> Result<ParsedFields, BridgeError> {
@@ -81,8 +81,7 @@ pub(super) async fn parse_and_validate(
     // SSRF protection: only allow localhost
     if raw_host != "localhost" && raw_host != "127.0.0.1" {
         return Err(BridgeError::InvalidOptionsEntry(format!(
-            "host must be 'localhost' or '127.0.0.1', got '{}'",
-            raw_host
+            "host must be 'localhost' or '127.0.0.1', got '{raw_host}'"
         )));
     }
 

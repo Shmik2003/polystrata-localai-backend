@@ -1,17 +1,17 @@
-//! gRPC service implementation for the LocalAI Backend (v3 — HTTP-based).
+//! gRPC service implementation for the `LocalAI` Backend (v3 — HTTP-based).
 //!
-//! Implements the Backend service trait with HTTP communication to PolyStrata server.
+//! Implements the Backend service trait with HTTP communication to `PolyStrata` server.
 //!
 //! ## Design: Pure LLM Backend
 //!
 //! This backend is a **pure LLM inference bridge**. It delegates all inference to
-//! the PolyStrata HTTP server (`serve/server.py`), which only supports text generation
+//! the `PolyStrata` HTTP server (`serve/server.py`), which only supports text generation
 //! (chat completions, tool calling, embeddings, scoring, reranking).
 //!
 //! Media-related RPCs — image generation, video generation, 3D, audio transcription,
 //! TTS, sound generation, face/voice analysis, depth estimation, detection, and all
 //! fine-tuning/quantization operations — return `UNIMPLEMENTED`. This is intentional:
-//! the PolyStrata stack has no media engines, and LocalAI routes those requests to
+//! the `PolyStrata` stack has no media engines, and `LocalAI` routes those requests to
 //! backends that actually support them.
 
 use std::sync::Arc;
@@ -21,7 +21,7 @@ use tokio::sync::Mutex;
 use crate::metrics::MetricsCollector;
 use crate::server_manager::ServerManager;
 
-/// Implements the LocalAI Backend gRPC service (v3 HTTP-based).
+/// Implements the `LocalAI` Backend gRPC service (v3 HTTP-based).
 pub struct BackendServiceImpl {
     /// Server manager for model lifecycle.
     pub server_manager: Arc<Mutex<ServerManager>>,
@@ -30,7 +30,7 @@ pub struct BackendServiceImpl {
 }
 
 impl BackendServiceImpl {
-    /// Create a new BackendServiceImpl.
+    /// Create a new `BackendServiceImpl`.
     #[must_use]
     pub fn new(server_manager: ServerManager) -> Self {
         Self {
@@ -39,7 +39,7 @@ impl BackendServiceImpl {
         }
     }
 
-    /// Create a new BackendServiceImpl with a shared manager Arc.
+    /// Create a new `BackendServiceImpl` with a shared manager Arc.
     pub fn new_with_shared_manager(server_manager: Arc<Mutex<ServerManager>>) -> Self {
         Self {
             server_manager,

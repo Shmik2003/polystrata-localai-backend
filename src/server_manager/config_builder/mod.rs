@@ -1,4 +1,4 @@
-//! Configuration building helpers for server_manager.
+//! Configuration building helpers for `server_manager`.
 //!
 //! Split by responsibility:
 //! - **parse** — deserialization helpers (`StrAs`, `ParsedOptions`) and option parsing

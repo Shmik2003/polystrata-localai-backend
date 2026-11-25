@@ -73,7 +73,7 @@ async fn extract_tokenizer_from_gguf_returns_error_for_missing_gguf() {
         Err(BridgeError::TokenizerExtract(msg)) => {
             assert!(msg.contains("GGUF file not found"));
         }
-        _ => panic!("Expected TokenizerExtract error, got: {:?}", result),
+        _ => panic!("Expected TokenizerExtract error, got: {result:?}"),
     }
 }
 
@@ -236,7 +236,7 @@ fn parse_existing_polystrata_with_https() {
 fn parse_existing_polystrata_empty_value() {
     let entries = vec!["existing_polystrata:".to_string()];
     let options = parse_options(&entries).unwrap();
-    assert_eq!(options.get("existing_polystrata"), Some(&"".to_string()));
+    assert_eq!(options.get("existing_polystrata"), Some(&String::new()));
 }
 
 #[test]
@@ -316,7 +316,7 @@ fn parse_model_options_missing_colon() {
             assert!(msg.contains("badentry"));
             assert!(msg.contains("key:value"));
         }
-        _ => panic!("Expected InvalidOptionsEntry, got: {:?}", result),
+        _ => panic!("Expected InvalidOptionsEntry, got: {result:?}"),
     }
 }
 
@@ -561,8 +561,7 @@ fn build_config_snake_to_kebab() {
         .collect();
     assert!(
         args.contains(&"--vram-reserve-mib"),
-        "args should contain --vram-reserve-mib (kebab-case), got: {:?}",
-        args
+        "args should contain --vram-reserve-mib (kebab-case), got: {args:?}"
     );
     assert!(
         args.contains(&"512"),

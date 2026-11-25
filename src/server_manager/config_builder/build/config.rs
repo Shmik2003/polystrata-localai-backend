@@ -35,7 +35,7 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
     for (snake_key, value) in &config.raw_args {
         let arg_name = snake_key.replace('_', "-");
         tracing::debug!(name = %arg_name, value = %value, "Raw argument with name");
-        args.push(format!("--{}", arg_name));
+        args.push(format!("--{arg_name}"));
         args.push(value.clone());
     }
 
@@ -50,9 +50,7 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
                 serde_json::Value::Number(serde_json::Number::from(n))
             } else if let Ok(f) = v.parse::<f64>() {
                 // Float value like "0.7" or "-0.5"
-                serde_json::Number::from_f64(f)
-                    .map(serde_json::Value::Number)
-                    .unwrap_or_else(|| serde_json::Value::Number(serde_json::Number::from(0)))
+                serde_json::Number::from_f64(f).map_or_else(|| serde_json::Value::Number(serde_json::Number::from(0)), serde_json::Value::Number)
             } else {
                 // Unparseable, fall back to 0
                 serde_json::Value::Number(serde_json::Number::from(0))

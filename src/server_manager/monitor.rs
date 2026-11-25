@@ -1,4 +1,4 @@
-//! Health monitor handle that shares the same underlying ServerManager.
+//! Health monitor handle that shares the same underlying `ServerManager`.
 
 use super::handle::{ExitInfo, ServerHandle};
 use std::sync::Arc;

@@ -9,7 +9,7 @@ use super::super::config::ServerConfig;
 use super::super::handle_mode::ServerHandleMode;
 use super::core::{HealthResponse, ServerHandle, ServerState};
 
-/// Create a handle to an already-running external PolyStrata server.
+/// Create a handle to an already-running external `PolyStrata` server.
 pub(super) async fn create_connected(
     config: &ServerConfig,
     base_url: &str,

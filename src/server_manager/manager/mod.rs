@@ -1,11 +1,11 @@
-//! Server manager: registers, loads, unloads, and switches PolyStrata models.
+//! Server manager: registers, loads, unloads, and switches `PolyStrata` models.
 //!
 //! Split by responsibility:
-//! - **build** — ServerConfig construction from parsed options
-//! - **parse** — parse ModelOptions into typed fields with validation
-//! - **register** — parse ModelOptions → ServerConfig and register
+//! - **build** — `ServerConfig` construction from parsed options
+//! - **parse** — parse `ModelOptions` into typed fields with validation
+//! - **register** — parse `ModelOptions` → `ServerConfig` and register
 //! - **lifecycle** — load, unload, switch, drain operations
-//! - **query** — get_server, list_models, is_loaded, etc.
+//! - **query** — `get_server`, `list_models`, `is_loaded`, etc.
 
 mod build;
 mod extract;

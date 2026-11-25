@@ -7,10 +7,10 @@ use std::str::FromStr;
 
 use serde::Deserialize;
 
-/// Serde wrapper that deserializes a String from a HashMap into type T.
+/// Serde wrapper that deserializes a String from a `HashMap` into type T.
 /// On parse failure, returns the default value of T.
 ///
-/// This enables serde to deserialize from HashMap<String, String> where
+/// This enables serde to deserialize from `HashMap`<String, String> where
 /// values are always strings but struct fields may be bool, u16, f64, etc.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StrAs<T>(pub T);
@@ -33,7 +33,7 @@ where
     {
         struct ContentVisitor<T>(std::marker::PhantomData<T>);
 
-        impl<'de, T: FromStr + Default> serde::de::Visitor<'de> for ContentVisitor<T>
+        impl<T: FromStr + Default> serde::de::Visitor<'_> for ContentVisitor<T>
         where
             T::Err: std::fmt::Display,
         {
@@ -69,6 +69,10 @@ pub struct StrAsBool(pub bool);
 
 /// Custom deserializer for `lib_dirs`: splits a colon-separated string into
 /// a `Vec<String>`.  If the value is empty, returns an empty vec.
+///
+/// # Errors
+///
+/// Propagates deserialization errors from the serde backend.
 pub(super) fn deserialize_lib_dirs<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -77,7 +81,7 @@ where
     if s.is_empty() {
         Ok(Vec::new())
     } else {
-        Ok(s.split(':').map(|p| p.to_string()).collect())
+        Ok(s.split(':').map(std::string::ToString::to_string).collect())
     }
 }
 
@@ -90,7 +94,7 @@ impl<'de> serde::Deserialize<'de> for StrAsBool {
     {
         struct BoolVisitor;
 
-        impl<'de> serde::de::Visitor<'de> for BoolVisitor {
+        impl serde::de::Visitor<'_> for BoolVisitor {
             type Value = StrAsBool;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {

@@ -1,4 +1,4 @@
-//! Option forwarding tests: context_size, gpu_layers, threads, batch, seed, env_vars.
+//! Option forwarding tests: `context_size`, `gpu_layers`, threads, batch, seed, `env_vars`.
 
 use std::collections::HashMap;
 

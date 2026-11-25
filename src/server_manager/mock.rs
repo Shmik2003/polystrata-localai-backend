@@ -1,6 +1,6 @@
 //! Mock server RAII guard for integration tests.
 //!
-//! Spawns a PolyStrata server with `--engine mock` and provides
+//! Spawns a `PolyStrata` server with `--engine mock` and provides
 //! a [`ServerManager`](super::ServerManager) configured to connect to it.
 //!
 //! This module is public so integration tests in `tests/` can use
@@ -15,7 +15,7 @@ use crate::server_manager::builders::server_config_defaults;
 use crate::server_manager::ServerHandle;
 
 /// Error returned by [`MockServerGuard::try_new_single`] and [`try_new_multi`]
-/// when mock engine prerequisites (Python, PolyStrata) are unavailable.
+/// when mock engine prerequisites (Python, `PolyStrata`) are unavailable.
 #[derive(Debug, Clone)]
 pub struct MockServerError;
 
@@ -27,7 +27,7 @@ impl std::fmt::Display for MockServerError {
 
 impl std::error::Error for MockServerError {}
 
-/// A RAII guard that manages a mock PolyStrata server lifecycle.
+/// A RAII guard that manages a mock `PolyStrata` server lifecycle.
 ///
 /// When dropped, it unloads the model which terminates the mock server process.
 pub struct MockServerGuard {
@@ -40,14 +40,24 @@ pub struct MockServerGuard {
 impl MockServerGuard {
     /// Create a mock server with a single response script.
     ///
-    /// Returns [`BridgeError::MockUnavailable`] if Python or PolyStrata is not available.
+    /// Returns [`BridgeError::MockUnavailable`] if Python or `PolyStrata` is not available.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BridgeError::MockUnavailable`] if Python or `PolyStrata` is not available,
+    /// or [`BridgeError::InvalidOptionsEntry`] if the script is empty.
     pub async fn new_single(script: &str) -> Result<Self, BridgeError> {
         Self::new_multi(vec![script.to_string()]).await
     }
 
     /// Create a mock server with multiple response scripts (round-robin).
     ///
-    /// Returns [`BridgeError::MockUnavailable`] if Python or PolyStrata is not available.
+    /// Returns [`BridgeError::MockUnavailable`] if Python or `PolyStrata` is not available.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BridgeError::MockUnavailable`] if Python or `PolyStrata` is not available,
+    /// or [`BridgeError::InvalidOptionsEntry`] if any script is empty.
     pub async fn new_multi(scripts: Vec<String>) -> Result<Self, BridgeError> {
         // 1. Check Python availability
         let python = std::env::var("STRATA_MOCK_PYTHON")
@@ -57,8 +67,7 @@ impl MockServerGuard {
             .output();
         if status.is_err() || !status.as_ref().unwrap().status.success() {
             return Err(BridgeError::MockUnavailable(format!(
-                "Python not found or failed: {}. Set STRATA_MOCK_PYTHON to override.",
-                python
+                "Python not found or failed: {python}. Set STRATA_MOCK_PYTHON to override."
             )));
         }
 
@@ -69,8 +78,7 @@ impl MockServerGuard {
         let server_py = std::path::Path::new(&root).join("serve").join("server.py");
         if !server_py.exists() {
             return Err(BridgeError::MockUnavailable(format!(
-                "PolyStrata server.py not found at {}. Set STRATA_MOCK_ROOT to override.",
-                root
+                "PolyStrata server.py not found at {root}. Set STRATA_MOCK_ROOT to override."
             )));
         }
 
@@ -91,7 +99,7 @@ impl MockServerGuard {
         config.batch_size = 1;
         config.engine_type = "polystrata".to_string();
         config.python_exe = python;
-        config.server_script = format!("{}/serve/server.py", root);
+        config.server_script = format!("{root}/serve/server.py");
         config.mock_scripts = Some(scripts);
 
         // 5. Spawn the mock server via ServerHandle
@@ -111,13 +119,17 @@ impl MockServerGuard {
     }
 
     /// Create a mock server with a single response script, returning `Err(MockServerError)`
-    /// when Python or PolyStrata is unavailable (for test-skip ergonomics).
+    /// when Python or `PolyStrata` is unavailable (for test-skip ergonomics).
     ///
     /// Use this in tests to avoid repeating the skip pattern:
     /// ```ignore
     /// let guard = MockServerGuard::try_new_single("response").await
     ///     .map_err(|_| { eprintln!("SKIP"); return; })?;
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns `MockServerError` when Python or `PolyStrata` is unavailable.
     pub async fn try_new_single(script: &str) -> Result<Self, MockServerError> {
         match Self::new_single(script).await {
             Ok(g) => Ok(g),
@@ -131,6 +143,10 @@ impl MockServerGuard {
 
     /// Create a mock server with multiple response scripts, returning `Err(MockServerError)`
     /// when prerequisites are unavailable.
+    ///
+    /// # Errors
+    ///
+    /// Returns `MockServerError` when Python or `PolyStrata` is unavailable.
     pub async fn try_new_multi(scripts: Vec<String>) -> Result<Self, MockServerError> {
         match Self::new_multi(scripts).await {
             Ok(g) => Ok(g),

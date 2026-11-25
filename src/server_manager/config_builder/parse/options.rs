@@ -5,13 +5,13 @@
 
 use std::collections::HashMap;
 
-use serde_default_utils::*;
+use serde_default_utils::serde_inline_default;
 
 use super::serde::{StrAs, StrAsBool, deserialize_lib_dirs};
 
 /// Parsed options extracted from gRPC ModelOptions.Options (Vec<String> proto format).
 ///
-/// Known fields are deserialized into typed struct fields (via StrAs<T> wrappers)
+/// Known fields are deserialized into typed struct fields (via `StrAs`<T> wrappers)
 /// with explicit defaults. Unknown fields are collected into `raw_args` — forwarded
 /// verbatim to the engine subprocess as `--kebab-case key value` arguments.
 ///
@@ -20,12 +20,12 @@ use super::serde::{StrAs, StrAsBool, deserialize_lib_dirs};
 /// # Example
 ///
 /// Input (proto):
-///   ["port:8080", "host:127.0.0.1", "raw_kv:8", "new_param:val"]
+///   ["port:8080", "host:127.0.0.1", "`raw_kv:8`", "`new_param:val`"]
 ///
 /// Parsed result:
 ///   port = 8080
 ///   host = "127.0.0.1"
-///   raw_args = { "raw_kv" → "8", "new_param" → "val" }
+///   `raw_args` = { "`raw_kv`" → "8", "`new_param`" → "val" }
 #[serde_inline_default]
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct ParsedOptions {

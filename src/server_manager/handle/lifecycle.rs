@@ -1,4 +1,4 @@
-//! ServerHandle lifecycle methods: crash detection, termination, and cleanup.
+//! `ServerHandle` lifecycle methods: crash detection, termination, and cleanup.
 
 use crate::error::BridgeError;
 use tracing::{error, info, warn};

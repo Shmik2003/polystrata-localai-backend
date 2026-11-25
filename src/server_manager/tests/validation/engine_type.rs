@@ -25,7 +25,7 @@ fn engine_type_defaults_to_polystrata_when_empty() {
         model_path: "/tmp".to_string(),
         model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
-        r#type: "".to_string(),
+        r#type: String::new(),
         ..Default::default()
     };
     let engine_type = if opts.r#type.is_empty() {

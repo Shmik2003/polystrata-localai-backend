@@ -21,6 +21,10 @@ impl ServerManager {
     }
 
     /// Get the API URL of the currently loaded model.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BridgeError::ModelNotLoaded`] if no model is currently loaded.
     pub async fn get_server_url(&self) -> Result<String, BridgeError> {
         match &self.active_server {
             Some((_, handle)) => Ok(handle.api_url.clone()),
@@ -61,8 +65,7 @@ impl ServerManager {
     pub fn is_model_loaded(&self, model_name: &str) -> bool {
         self.active_server
             .as_ref()
-            .map(|(name, _)| name == model_name)
-            .unwrap_or(false)
+            .is_some_and(|(name, _)| name == model_name)
     }
 
     /// Get a reference to the active server tuple.
@@ -86,8 +89,7 @@ impl ServerManager {
     pub async fn is_engine_crashed(&self) -> bool {
         self.active_server
             .as_ref()
-            .map(|(_, handle)| handle.is_crashed())
-            .unwrap_or(false)
+            .is_some_and(|(_, handle)| handle.is_crashed())
     }
 
     /// Get the config of the currently loaded model.

@@ -1,10 +1,10 @@
 //! Integration test for tokenizer extraction from GGUF.
 //!
-//! Requires a real GGUF file and strata_tokenizer.py to be accessible.
+//! Requires a real GGUF file and `strata_tokenizer.py` to be accessible.
 //! Skips automatically when GGUF is not available (CI-friendly).
 
 /// Helper to find a test GGUF file.
-/// Checks STRATA_TEST_GGUF env var, then common model locations.
+/// Checks `STRATA_TEST_GGUF` env var, then common model locations.
 fn find_test_gguf() -> Option<std::path::PathBuf> {
     if let Ok(path) = std::env::var("STRATA_TEST_GGUF") {
         let p = std::path::PathBuf::from(path);
@@ -30,12 +30,9 @@ async fn extract_tokenizer_creates_vocab_json() {
     let gguf = find_test_gguf();
     let skip_msg = "Skipping: no test GGUF found (set STRATA_TEST_GGUF or place a GGUF at /data/models/)";
 
-    let gguf_path = match gguf {
-        Some(p) => p,
-        None => {
-            eprintln!("{skip_msg}");
-            return;
-        }
+    let gguf_path = if let Some(p) = gguf { p } else {
+        eprintln!("{skip_msg}");
+        return;
     };
 
     let out_dir = std::env::temp_dir().join("strata-test-tokenizer-integration");

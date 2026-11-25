@@ -1,7 +1,7 @@
-//! Server manager for PolyStrata HTTP server process lifecycle.
+//! Server manager for `PolyStrata` HTTP server process lifecycle.
 //!
 //! Manages spawning, health checking, and terminating the Python-based
-//! PolyStrata server process, and provides the base URL for HTTP communication.
+//! `PolyStrata` server process, and provides the base URL for HTTP communication.
 
 pub mod builders;
 pub mod config;

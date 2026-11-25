@@ -13,7 +13,7 @@ pub struct GenerationMetrics {
     pub generated_tokens: u32,
     /// Total elapsed time in seconds.
     pub elapsed_secs: f64,
-    /// Tokens per second (generated_tokens / elapsed_secs).
+    /// Tokens per second (`generated_tokens` / `elapsed_secs`).
     pub tokens_per_sec: f64,
 }
 
@@ -43,7 +43,7 @@ impl Default for MetricsCollector {
 }
 
 impl MetricsCollector {
-    /// Create a new MetricsCollector.
+    /// Create a new `MetricsCollector`.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -55,7 +55,7 @@ impl MetricsCollector {
     /// Record a generation's metrics.
     pub fn record_generation(&mut self, prompt_tokens: u32, generated_tokens: u32, elapsed: f64) {
         let tps = if elapsed > 0.0 {
-            (generated_tokens as f64) / elapsed
+            f64::from(generated_tokens) / elapsed
         } else {
             0.0
         };

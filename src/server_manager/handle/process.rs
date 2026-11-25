@@ -18,7 +18,7 @@ fn bind_host(config: &ServerConfig) -> String {
 /// Build the tokio Command and optional config temp-file for a spawned server.
 ///
 /// Returns `(command, config_file_holder)` where `config_file_holder`
-/// keeps the NamedTempFile alive so it isn't deleted until the handle is dropped.
+/// keeps the `NamedTempFile` alive so it isn't deleted until the handle is dropped.
 pub(super) fn build_command_and_config(
     config: &ServerConfig,
 ) -> Result<(tokio::process::Command, Option<tempfile::NamedTempFile>), BridgeError> {

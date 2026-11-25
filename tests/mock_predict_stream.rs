@@ -1,4 +1,4 @@
-//! Streaming predict against a mock PolyStrata server.
+//! Streaming predict against a mock `PolyStrata` server.
 
 use futures::StreamExt;
 use strata_localai_backend::backend;
@@ -14,12 +14,9 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 /// Streaming predict with mock engine yields scripted tokens.
 #[tokio::test]
 async fn predict_stream_mock_yields_chunks() {
-    let mut guard = match MockServerGuard::try_new_single("chunk1 chunk2").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("chunk1 chunk2").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
@@ -46,5 +43,5 @@ async fn predict_stream_mock_yields_chunks() {
     // The last chunk should contain usage stats
     let last = chunks.last().unwrap();
     assert!(last.tokens > 0 || last.prompt_tokens > 0,
-        "last chunk should have usage stats, got: {:?}", last);
+        "last chunk should have usage stats, got: {last:?}");
 }

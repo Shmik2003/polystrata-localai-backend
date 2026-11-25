@@ -1,10 +1,10 @@
-//! Exit information for terminated PolyStrata subprocesses.
+//! Exit information for terminated `PolyStrata` subprocesses.
 
 use std::process::ExitStatus;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 
-/// Captured exit information from a terminated PolyStrata subprocess.
+/// Captured exit information from a terminated `PolyStrata` subprocess.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExitInfo {
     /// The process exit code (0 = success, non-zero = error).

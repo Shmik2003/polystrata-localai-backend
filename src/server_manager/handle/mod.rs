@@ -5,7 +5,7 @@
 //! - **spawn** — mock/production subprocess spawning and readiness polling
 //! - **process** — tokio Command and config temp-file builder
 //! - **health** — health check loop for spawned servers
-//! - **connect** — connection to an existing external PolyStrata server
+//! - **connect** — connection to an existing external `PolyStrata` server
 //! - **lifecycle** — crash detection, termination, Drop
 
 mod connect;

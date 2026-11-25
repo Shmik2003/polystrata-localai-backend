@@ -73,7 +73,7 @@ async fn register_and_load_accepts_localhost_host() {
     // Either times out (spawn hangs) or fails — but NOT with an InvalidOptionsEntry about host
     match result {
         Ok(Err(BridgeError::InvalidOptionsEntry(msg))) => {
-            panic!("host validation should pass for localhost, got: {}", msg);
+            panic!("host validation should pass for localhost, got: {msg}");
         }
         Ok(_) => {} // Unexpected success
         Err(_) => {
@@ -104,7 +104,7 @@ async fn register_and_load_accepts_127_0_0_1_host() {
     // Either times out (spawn hangs) or fails — but NOT with an InvalidOptionsEntry about host
     match result {
         Ok(Err(BridgeError::InvalidOptionsEntry(msg))) => {
-            panic!("host validation should pass for 127.0.0.1, got: {}", msg);
+            panic!("host validation should pass for 127.0.0.1, got: {msg}");
         }
         Ok(_) => {} // Unexpected success
         Err(_) => {

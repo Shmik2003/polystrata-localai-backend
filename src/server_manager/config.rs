@@ -1,8 +1,8 @@
-//! Server configuration built from gRPC ModelOptions.
+//! Server configuration built from gRPC `ModelOptions`.
 
 use std::collections::HashMap;
 
-/// Server configuration built from gRPC ModelOptions.
+/// Server configuration built from gRPC `ModelOptions`.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub model_name: String,
@@ -34,7 +34,7 @@ pub struct ServerConfig {
     pub engine_type: String,
     pub default_sampling: HashMap<String, String>,
     /// Arbitrary engine arguments forwarded from unknown options entries.
-    /// Each entry is a snake_case key that will be converted to kebab-case
+    /// Each entry is a `snake_case` key that will be converted to kebab-case
     /// and passed to the engine as `--kebab-case key value`.
     pub raw_args: HashMap<String, String>,
     pub python_exe: String,
@@ -47,7 +47,7 @@ pub struct ServerConfig {
     /// If true, the mock server uses --lazy mode (unloaded until first request).
     pub mock_lazy: bool,
     /// If Some, override the resolved engine name with this value.
-    /// For example, when LocalAI sends "polystrata-dev" but we need "polystrata"
+    /// For example, when `LocalAI` sends "polystrata-dev" but we need "polystrata"
     /// internally, this enforces the engine name to the specified value.
     pub enforce_engine: Option<String>,
 }

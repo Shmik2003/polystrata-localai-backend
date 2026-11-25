@@ -5,9 +5,9 @@ use genai::chat::ToolChoice;
 /// Parse the `PredictOptions.Tools` JSON string into a list of genai `Tool` objects.
 ///
 /// Returns `None` if the input is empty, not a JSON array, or fails to parse.
-/// Accepts both genai format and OpenAI format:
+/// Accepts both genai format and `OpenAI` format:
 /// - genai: `{"name": "...", "description": "...", "parameters": {...}}`
-/// - OpenAI: `{"type": "function", "function": {"name": "...", "description": "...", "parameters": {...}}}`
+/// - `OpenAI`: `{"type": "function", "function": {"name": "...", "description": "...", "parameters": {...}}}`
 ///   The `parameters` key is renamed to `schema` for genai compatibility.
 pub fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> {
     if tools_json.is_empty() {
@@ -45,7 +45,7 @@ pub fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> 
         } else {
             tool_obj.get("description").and_then(|v| v.as_str())
         }
-        .map(|s| s.to_string());
+        .map(std::string::ToString::to_string);
 
         let schema = if let Some(func) = function_obj {
             func.get("parameters")

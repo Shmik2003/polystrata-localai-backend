@@ -31,7 +31,7 @@ pub fn infer_model_family(config_file: &str) -> String {
     }
 }
 
-/// Create a ToolFormatMarkers message for a given model family.
+/// Create a `ToolFormatMarkers` message for a given model family.
 #[must_use]
 pub fn create_tool_format(
     format_type: &str,

@@ -1,4 +1,4 @@
-//! Non-streaming predict against a mock PolyStrata server.
+//! Non-streaming predict against a mock `PolyStrata` server.
 
 use strata_localai_backend::backend;
 use strata_localai_backend::backend::backend_server::Backend;
@@ -11,15 +11,12 @@ fn make_service(manager: strata_localai_backend::server_manager::ServerManager) 
 }
 
 /// Predict with mock engine returns the scripted response.
-/// Skipped if Python or PolyStrata is unavailable.
+/// Skipped if Python or `PolyStrata` is unavailable.
 #[tokio::test]
 async fn predict_mock_returns_scripted_response() {
-    let mut guard = match MockServerGuard::try_new_single("Hello from mock!").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("Hello from mock!").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
@@ -36,24 +33,21 @@ async fn predict_mock_returns_scripted_response() {
     let reply = result.unwrap().into_inner();
     let content = String::from_utf8(reply.message).unwrap();
     assert!(content.contains("Hello from mock!"),
-        "response should contain scripted text, got: {}", content);
+        "response should contain scripted text, got: {content}");
 }
 
 /// Predict with empty prompt uses server defaults.
 #[tokio::test]
 async fn predict_mock_empty_prompt_uses_default() {
-    let mut guard = match MockServerGuard::try_new_single("default response").await {
-        Ok(g) => g,
-        Err(_) => {
-            eprintln!("SKIP: mock engine prerequisites not met");
-            return;
-        }
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("default response").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
     };
     let service = make_service(std::mem::take(&mut guard.manager));
 
     let result = service
         .predict(Request::new(backend::PredictOptions {
-            prompt: "".to_string(),
+            prompt: String::new(),
             ..Default::default()
         }))
         .await;

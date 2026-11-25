@@ -6,7 +6,7 @@ use super::super::*;
 async fn register_and_load_empty_model_name() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
-        model: "".to_string(),
+        model: String::new(),
         model_path: "/tmp".to_string(),
         model_file: "/tmp/test.gguf".to_string(),
         ..Default::default()
@@ -24,7 +24,7 @@ async fn register_and_load_empty_model_path() {
     let mut manager = ServerManager::new();
     let opts = crate::backend::ModelOptions {
         model: "test-model".to_string(),
-        model_path: "".to_string(),
+        model_path: String::new(),
         model_file: "/tmp/test.gguf".to_string(),
         options: vec!["port:8080".to_string(), "host:127.0.0.1".to_string()],
         ..Default::default()

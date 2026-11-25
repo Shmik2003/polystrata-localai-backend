@@ -9,6 +9,10 @@ use crate::error::BridgeError;
 use super::ServerManager;
 
 /// Wait for the active server to drain (become idle) up to a deadline.
+///
+/// # Errors
+///
+/// Never returns an error; always succeeds.
 pub(super) async fn drain_active(manager: &mut ServerManager, timeout: f64) -> Result<(), BridgeError> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
     while std::time::Instant::now() < deadline {
@@ -21,13 +25,17 @@ pub(super) async fn drain_active(manager: &mut ServerManager, timeout: f64) -> R
 }
 
 /// Load a previously registered model into the active server slot.
+///
+/// # Errors
+///
+/// Returns [`BridgeError::ModelNotFound`] if the model is not registered,
+/// or [`BridgeError::ServerCreation`] if the engine fails to start.
 pub(super) async fn load_model(manager: &mut ServerManager, model_name: &str) -> Result<(), BridgeError> {
     if let Some((current_name, _)) = &manager.active_server {
-        if current_name != model_name {
-            unload_model(manager).await?;
-        } else {
+        if current_name == model_name {
             return Ok(());
         }
+        unload_model(manager).await?;
     }
     let config = manager
         .models
@@ -40,6 +48,10 @@ pub(super) async fn load_model(manager: &mut ServerManager, model_name: &str) ->
 }
 
 /// Unload the currently active model.
+///
+/// # Errors
+///
+/// Never returns an error; always succeeds.
 pub(super) async fn unload_model(manager: &mut ServerManager) -> Result<(), BridgeError> {
     if let Some((model_name, handle)) = manager.active_server.take() {
         // HealthMonitor::active_server() returns a clone of Arc<ServerHandle>.
@@ -100,8 +112,7 @@ pub(super) async fn switch_model(
                             e, rollback_err
                         );
                         return Err(BridgeError::ServerCrash(format!(
-                            "Switch to '{}' failed: {}. Rollback to '{}' also failed: {}",
-                            model_name, e, old, rollback_err
+                            "Switch to '{model_name}' failed: {e}. Rollback to '{old}' also failed: {rollback_err}"
                         )));
                     }
                 }

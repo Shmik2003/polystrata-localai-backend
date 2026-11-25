@@ -6,19 +6,17 @@ fn make_opts(model_path: &str, options: &[&str]) -> ModelOptions {
         model: "test-model".to_string(),
         model_path: model_path.to_string(),
         model_file: format!("{}/{}", model_path, "test-model").to_string(),
-        options: options.iter().map(|s| s.to_string()).collect(),
+        options: options.iter().map(std::string::ToString::to_string).collect(),
         ..Default::default()
     }
 }
 
-/// Replicate the auto-detection target_dir logic for testing.
+/// Replicate the auto-detection `target_dir` logic for testing.
 fn compute_target_dir(model_path: &str) -> std::path::PathBuf {
     let model_path_buf = Path::new(model_path);
     if model_path_buf.is_file() {
         model_path_buf
-            .parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| model_path_buf.to_path_buf())
+            .parent().map_or_else(|| model_path_buf.to_path_buf(), std::path::Path::to_path_buf)
     } else {
         // Existing directory, non-existent path, or trailing slash → use as-is
         model_path_buf.to_path_buf()

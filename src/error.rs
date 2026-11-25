@@ -1,7 +1,7 @@
 
 use thiserror::Error;
 
-/// Error types for the LocalAI bridge.
+/// Error types for the `LocalAI` bridge.
 #[derive(Debug, Error)]
 pub enum BridgeError {
     /// Model not found in configuration.
@@ -24,7 +24,7 @@ pub enum BridgeError {
     #[error("Server crashed: {0}")]
     ServerCrash(String),
 
-    /// Mock engine prerequisites not met (Python or PolyStrata unavailable).
+    /// Mock engine prerequisites not met (Python or `PolyStrata` unavailable).
     #[error("Mock engine unavailable: {0}")]
     MockUnavailable(String),
 
@@ -40,7 +40,7 @@ pub enum BridgeError {
     #[error("Health check: server not loaded")]
     HealthCheck(String),
 
-    /// Failed to build PolyStrata JSON config.
+    /// Failed to build `PolyStrata` JSON config.
     #[error("Config build error: {0}")]
     ConfigBuild(String),
 
@@ -63,7 +63,7 @@ pub enum BridgeError {
     #[error("Tool call limit exceeded (max 8): {0}")]
     ToolCallLimit(u32),
 
-    /// OpenAI API error with structured fields.
+    /// `OpenAI` API error with structured fields.
     #[error("OpenAI API error (status {status}): {message}")]
     OpenAIError {
         status: u16,
@@ -72,7 +72,7 @@ pub enum BridgeError {
         code: Option<String>,
     },
 
-    /// HTTP error from the PolyStrata server.
+    /// HTTP error from the `PolyStrata` server.
     #[error("HTTP error {0}: {1}")]
     HttpError(u16, String),
 
@@ -104,7 +104,7 @@ pub enum BridgeError {
 }
 
 impl BridgeError {
-    /// Convert a genai error into a BridgeError.
+    /// Convert a genai error into a `BridgeError`.
     ///
     /// genai errors may carry an HTTP status code when the failure
     /// came from an HTTP response. Extract that for structured error reporting.
@@ -117,7 +117,7 @@ impl BridgeError {
                 code: None,
             }
         } else {
-            BridgeError::Internal(format!("genai error: {}", err))
+            BridgeError::Internal(format!("genai error: {err}"))
         }
     }
 }

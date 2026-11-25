@@ -16,7 +16,7 @@ pub(crate) async fn embedding_impl(
         text_len = if !opts.prompt.is_empty() {
             opts.prompt.len()
         } else if !opts.messages.is_empty() {
-            opts.messages.last().map(|m| m.content.len()).unwrap_or(0)
+            opts.messages.last().map_or(0, |m| m.content.len())
         } else {
             0
         },
@@ -51,19 +51,19 @@ pub(crate) async fn embedding_impl(
         .json(&embedding_req)
         .send()
         .await
-        .map_err(|e| Status::internal(format!("Embedding request failed: {}", e)))?;
+        .map_err(|e| Status::internal(format!("Embedding request failed: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
         error!(url = %url, status = %status, "Embedding request HTTP error");
-        return Err(Status::internal(format!("Embedding failed: {}", body)));
+        return Err(Status::internal(format!("Embedding failed: {body}")));
     }
 
     let body: serde_json::Value = resp
         .json()
         .await
-        .map_err(|e| Status::internal(format!("Failed to parse embedding response: {}", e)))?;
+        .map_err(|e| Status::internal(format!("Failed to parse embedding response: {e}")))?;
 
     if let Some(data) = body.get("data").and_then(|d| d.get(0)) {
         let embeddings = data
@@ -71,7 +71,7 @@ pub(crate) async fn embedding_impl(
             .and_then(|e| e.as_array())
             .map(|arr| {
                 arr.iter()
-                    .filter_map(|v| v.as_f64())
+                    .filter_map(serde_json::Value::as_f64)
                     // Allow: embedding values from OpenAI API are always within f32 range.
                     .map(|v| v as f32)
                     .collect::<Vec<f32>>()
@@ -87,13 +87,13 @@ pub(crate) async fn embedding_impl(
         let prompt_tokens = body
             .get("usage")
             .and_then(|u| u.get("prompt_tokens"))
-            .and_then(|v| v.as_i64())
-            .map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
+            .and_then(serde_json::Value::as_i64)
+            .map_or(0i32, |v| v.max(0).min(i64::from(i32::MAX)) as i32);
         let tokens = body
             .get("usage")
             .and_then(|u| u.get("total_tokens"))
-            .and_then(|v| v.as_i64())
-            .map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
+            .and_then(serde_json::Value::as_i64)
+            .map_or(0i32, |v| v.max(0).min(i64::from(i32::MAX)) as i32);
 
         info!(model = %opts.model_identity, embedding_dim = dim, "Embedding request completed");
 

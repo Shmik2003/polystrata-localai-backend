@@ -1,4 +1,4 @@
-//! Unit tests for ServerHandleMode.
+//! Unit tests for `ServerHandleMode`.
 
 use super::*;
 

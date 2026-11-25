@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::super::config::ServerConfig;
 
-/// Build a `ServerConfig` from parsed options and the original ModelOptions.
+/// Build a `ServerConfig` from parsed options and the original `ModelOptions`.
 ///
 /// This extracts all fields from `parsed` (which came from `parse_model_options`)
 /// and constructs a fully-typed `ServerConfig` with proper defaults and SSRF checks.

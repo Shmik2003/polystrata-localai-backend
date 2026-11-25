@@ -1,6 +1,6 @@
 //! Server handle mode: spawned (subprocess) or connected (external HTTP).
 
-/// Mode of a PolyStrata server handle.
+/// Mode of a `PolyStrata` server handle.
 #[derive(Debug, Clone)]
 pub enum ServerHandleMode {
     /// A locally-spawned subprocess.
@@ -12,7 +12,7 @@ pub enum ServerHandleMode {
     },
     /// A locally-spawned mock server (--engine mock).
     Mock {
-        /// Base URL of the mock server (e.g. "http://127.0.0.1:8095").
+        /// Base URL of the mock server (e.g. "<http://127.0.0.1:8095>").
         base_url: String,
     },
 }

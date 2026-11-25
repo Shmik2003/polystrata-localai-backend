@@ -1,4 +1,4 @@
-//! Configuration validation logic for server_manager.
+//! Configuration validation logic for `server_manager`.
 
 use std::path::Path;
 
@@ -15,19 +15,21 @@ use crate::error::BridgeError;
 pub fn resolve_engine_cwd(engine_exe: &str) -> String {
     Path::new(engine_exe)
         .parent()
-        .and_then(|p| p.parent())
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|| {
+        .and_then(|p| p.parent()).map_or_else(|| {
             std::env::current_dir()
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_default()
-        })
+        }, |p| p.to_string_lossy().to_string())
 }
 
 /// Validate a [`ServerConfig`] before spawning the engine.
 ///
-/// Checks that required paths exist (cwd, tokenizer, expert_profile, engine binary).
+/// Checks that required paths exist (cwd, tokenizer, `expert_profile`, engine binary).
 /// Missing paths produce warnings but do not prevent startup — the engine may create them.
+///
+/// # Errors
+///
+/// Returns [`BridgeError::ConfigValidation`] if required fields are empty or invalid.
 pub fn validate_config(config: &ServerConfig) -> Result<(), BridgeError> {
     if config.model_name.is_empty() {
         return Err(BridgeError::ConfigValidation(

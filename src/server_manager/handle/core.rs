@@ -1,4 +1,4 @@
-//! Server handle to a running PolyStrata server process.
+//! Server handle to a running `PolyStrata` server process.
 //!
 //! Contains `ServerHandle`, `ServerState`, `HealthResponse`, and the `create()` dispatcher.
 
@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::error::BridgeError;
 
-/// Lifecycle state of the PolyStrata engine backing a ServerHandle.
+/// Lifecycle state of the `PolyStrata` engine backing a `ServerHandle`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ServerState {
     /// Engine is running and healthy. Ready to accept requests.
