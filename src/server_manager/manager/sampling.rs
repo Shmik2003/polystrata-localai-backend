@@ -18,13 +18,13 @@ pub(super) fn build_sampling_defaults(parsed: &ParsedOptions) -> HashMap<String,
     if parsed.min_p.0 > 0.0 {
         default_sampling.insert("min_p".to_string(), format!("{}", parsed.min_p.0));
     }
-    if parsed.frequency_penalty.0 != 0.0 {
+    if parsed.frequency_penalty.0 > 0.0 || parsed.frequency_penalty.0 < 0.0 {
         default_sampling.insert("frequency_penalty".to_string(), format!("{}", parsed.frequency_penalty.0));
     }
-    if parsed.presence_penalty.0 != 0.0 {
+    if parsed.presence_penalty.0 > 0.0 || parsed.presence_penalty.0 < 0.0 {
         default_sampling.insert("presence_penalty".to_string(), format!("{}", parsed.presence_penalty.0));
     }
-    if parsed.penalty_repeat.0 != 0.0 {
+    if parsed.penalty_repeat.0 > 0.0 || parsed.penalty_repeat.0 < 0.0 {
         default_sampling.insert("penalty_repeat".to_string(), format!("{}", parsed.penalty_repeat.0));
     }
     default_sampling

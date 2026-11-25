@@ -100,7 +100,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     }
 
     // frequency_penalty (F ≠ 0)
-    if opts.frequency_penalty != 0.0 {
+    if opts.frequency_penalty > 0.0 || opts.frequency_penalty < 0.0 {
         extra_body.insert(
             "frequency_penalty".into(),
             serde_json::json!(opts.frequency_penalty as f64),
@@ -108,7 +108,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     }
 
     // presence_penalty (F ≠ 0)
-    if opts.presence_penalty != 0.0 {
+    if opts.presence_penalty > 0.0 || opts.presence_penalty < 0.0 {
         extra_body.insert(
             "presence_penalty".into(),
             serde_json::json!(opts.presence_penalty as f64),
