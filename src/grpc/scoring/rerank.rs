@@ -54,8 +54,8 @@ pub(crate) async fn rerank_impl(
         };
 
         let usage = &resp.usage;
-        total_tokens += usage.total_tokens.unwrap_or(0) as i32;
-        prompt_tokens += usage.prompt_tokens.unwrap_or(0) as i32;
+        total_tokens += usage.total_tokens.map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
+        prompt_tokens += usage.prompt_tokens.map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
 
         let score = if let Some(content) = resp.first_text() {
             let json_str = content
@@ -71,7 +71,8 @@ pub(crate) async fn rerank_impl(
             if let Ok(json_obj) = serde_json::from_str::<serde_json::Value>(json_str) {
                 if let Some(score_val) = json_obj.get("score") {
                     if let Some(n) = score_val.as_f64() {
-                        n.clamp(0.0, 1.0) as f32
+                    // Allow: values from API are clamped to [0,1], always within f32 range.
+                    n.clamp(0.0, 1.0) as f32
                     } else {
                         0.0
                     }
@@ -86,7 +87,7 @@ pub(crate) async fn rerank_impl(
         };
 
         results.push(backend::DocumentResult {
-            index: idx as i32,
+            index: idx.min(i32::MAX as usize) as i32,
             text: doc.clone(),
             relevance_score: score,
         });

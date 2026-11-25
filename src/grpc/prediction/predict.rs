@@ -26,7 +26,7 @@ pub(crate) async fn predict_impl(
     if !opts.tools.is_empty()
         && let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools)
         && let Some(tools_arr) = tools_val.as_array()
-        && tools_arr.len() as u32 > MAX_TOOL_CALLS
+        && tools_arr.len() > MAX_TOOL_CALLS as usize
     {
         return Err(Status::invalid_argument(format!(
             "Tool call limit exceeded (max {MAX_TOOL_CALLS}): {}",
@@ -86,8 +86,8 @@ pub(crate) async fn predict_impl(
     };
     let elapsed = start.elapsed();
     let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
-    let prompt_tokens = response.usage.prompt_tokens.unwrap_or(0) as u32;
-    let completion_tokens = response.usage.completion_tokens.unwrap_or(0) as u32;
+    let prompt_tokens = response.usage.prompt_tokens.map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
+    let completion_tokens = response.usage.completion_tokens.map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
     let mut metrics = service.metrics.lock().await;
     metrics.record_generation(prompt_tokens, completion_tokens, elapsed.as_secs_f64());
     drop(metrics);
@@ -116,8 +116,8 @@ pub(crate) async fn predict_impl(
         }
         backend::Reply {
             message: content.to_string().into_bytes(),
-            tokens: completion_tokens as i32,
-            prompt_tokens: prompt_tokens as i32,
+            tokens: completion_tokens.min(i32::MAX as u32) as i32,
+            prompt_tokens: prompt_tokens.min(i32::MAX as u32) as i32,
             timing_prompt_processing: 0.0,
             timing_token_generation: elapsed_ms,
             chat_deltas,

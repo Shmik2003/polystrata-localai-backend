@@ -25,7 +25,7 @@ pub(crate) async fn predict_stream_impl(
     if !opts.tools.is_empty()
         && let Ok(tools_val) = serde_json::from_str::<serde_json::Value>(&opts.tools)
         && let Some(tools_arr) = tools_val.as_array()
-        && tools_arr.len() as u32 > MAX_TOOL_CALLS
+        && tools_arr.len() > MAX_TOOL_CALLS as usize
     {
         return Err(Status::invalid_argument(format!(
             "Tool call limit exceeded (max {MAX_TOOL_CALLS}): {}",

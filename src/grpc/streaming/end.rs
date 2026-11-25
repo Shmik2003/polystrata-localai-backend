@@ -21,8 +21,8 @@ pub(super) async fn handle_end(
 ) -> EventResult {
     // Extract usage statistics.
     let usage = end_event.captured_usage.as_ref();
-    let prompt_tokens = usage.and_then(|u| u.prompt_tokens).unwrap_or(0) as u32;
-    let completion_tokens = usage.and_then(|u| u.completion_tokens).unwrap_or(0) as u32;
+    let prompt_tokens = usage.and_then(|u| u.prompt_tokens).map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
+    let completion_tokens = usage.and_then(|u| u.completion_tokens).map_or(0u32, |v| (v.max(0) as u64).min(u32::MAX as u64) as u32);
     let _total_tokens = usage.and_then(|u| u.total_tokens).unwrap_or(0);
 
     // Extract cache statistics.
@@ -77,8 +77,8 @@ pub(super) async fn handle_end(
 
     // Send final Reply with usage statistics.
     let reply = backend::Reply {
-        tokens: completion_tokens as i32,
-        prompt_tokens: prompt_tokens as i32,
+        tokens: completion_tokens.min(i32::MAX as u32) as i32,
+        prompt_tokens: prompt_tokens.min(i32::MAX as u32) as i32,
         timing_prompt_processing: prompt_processing_ms,
         timing_token_generation: token_generation_ms,
         logprobs: logprobs_encoded.into_bytes(),

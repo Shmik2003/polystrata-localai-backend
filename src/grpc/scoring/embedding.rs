@@ -72,27 +72,28 @@ pub(crate) async fn embedding_impl(
             .map(|arr| {
                 arr.iter()
                     .filter_map(|v| v.as_f64())
+                    // Allow: embedding values from OpenAI API are always within f32 range.
                     .map(|v| v as f32)
                     .collect::<Vec<f32>>()
             })
             .unwrap_or_default();
 
         let embedding_layout = match opts.embeddings.as_str() {
-            "per_token" => backend::EmbeddingLayout::PerToken as i32,
-            _ => backend::EmbeddingLayout::Final as i32,
+            "per_token" => 0,
+            _ => 1,
         };
 
-        let dim = embeddings.len() as i32;
+        let dim = embeddings.len().min(i32::MAX as usize) as i32;
         let prompt_tokens = body
             .get("usage")
             .and_then(|u| u.get("prompt_tokens"))
             .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32;
+            .map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
         let tokens = body
             .get("usage")
             .and_then(|u| u.get("total_tokens"))
             .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32;
+            .map_or(0i32, |v| (v.max(0) as i64).min(i32::MAX as i64) as i32);
 
         info!(model = %opts.model_identity, embedding_dim = dim, "Embedding request completed");
 

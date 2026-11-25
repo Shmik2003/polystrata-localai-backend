@@ -61,7 +61,7 @@ pub(crate) async fn score_impl(
             log_prob,
             length_normalized_log_prob: length_norm,
             tokens: Vec::new(),
-            num_tokens: candidate.chars().count() as i32,
+            num_tokens: candidate.chars().count().min(i32::MAX as usize) as i32,
         });
     }
     Ok(Response::new(backend::ScoreResponse { candidates }))
@@ -84,8 +84,8 @@ pub(crate) async fn get_metrics_impl(
             slot_id: 0,
             prompt_json_for_slot: String::new(),
             tokens_per_second: latest.tokens_per_sec as f32,
-            tokens_generated: latest.generated_tokens as i32,
-            prompt_tokens_processed: latest.prompt_tokens as i32,
+            tokens_generated: latest.generated_tokens.min(i32::MAX as u32) as i32,
+            prompt_tokens_processed: latest.prompt_tokens.min(i32::MAX as u32) as i32,
         }))
     } else {
         tracing::debug!("GetMetrics returning zero metrics (no generations recorded)");

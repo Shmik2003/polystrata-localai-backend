@@ -51,16 +51,16 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     let mut options = ChatOptions::default();
 
     if opts.temperature > 0.0 {
-        options = options.with_temperature(opts.temperature as f64);
+        options = options.with_temperature(f64::from(opts.temperature));
     }
     if opts.top_p > 0.0 {
-        options = options.with_top_p(opts.top_p as f64);
+        options = options.with_top_p(f64::from(opts.top_p));
     }
     if opts.tokens > 0 {
-        options = options.with_max_tokens(opts.tokens as u32);
+        options = options.with_max_tokens(opts.tokens.max(0) as u32);
     }
     if opts.seed != 0 {
-        options = options.with_seed(opts.seed as u64);
+        options = options.with_seed(opts.seed.max(0) as u64);
     }
 
     if let Some(tool_choice) = super::tools::parse_tool_choice_to_genai(&opts.tool_choice) {
@@ -81,13 +81,14 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
 
     // top_k (1–64, clamped; int32 may be negative)
     if opts.top_k > 0 {
-        let clamped = (opts.top_k as u32).clamp(1, 64);
+        // Allow: clamped to [1, 64] before cast to u32.
+        let clamped = (opts.top_k).clamp(1, 64) as u32;
         extra_body.insert("top_k".into(), serde_json::json!(clamped));
     }
 
     // min_p (0 < F ≤ 1)
     if opts.min_p > 0.0 && opts.min_p <= 1.0 {
-        extra_body.insert("min_p".into(), serde_json::json!(opts.min_p as f64));
+        extra_body.insert("min_p".into(), serde_json::json!(f64::from(opts.min_p)));
     }
 
     // repetition_penalty (Penalty field, F ≠ 1.0)
