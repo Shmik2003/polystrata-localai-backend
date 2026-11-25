@@ -3,6 +3,7 @@
 use crate::backend;
 
 /// Infer model family from a config file name.
+#[must_use]
 pub fn infer_model_family(config_file: &str) -> String {
     if config_file.contains("qwen4exp") || config_file.contains("qwen4") {
         "qwen4exp".to_string()
@@ -31,6 +32,7 @@ pub fn infer_model_family(config_file: &str) -> String {
 }
 
 /// Create a ToolFormatMarkers message for a given model family.
+#[must_use]
 pub fn create_tool_format(
     format_type: &str,
     section_start: &str,

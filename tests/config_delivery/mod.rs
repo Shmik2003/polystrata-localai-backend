@@ -8,6 +8,7 @@ use strata_localai_backend::server_manager::ServerConfig;
 use strata_localai_backend::server_manager::builders::server_config_defaults;
 
 /// Build a default strata ServerConfig with typical paths set.
+#[must_use]
 pub fn make_strata_config() -> ServerConfig {
     let mut config = server_config_defaults();
     config.model_name = "qwen3.8".to_string();

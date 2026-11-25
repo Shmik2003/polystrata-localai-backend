@@ -19,11 +19,13 @@ pub enum ServerHandleMode {
 
 impl ServerHandleMode {
     /// Returns true if this handle is connected to an external server.
+    #[must_use]
     pub fn is_connected(&self) -> bool {
         matches!(self, Self::Connected { .. })
     }
 
     /// Returns the base URL if connected to an external server.
+    #[must_use]
     pub fn connected_url(&self) -> Option<&str> {
         match self {
             Self::Connected { base_url } => Some(base_url),

@@ -11,6 +11,7 @@ use crate::error::BridgeError;
 ///
 /// Walks up two parent directories from the engine executable path.
 /// Falls back to `CARGO_MANIFEST_DIR` or the current working directory.
+#[must_use]
 pub fn resolve_engine_cwd(engine_exe: &str) -> String {
     Path::new(engine_exe)
         .parent()

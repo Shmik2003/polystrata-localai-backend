@@ -20,6 +20,7 @@ pub struct ToolCallIndexTracker {
 
 impl ToolCallIndexTracker {
     /// Create a new tracker with no prior state.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             index_map: HashMap::new(),

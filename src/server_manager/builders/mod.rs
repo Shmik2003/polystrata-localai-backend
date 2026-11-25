@@ -17,6 +17,7 @@ use crate::server_manager::config::ServerConfig;
 
 /// Public entry point: `ServerConfig::builder()…build()`.
 impl ServerConfig {
+    #[must_use]
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
     }

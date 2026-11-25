@@ -55,6 +55,7 @@ impl PolyStrataGenAIClient {
     }
 
     /// Create a new HTTP client with a custom base URL.
+    #[must_use]
     pub fn with_base_url(&self, base_url: String) -> Self {
         let api_base = format!("{}/v1", base_url);
 
@@ -130,16 +131,19 @@ impl PolyStrataGenAIClient {
     }
 
     /// Get the health URL for this client.
+    #[must_use]
     pub fn health_url(&self) -> String {
         format!("{}/health", self.base_url)
     }
 
     /// Get the API URL for this client.
+    #[must_use]
     pub fn api_url(&self) -> String {
         format!("{}/v1/chat/completions", self.base_url)
     }
 
     /// Get the base URL for this client (without path).
+    #[must_use]
     pub fn base_url(&self) -> String {
         self.base_url.clone()
     }

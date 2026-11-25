@@ -53,6 +53,7 @@ pub struct ServerConfig {
 }
 
 impl ServerConfig {
+    #[must_use]
     pub fn base_url(&self) -> String {
         if let Some(ref url) = self.existing_polystrata {
             url.clone()
@@ -61,10 +62,12 @@ impl ServerConfig {
         }
     }
 
+    #[must_use]
     pub fn health_url(&self) -> String {
         format!("{}/health", self.base_url())
     }
 
+    #[must_use]
     pub fn cwd(&self) -> String {
         super::config_builder::resolve_engine_cwd(&self.engine)
     }
@@ -72,6 +75,7 @@ impl ServerConfig {
 
 impl ServerConfig {
     #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub fn from_model_options(
         opts: &crate::backend::ModelOptions,
         port: u16,

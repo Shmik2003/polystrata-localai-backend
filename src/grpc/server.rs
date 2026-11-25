@@ -31,6 +31,7 @@ pub struct BackendServiceImpl {
 
 impl BackendServiceImpl {
     /// Create a new BackendServiceImpl.
+    #[must_use]
     pub fn new(server_manager: ServerManager) -> Self {
         Self {
             server_manager: Arc::new(Mutex::new(server_manager)),

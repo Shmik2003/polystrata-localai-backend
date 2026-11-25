@@ -44,6 +44,7 @@ impl Default for MetricsCollector {
 
 impl MetricsCollector {
     /// Create a new MetricsCollector.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             last_generation: None,
@@ -67,11 +68,13 @@ impl MetricsCollector {
     }
 
     /// Get the most recent generation metrics, or None if no generations recorded.
+    #[must_use]
     pub fn get_last_generation(&self) -> Option<&GenerationMetrics> {
         self.last_generation.as_ref()
     }
 
     /// Get the most recent GPU metrics, or None if not yet set.
+    #[must_use]
     pub fn get_gpu_metrics(&self) -> Option<&GpuMetrics> {
         self.gpu_metrics.as_ref()
     }

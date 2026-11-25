@@ -45,16 +45,19 @@ impl ServerManager {
     }
 
     /// List all registered (but not necessarily loaded) model names.
+    #[must_use]
     pub fn list_models(&self) -> Vec<String> {
         self.models.keys().cloned().collect()
     }
 
     /// Check if a model is registered.
+    #[must_use]
     pub fn is_model_registered(&self, model_name: &str) -> bool {
         self.models.contains_key(model_name)
     }
 
     /// Check if a model is currently loaded.
+    #[must_use]
     pub fn is_model_loaded(&self, model_name: &str) -> bool {
         self.active_server
             .as_ref()
@@ -63,6 +66,7 @@ impl ServerManager {
     }
 
     /// Get a reference to the active server tuple.
+    #[must_use]
     pub fn active_server(&self) -> Option<&(String, Arc<super::super::handle::ServerHandle>)> {
         self.active_server.as_ref()
     }
@@ -87,6 +91,7 @@ impl ServerManager {
     }
 
     /// Get the config of the currently loaded model.
+    #[must_use]
     pub fn get_active_config(&self) -> Option<&super::super::config::ServerConfig> {
         self.active_server
             .as_ref()

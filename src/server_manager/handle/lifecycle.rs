@@ -9,11 +9,13 @@ use super::core::{ServerHandle, ServerState};
 impl ServerHandle {
     /// Returns true if the engine is in Crashed state.
     /// Fast, lock-free read — used by every RPC handler as first check.
+    #[must_use]
     pub fn is_crashed(&self) -> bool {
         matches!(*self.state.borrow(), ServerState::Crashed { .. })
     }
 
     /// Returns exit info if the engine has crashed (spawned servers only).
+    #[must_use]
     pub fn crash_info(&self) -> Option<ExitInfo> {
         let state = self.state.borrow();
         match &*state {

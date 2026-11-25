@@ -9,6 +9,7 @@ use std::collections::HashMap;
 /// Fields that a test needs to change are overridden through
 /// `ServerConfigBuilder`; everything else keeps the value here so builders
 /// match every old literal byte-for-byte.
+#[must_use]
 pub fn server_config_defaults() -> ServerConfig {
     ServerConfig {
         model_name: "test-model".to_string(),
@@ -50,6 +51,7 @@ pub fn server_config_defaults() -> ServerConfig {
 }
 
 /// Default `ModelOptions` for tests (a tonic-generated type).
+#[must_use]
 pub fn model_options_defaults() -> ModelOptions {
     ModelOptions {
         model: "test-model".to_string(),
@@ -68,6 +70,7 @@ pub fn model_options_defaults() -> ModelOptions {
 
 /// Helper mirroring the old inline `make_opts`: build `ModelOptions` for a model,
 /// overriding `model` / `model_path` / `options` on top of the defaults.
+#[must_use]
 pub fn model_options(model: &str, model_path: &str, options: &[&str]) -> ModelOptions {
     ModelOptions {
         model: model.to_string(),

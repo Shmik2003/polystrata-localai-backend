@@ -84,6 +84,7 @@ pub fn parse_tools_to_genai(tools_json: &str) -> Option<Vec<genai::chat::Tool>> 
 /// Supports OpenAI-format strings: "auto", "none", "required",
 /// and the object form: {"type": "tool", "function": {"name": "..."}}.
 /// Returns `None` if the input is empty, unrecognized, or fails to parse.
+#[must_use]
 pub fn parse_tool_choice_to_genai(
     tool_choice_json: &str,
 ) -> Option<ToolChoice> {

@@ -26,6 +26,7 @@ pub struct ServerManager {
 }
 
 impl ServerManager {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             models: HashMap::new(),

@@ -154,6 +154,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
 }
 
 /// Build chat messages from PredictOptions.
+#[must_use]
 pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
     if !opts.messages.is_empty() {
         opts.messages
