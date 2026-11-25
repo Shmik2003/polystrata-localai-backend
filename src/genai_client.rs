@@ -27,6 +27,10 @@ impl PolyStrataGenAIClient {
     ///
     /// The `base_url` is the server address (e.g. `http://127.0.0.1:8080`).
     /// The genai client uses `/v1` as the API prefix for OpenAI-compatible endpoints.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the genai client or reqwest HTTP client cannot be built (misconfigured adapter or endpoint).
     pub fn new(base_url: String) -> Self {
         let api_base = format!("{base_url}/v1/");
         debug!(api_base = &api_base, "creating GenAI client");

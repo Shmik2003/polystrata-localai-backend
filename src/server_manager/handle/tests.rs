@@ -7,7 +7,7 @@ fn exit_info_from_status_clean_exit() {
     let status = std::process::Command::new("true")
         .status()
         .expect("failed to execute true");
-    let exit_info = ExitInfo::from_status(&status);
+    let exit_info = ExitInfo::from_status(status);
     assert!(exit_info.was_clean);
     assert_eq!(exit_info.exit_code, 0);
 }
@@ -18,7 +18,7 @@ fn exit_info_from_status_nonzero_exit() {
         .args(["-c", "exit 42"])
         .status()
         .expect("failed to execute sh");
-    let exit_info = ExitInfo::from_status(&status);
+    let exit_info = ExitInfo::from_status(status);
     assert!(!exit_info.was_clean);
     assert_eq!(exit_info.exit_code, 42);
 }
@@ -29,7 +29,7 @@ fn exit_info_from_status_nonzero_exit_other() {
         .args(["-c", "exit 1"])
         .status()
         .expect("failed to execute sh");
-    let exit_info = ExitInfo::from_status(&status);
+    let exit_info = ExitInfo::from_status(status);
     assert!(!exit_info.was_clean);
     assert_eq!(exit_info.exit_code, 1);
 }
@@ -51,7 +51,7 @@ fn exit_info_from_status_signal_death() {
     .is_ok());
     let status = child.wait().expect("failed to wait on sleep");
     assert!(status.signal().is_some());
-    let exit_info = ExitInfo::from_status(&status);
+    let exit_info = ExitInfo::from_status(status);
     assert!(!exit_info.was_clean);
     assert_eq!(exit_info.signal, Some(9)); // SIGKILL = 9
 }
@@ -61,7 +61,7 @@ fn exit_info_exited_at_is_set() {
     let status = std::process::Command::new("true")
         .status()
         .expect("failed to execute true");
-    let exit_info = ExitInfo::from_status(&status);
+    let exit_info = ExitInfo::from_status(status);
     // exited_at should be a valid time close to now
     let now = std::time::SystemTime::now();
     let elapsed = now

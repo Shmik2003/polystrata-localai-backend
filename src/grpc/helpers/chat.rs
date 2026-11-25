@@ -12,9 +12,9 @@ use crate::backend;
 pub fn build_chat_request(
     opts: &backend::PredictOptions,
     _stream: bool,
-    _model: &str,
+    model: &str,
 ) -> ChatRequest {
-    let messages = build_chat_messages(opts, _model);
+    let messages = build_chat_messages(opts, model);
     let mut request = ChatRequest::new(messages);
 
     if let Some(ref tools) = super::tools::parse_tools_to_genai(&opts.tools) {

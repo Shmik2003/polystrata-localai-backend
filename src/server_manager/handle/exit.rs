@@ -19,7 +19,7 @@ pub struct ExitInfo {
 }
 
 impl ExitInfo {
-    pub(super) fn from_status(status: &ExitStatus) -> Self {
+    pub(super) fn from_status(status: ExitStatus) -> Self {
         Self {
             exit_code: status.code().unwrap_or(-1),
             #[cfg(unix)]

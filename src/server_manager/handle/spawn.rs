@@ -83,7 +83,7 @@ pub(super) async fn create_spawned(config: &ServerConfig) -> Result<ServerHandle
     tokio::spawn(async move {
         match process.wait().await {
             Ok(status) => {
-                let exit_info_val = ExitInfo::from_status(&status);
+                let exit_info_val = ExitInfo::from_status(status);
                 let _ = state_for_watcher.send_replace(ServerState::Crashed {
                     exit_info: Some(exit_info_val.clone()),
                     detected_at: std::time::Instant::now(),

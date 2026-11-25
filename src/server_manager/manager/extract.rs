@@ -68,7 +68,7 @@ pub(super) async fn extract_fields(
         None
     };
 
-    let tokenizer = resolve_tokenizer(target_dir, &parsed.tokenizer, gguf_path).await?;
+    let tokenizer = resolve_tokenizer(target_dir, parsed.tokenizer.as_deref(), gguf_path).await?;
 
     let cuda_version = if parsed.cuda.0 != 0 {
         Some(parsed.cuda.0)
@@ -110,10 +110,10 @@ pub(super) async fn extract_fields(
 /// Resolve the tokenizer path, creating and extracting if needed.
 async fn resolve_tokenizer(
     target_dir: &Path,
-    tokenizer: &Option<String>,
+    tokenizer: Option<&str>,
     gguf_path: &str,
 ) -> Result<Option<String>, BridgeError> {
-    if let Some(v) = tokenizer { Ok(Some(v.clone())) } else {
+    if let Some(v) = tokenizer { Ok(Some(v.to_string())) } else {
         let tokenizer_path = target_dir.join("tokenizer").to_string_lossy().to_string();
         let status = ensure_tokenizer_dir(Path::new(&tokenizer_path))?;
         debug!(

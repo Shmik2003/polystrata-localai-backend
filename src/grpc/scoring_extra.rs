@@ -120,14 +120,7 @@ pub(crate) async fn model_metadata_impl(
     };
     drop(manager);
     let tool_format = match model_family.as_str() {
-        "qwen4exp" => create_tool_format(
-            "json_native",
-            "<tool_call>",
-            "</tool_call>",
-            "<|tool_call_begin|>",
-            "<|tool_call_end|>",
-        ),
-        "qwen35moe" => create_tool_format(
+        "qwen4exp" | "qwen35moe" => create_tool_format(
             "json_native",
             "<tool_call>",
             "</tool_call>",

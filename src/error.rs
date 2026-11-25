@@ -142,7 +142,10 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::ModelNotFound(_) | BridgeError::ModelNotLoaded(_) => {
                 tonic::Status::not_found(err.to_string())
             }
-            BridgeError::ServerSpawn(_) | BridgeError::ServerTimeout(_) => {
+            BridgeError::ServerSpawn(_)
+            | BridgeError::ServerTimeout(_)
+            | BridgeError::Internal(_)
+            | BridgeError::HttpError(_, _) => {
                 tonic::Status::internal(err.to_string())
             }
             BridgeError::ServerCrash(_) | BridgeError::HttpRequest(_) => {
@@ -152,7 +155,6 @@ impl From<BridgeError> for tonic::Status {
             BridgeError::InvalidOptionsEntry(_) | BridgeError::ConfigValidation(_) => {
                 tonic::Status::invalid_argument(err.to_string())
             }
-            BridgeError::Internal(_) => tonic::Status::internal(err.to_string()),
             BridgeError::MockUnavailable(_)
             | BridgeError::HealthCheck(_)
             | BridgeError::ConfigBuild(_)
@@ -162,7 +164,6 @@ impl From<BridgeError> for tonic::Status {
             | BridgeError::ServerSignal { .. } => tonic::Status::unavailable(err.to_string()),
             BridgeError::GenerationTimeout(_) => tonic::Status::deadline_exceeded(err.to_string()),
             BridgeError::ToolCallLimit(_) => tonic::Status::invalid_argument(err.to_string()),
-            BridgeError::HttpError(_, _) => tonic::Status::internal(err.to_string()),
             BridgeError::OpenAIError { status, message, .. } => {
                 if status >= 500 {
                     tonic::Status::internal(message.clone())
