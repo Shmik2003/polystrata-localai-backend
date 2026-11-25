@@ -33,6 +33,7 @@ pub fn server_config_defaults() -> ServerConfig {
         vision: false,
         ignore_batch: false,
         share_webui: false,
+        api_monitor: false,
         mtp_layers: 0,
         spec_layers: 0,
         spec_min_p: 0.0,

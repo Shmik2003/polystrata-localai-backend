@@ -47,6 +47,11 @@ pub struct ParsedOptions {
     #[serde_inline_default(StrAsBool(true))]
     pub vision: StrAsBool,
 
+    // === API monitor ===
+    /// Keep the last 100 requests' prompts and answers in memory for /api-monitor.
+    #[serde_inline_default(StrAsBool(false))]
+    pub api_monitor: StrAsBool,
+
     // === Engine name override ===
     /// When set, overrides the resolved engine name (e.g. map "polystrata-dev" → "polystrata").
     #[serde(default)]

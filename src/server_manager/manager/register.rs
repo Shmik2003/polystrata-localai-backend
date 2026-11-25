@@ -53,6 +53,7 @@ fn build_config(parsed: ParsedFields, opts: &crate::backend::ModelOptions) -> su
         parsed.vision,
         parsed.ignore_batch,
         parsed.share_webui,
+        parsed.api_monitor,
         parsed.mtp_layers,
         parsed.spec_layers,
         parsed.spec_min_p,

@@ -173,6 +173,31 @@ fn build_polystrata_config_omits_reasoning_budget_tokens_when_missing() {
 }
 
 #[test]
+fn build_polystrata_config_includes_api_monitor_when_true() {
+    let mut config = server_config_defaults();
+    config.api_monitor = true;
+    let json = build_polystrata_config(&config);
+    let val = json
+        .get("api_monitor")
+        .expect("api_monitor should be present in the config JSON");
+    assert_eq!(val, true);
+}
+
+#[test]
+fn build_polystrata_config_omits_api_monitor_when_false() {
+    let mut config = server_config_defaults();
+    config.model_name = "test".to_string();
+    config.model_file = "/tmp/test.gguf".to_string();
+    config.engine = "/opt/polystrata/strata".to_string();
+    config.engine_type = "polystrata".to_string();
+    let json = build_polystrata_config(&config);
+    assert!(
+        json.get("api_monitor").is_none(),
+        "api_monitor should be omitted when false"
+    );
+}
+
+#[test]
 fn server_config_stores_existing_polystrata_url() {
     let mut config = server_config_defaults();
     config.model_name = "test".to_string();
@@ -390,6 +415,7 @@ fn parse_model_options_all_known_consumed() {
         "ignore_batch:true".to_string(),
         "share_webui:false".to_string(),
         "vision:true".to_string(),
+        "api_monitor:true".to_string(),
         "expert_profile:/tmp/expert.txt".to_string(),
         "conversation_cache_mib:8192".to_string(),
         "tail_skip:0".to_string(),
@@ -427,6 +453,7 @@ fn parse_model_options_all_known_consumed() {
     assert!(!parsed.raw_args.contains_key("port"));
     assert!(!parsed.raw_args.contains_key("host"));
     assert!(!parsed.raw_args.contains_key("vision"));
+    assert!(!parsed.raw_args.contains_key("api_monitor"));
     assert!(!parsed.raw_args.contains_key("gpu_id"));
     assert!(!parsed.raw_args.contains_key("reasoning_budget_tokens"));
     // Sampling keys are known fields now — must not leak into raw_args.
@@ -472,6 +499,27 @@ fn parse_model_options_reasoning_budget_tokens_default_zero() {
     let entries = vec!["port:8080".to_string()];
     let parsed = parse_model_options(&entries).unwrap();
     assert_eq!(parsed.reasoning_budget_tokens.0, 0);
+}
+
+#[test]
+fn parse_model_options_api_monitor_true() {
+    let entries = vec!["api_monitor:true".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+    assert!(parsed.api_monitor.0);
+}
+
+#[test]
+fn parse_model_options_api_monitor_false() {
+    let entries = vec!["api_monitor:false".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+    assert!(!parsed.api_monitor.0);
+}
+
+#[test]
+fn parse_model_options_api_monitor_default_false() {
+    let entries = vec!["port:8080".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+    assert!(!parsed.api_monitor.0);
 }
 
 #[test]

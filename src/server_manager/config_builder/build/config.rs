@@ -100,6 +100,12 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
     config_json.insert("cuda".to_string(), serde_json::json!(config.cuda_version));
     config_json.insert("sampling".to_string(), sampling);
 
+    // #142: api_monitor — keep the last 100 requests' prompts and answers in memory for /api-monitor.
+    // Only included when true; the Python server checks cfg.get("api_monitor") is True.
+    if config.api_monitor {
+        config_json.insert("api_monitor".to_string(), serde_json::json!(true));
+    }
+
     // #123: reasoning_budget_tokens as a model-level default.
     // When present in options (positive integer), included in the config
     // so the PolyStrata server applies it to every request.
