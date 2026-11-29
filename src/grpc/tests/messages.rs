@@ -1,5 +1,4 @@
 use super::*;
-use genai::chat::ContentPart;
 
 // ============================================================================
 // genai chat messages building
