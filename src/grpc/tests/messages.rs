@@ -122,6 +122,16 @@ fn build_chat_messages_assistant_with_tool_calls() {
     let messages = build_chat_messages(&opts, "test-model");
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+    // Verify tool calls were actually parsed (not just ignored)
+    let parts = messages[0].content.parts();
+    assert_eq!(parts.len(), 1);
+    match &parts[0] {
+        genai::chat::ContentPart::ToolCall(tc) => {
+            assert_eq!(tc.call_id, "call_abc");
+            assert_eq!(tc.fn_name, "browser_exec");
+        }
+        other => panic!("Expected ToolCall part, got {:?}", other),
+    }
 }
 
 #[test]
