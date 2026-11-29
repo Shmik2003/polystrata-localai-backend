@@ -1,4 +1,5 @@
 use super::*;
+use genai::chat::{ContentPart, ToolCall};
 
 // ============================================================================
 // genai chat messages building
@@ -91,6 +92,104 @@ fn build_chat_messages_role_assistant() {
             backend::Message {
                 role: "assistant".to_string(),
                 content: "Hi there".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
+
+// ============================================================================
+// Tool calls and reasoning content handling
+// ============================================================================
+
+#[test]
+fn build_chat_messages_assistant_with_tool_calls() {
+    let tool_calls_json = r#"[{"id": "call_abc", "type": "function", "function": {"name": "browser_exec", "arguments": "{\"url\": \"http://example.com\"}"}}]"#;
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "".to_string(),
+                tool_calls: tool_calls_json.to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
+
+#[test]
+fn build_chat_messages_assistant_with_reasoning_content() {
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "Final answer".to_string(),
+                reasoning_content: "Let me think about this...".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
+
+#[test]
+fn build_chat_messages_tool_with_name_and_id() {
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "tool".to_string(),
+                content: "{\"status\": \"ok\"}".to_string(),
+                name: "browser_exec".to_string(),
+                tool_call_id: "call_abc".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Tool);
+}
+
+#[test]
+fn build_chat_messages_assistant_with_tool_calls_and_reasoning() {
+    let tool_calls_json = r#"[{"id": "call_xyz", "type": "function", "function": {"name": "browser_exec", "arguments": "{}"}}]"#;
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "".to_string(),
+                tool_calls: tool_calls_json.to_string(),
+                reasoning_content: "I need to open a browser".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
+
+#[test]
+fn build_chat_messages_assistant_tool_calls_parse_invalid_json() {
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "Some text".to_string(),
+                tool_calls: "not valid json".to_string(),
                 ..Default::default()
             },
         ],

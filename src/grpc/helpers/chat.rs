@@ -1,6 +1,6 @@
 //! Chat request and options builders for gRPC predictions.
 
-use genai::chat::{ChatMessage, ChatOptions, ChatRequest};
+use genai::chat::{ChatMessage, ChatOptions, ChatRequest, ToolCall};
 use serde_json::{Map, Value};
 
 use crate::backend;
@@ -157,7 +157,53 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
     match msg.role.as_str() {
         "system" => ChatMessage::system(&msg.content),
         "user" => ChatMessage::user(&msg.content),
-        "assistant" => ChatMessage::assistant(&msg.content),
+        "assistant" => {
+            // Parse tool_calls first (if present)
+            let genai_tool_calls: Option<Vec<ToolCall>> = if !msg.tool_calls.is_empty() {
+                serde_json::from_str::<Vec<serde_json::Value>>(&msg.tool_calls)
+                    .ok()
+                    .map(|arr| {
+                        arr.into_iter()
+                            .filter_map(|tc| {
+                                // OpenAI format: { "id": "...", "type": "function", "function": { "name": "...", "arguments": "..." } }
+                                let call_id = tc.get("id")?.as_str()?.to_string();
+                                let fn_name = tc
+                                    .get("function")?
+                                    .get("name")?
+                                    .as_str()?
+                                    .to_string();
+                                let fn_arguments = tc
+                                    .get("function")?
+                                    .get("arguments")?
+                                    .as_str()?
+                                    .to_string();
+                                Some(ToolCall {
+                                    call_id,
+                                    fn_name,
+                                    fn_arguments: serde_json::Value::String(fn_arguments),
+                                    thought_signatures: vec![].into(),
+                                })
+                            })
+                            .collect()
+                    })
+            } else {
+                None
+            };
+
+            // Build the assistant message: tool_calls take precedence over content
+            let mut message = if let Some(tcs) = genai_tool_calls {
+                ChatMessage::from(tcs)
+            } else {
+                ChatMessage::assistant(&msg.content)
+            };
+
+            // Attach reasoning content if present (works with both plain assistant and tool-call messages)
+            if !msg.reasoning_content.is_empty() {
+                message = message.with_reasoning_content(Some(msg.reasoning_content.clone()));
+            }
+
+            message
+        }
         "tool" => ChatMessage::tool(&msg.content),
         // Empty string or unknown role: default to user
         _ => ChatMessage::user(&msg.content),
