@@ -81,7 +81,6 @@ async fn main() {
     let health_monitor = HealthMonitor::new(shared_manager);
 
     let health_client = reqwest::Client::builder()
-        .http1_only()
         .timeout(std::time::Duration::from_secs(health_check_timeout))
         .connect_timeout(std::time::Duration::from_secs(health_check_timeout))
         .build()

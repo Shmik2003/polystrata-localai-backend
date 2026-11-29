@@ -34,13 +34,6 @@ impl PolyStrataGenAIClient {
     pub fn new(base_url: String) -> Self {
         let api_base = format!("{base_url}/v1/");
         debug!(api_base = &api_base, "creating GenAI client");
-
-        let reqwest_client = reqwest::Client::builder()
-            .http1_only()
-            .timeout(std::time::Duration::from_secs(300))
-            .build()
-            .expect("failed to build reqwest client");
-
         let genai_client = GenAIClient::builder()
             .with_adapter_kind(AdapterKind::OpenAI)
             .append_provider_config(
@@ -50,9 +43,13 @@ impl PolyStrataGenAIClient {
                     genai::resolver::AuthData::from_single(""),
                 ),
             )
-            .with_reqwest(reqwest_client.clone())
             .build()
             .expect("failed to build genai client");
+
+        let reqwest_client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(300))
+            .build()
+            .expect("failed to build HTTP client");
 
         Self {
             genai_client,
@@ -66,12 +63,6 @@ impl PolyStrataGenAIClient {
     pub fn with_base_url(&self, base_url: String) -> Self {
         let api_base = format!("{base_url}/v1");
 
-        let reqwest_client = reqwest::Client::builder()
-            .http1_only()
-            .timeout(std::time::Duration::from_secs(300))
-            .build()
-            .expect("failed to build reqwest client");
-
         let genai_client = GenAIClient::builder()
             .with_adapter_kind(AdapterKind::OpenAI)
             .append_provider_config(
@@ -81,13 +72,12 @@ impl PolyStrataGenAIClient {
                     genai::resolver::AuthData::from_single(""),
                 ),
             )
-            .with_reqwest(reqwest_client.clone())
             .build()
             .expect("failed to build genai client");
 
         Self {
             genai_client,
-            reqwest_client,
+            reqwest_client: self.reqwest_client.clone(),
             base_url,
         }
     }

@@ -31,7 +31,6 @@ pub(super) async fn create_connected(
     }));
 
     let health_client = reqwest::Client::builder()
-        .http1_only()
         .timeout(std::time::Duration::from_secs(5))
         .build()
         .map_err(|e| BridgeError::HealthCheck(format!("Failed to build health client: {e}")))?;
@@ -52,7 +51,6 @@ pub(super) async fn create_connected(
                 let health_url_clone = health_url.clone();
                 tokio::spawn(async move {
                     let client = reqwest::Client::builder()
-                        .http1_only()
                         .timeout(std::time::Duration::from_secs(3))
                         .build()
                         .expect("health check client");
