@@ -152,13 +152,25 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     options
 }
 
+/// Map a proto Message to a genai ChatMessage based on its role field.
+fn message_to_genai(msg: &backend::Message) -> ChatMessage {
+    match msg.role.as_str() {
+        "system" => ChatMessage::system(&msg.content),
+        "user" => ChatMessage::user(&msg.content),
+        "assistant" => ChatMessage::assistant(&msg.content),
+        "tool" => ChatMessage::tool(&msg.content),
+        // Empty string or unknown role: default to user
+        _ => ChatMessage::user(&msg.content),
+    }
+}
+
 /// Build chat messages from `PredictOptions`.
 #[must_use]
 pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
     if !opts.messages.is_empty() {
         opts.messages
             .iter()
-            .map(|m| ChatMessage::user(&m.content))
+            .map(message_to_genai)
             .collect()
     } else if !opts.prompt.is_empty() {
         vec![ChatMessage::user(&opts.prompt)]
