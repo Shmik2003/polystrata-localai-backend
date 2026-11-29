@@ -39,11 +39,12 @@ async fn handle_chunk(
         ..Default::default()
     };
     if tx.send(Ok(reply)).await.is_err() {
+        tracing::warn!("Failed to send content reply — client disconnected");
         return EventResult::Done;
     }
     *chunk_count += 1;
     if (*chunk_count).is_multiple_of(100) {
-        tracing::debug!(chunk_count, "genai stream progress (100 chunks)");
+        tracing::info!(chunk_count, "genai stream progress (100 chunks)");
     }
     EventResult::Reply(backend::Reply::default())
 }
@@ -62,12 +63,18 @@ async fn handle_tool_call_chunk(
 ) -> EventResult {
     let name = if fn_name.is_empty() { None } else { Some(fn_name.to_string()) };
     let index = tracker.get_or_create_index(tc_id);
-    tracing::debug!(
+    let name_display = name.clone().unwrap_or_default();
+    // Log with full detail for debugging tool call flow
+    tracing::info!(
+        stream_event = "tool_call_chunk",
         index = %index,
         tc_id = %tc_id,
-        tc_name = name.clone().unwrap_or_default(),
-        args = %args,
-        "Tool call from genai stream"
+        tc_name = %name_display,
+        fn_name_is_empty = fn_name.is_empty(),
+        args_len = args.len(),
+        args_trunc = %trunc_str(args, 200),
+        chunk_count = *chunk_count,
+        "Tool call chunk from genai stream"
     );
     let reply = backend::Reply {
         tokens: 1,
@@ -86,11 +93,20 @@ async fn handle_tool_call_chunk(
         ..Default::default()
     };
     if tx.send(Ok(reply)).await.is_err() {
+        tracing::warn!(tc_id = %tc_id, "Failed to send tool call reply — client disconnected");
         return EventResult::Done;
     }
     *chunk_count += 1;
-    tracing::debug!(args, "successfully sent reply with tool call");
     EventResult::Reply(backend::Reply::default())
+}
+
+/// Truncate a string for logging, appending "..." if truncated.
+fn trunc_str(s: &str, max_len: usize) -> String {
+    if s.len() <= max_len {
+        s.to_string()
+    } else {
+        format!("{}...", &s[..max_len])
+    }
 }
 
 /// Process a reasoning chunk event.
@@ -114,10 +130,10 @@ async fn handle_reasoning_chunk(
         ..Default::default()
     };
     if tx.send(Ok(reply)).await.is_err() {
+        tracing::warn!("Failed to send reasoning reply — client disconnected");
         return EventResult::Done;
     }
     *chunk_count += 1;
-    tracing::debug!(args = content, "successfully sent reply with reasoning");
     EventResult::Reply(backend::Reply::default())
 }
 
@@ -132,6 +148,39 @@ pub(super) async fn process_event(
     metrics: std::sync::Arc<tokio::sync::Mutex<crate::metrics::MetricsCollector>>,
 ) -> EventResult {
     let token_generation_ms = start.elapsed().as_secs_f64() * 1000.0 - prompt_processing_ms;
+
+    match &event {
+        ChatStreamEvent::Start => {
+            tracing::info!(stream_event = "start", "Genai stream started");
+        }
+        ChatStreamEvent::End(_) => {
+            tracing::info!(
+                stream_event = "end",
+                chunk_count = *chunk_count,
+                elapsed_ms = start.elapsed().as_secs_f64() * 1000.0,
+                tool_calls_tracked = tracker.debug_snapshot(),
+                "Genai stream end event"
+            );
+        }
+        ChatStreamEvent::ToolCallChunk(tc) => {
+            // Log at debug level here; handle_tool_call_chunk logs the same at info level
+            // with full details (index, args, fn_name_is_empty).
+            tracing::debug!(
+                stream_event = "tool_call_chunk_received",
+                tc_id = %tc.tool_call.call_id,
+                tc_name = %tc.tool_call.fn_name,
+                tc_args_len = tc.tool_call.fn_arguments.to_string().len(),
+                chunk_count = *chunk_count,
+                "ToolCallChunk event received from genai"
+            );
+        }
+        ChatStreamEvent::Chunk(_)
+        | ChatStreamEvent::ReasoningChunk(_)
+        | ChatStreamEvent::ThoughtSignatureChunk(_)
+        | ChatStreamEvent::Heartbeat => {
+            // No per-chunk logging; handler functions and progress log handle this.
+        }
+    }
 
     match event {
         ChatStreamEvent::Chunk(chunk) => {

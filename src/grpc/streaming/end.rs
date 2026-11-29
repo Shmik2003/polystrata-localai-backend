@@ -77,7 +77,7 @@ pub(super) async fn handle_end(
 
     // Send final Reply with usage statistics.
     let reply = backend::Reply {
-        tokens: completion_tokens.min(i32::MAX as u32) as i32,
+        tokens: completion_tokens.min(u32::MAX) as i32,
         prompt_tokens: prompt_tokens.min(i32::MAX as u32) as i32,
         timing_prompt_processing: prompt_processing_ms,
         timing_token_generation: token_generation_ms,
@@ -86,11 +86,20 @@ pub(super) async fn handle_end(
     };
 
     if tx.send(Ok(reply)).await.is_err() {
-        tracing::info!("streaming end: client disconnected, dropped final stats reply");
+        tracing::warn!(
+            stream_event = "final_reply_failed",
+            total_chunks = chunk_count + 1,
+            completion_tokens,
+            "Client disconnected before final stats reply could be sent"
+        );
     } else {
         tracing::info!(
+            stream_event = "streaming_completed",
             total_chunks = chunk_count + 1,
-            "streaming completed with usage stats"
+            prompt_tokens,
+            completion_tokens,
+            tps,
+            "Streaming completed with usage stats"
         );
     }
     EventResult::Done

@@ -52,4 +52,15 @@ impl ToolCallIndexTracker {
                 })
         }
     }
+
+    /// Returns a debug snapshot of the current tracker state.
+    /// Used for logging at stream end to understand what tool calls were seen.
+    pub fn debug_snapshot(&self) -> String {
+        format!(
+            "tracked={} next_index={} map_keys={}",
+            self.index_map.len(),
+            self.next_index,
+            self.index_map.keys().map(|k| k.as_str()).collect::<Vec<_>>().join(",")
+        )
+    }
 }

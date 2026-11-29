@@ -58,17 +58,36 @@ pub(crate) async fn predict_stream_impl(
     let (tx, rx) = mpsc::channel(SSE_CHANNEL_SIZE);
     let tx_guard = tx.clone();
     let metrics_clone = service.metrics.clone();
+    // Parse tools once to get count for logging (tools field is a JSON string in proto).
+    let tool_count = if opts.tools.is_empty() {
+        0usize
+    } else {
+        match serde_json::from_str::<serde_json::Value>(&opts.tools) {
+            Ok(serde_json::Value::Array(arr)) => arr.len(),
+            _ => 0,
+        }
+    };
     tokio::spawn(async move {
         let prompt_processing_ms = start.elapsed().as_secs_f64() * 1000.0;
         let mut chunk_count = 0u32;
         let mut tracker = ToolCallIndexTracker::new();
         let chat_req = build_chat_request(&opts, true, &opts.model_identity);
         let options = build_chat_options(&opts);
+        tracing::info!(
+            stream_event = "prediction_start",
+            model = %opts.model_identity,
+            tool_count,
+            prompt_processing_ms,
+            "Streaming prediction started"
+        );
         let mut stream_rx = match http_client
             .exec_chat_stream(&opts.model_identity, chat_req, Some(&options))
             .await
         {
-            Ok(rx) => rx,
+            Ok(rx) => {
+                tracing::info!(stream_event = "genai_stream_opened", "GenAI HTTP stream opened");
+                rx
+            }
             Err(e) => {
                 tracing::error!(error = %e, "genai HTTP request failed");
                 let _ = tx_guard
@@ -82,26 +101,46 @@ pub(crate) async fn predict_stream_impl(
             let delta_result = if let Some(rx) = &mut state_rx { tokio::select! {
                 _ = rx.changed() => {
                     if matches!(*rx.borrow(), ServerState::Crashed { .. }) {
-                        tracing::warn!("Engine crashed during streaming. Cancelling stream.");
+                        tracing::warn!(
+                            stream_event = "engine_crashed",
+                            total_chunks = chunk_count,
+                            tool_calls_tracked = tracker.debug_snapshot(),
+                            "Engine crashed during streaming. Cancelling stream."
+                        );
                         break;
                     }
                     continue;
                 }
                 delta = stream_rx.recv() => delta,
                 () = tx_guard.closed() => {
-                    tracing::info!(total_chunks = chunk_count, "genai stream cancelled by client");
+                    tracing::info!(
+                        stream_event = "client_disconnected",
+                        total_chunks = chunk_count,
+                        tool_calls_tracked = tracker.debug_snapshot(),
+                        "Client disconnected, cancelling genai stream"
+                    );
                     break;
                 }
             } } else { tokio::select! {
                 delta = stream_rx.recv() => delta,
                 () = tx_guard.closed() => {
-                    tracing::info!(total_chunks = chunk_count, "genai stream cancelled by client");
+                    tracing::info!(
+                        stream_event = "client_disconnected",
+                        total_chunks = chunk_count,
+                        tool_calls_tracked = tracker.debug_snapshot(),
+                        "Client disconnected, cancelling genai stream"
+                    );
                     break;
                 }
             } };
 
             let Some(delta) = delta_result else {
-                tracing::info!(total_chunks = chunk_count, "genai stream completed");
+                tracing::info!(
+                    stream_event = "stream_completed",
+                    total_chunks = chunk_count,
+                    tool_calls_tracked = tracker.debug_snapshot(),
+                    "GenAI stream completed (no more events)"
+                );
                 break;
             };
 
@@ -120,7 +159,13 @@ pub(crate) async fn predict_stream_impl(
                     }
                 }
                 Err(e) => {
-                    tracing::error!(error = %e, chunk_count, "genai stream chunk error");
+                    tracing::error!(
+                        stream_event = "stream_chunk_error",
+                        error = %e,
+                        chunk_count,
+                        tool_calls_tracked = tracker.debug_snapshot(),
+                        "Genai stream chunk error"
+                    );
                     let _ = tx_guard
                         .send(Err(Status::internal(format!("Stream error: {e}"))))
                         .await;
