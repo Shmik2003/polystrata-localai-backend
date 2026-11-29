@@ -214,10 +214,25 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
 #[must_use]
 pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
     if !opts.messages.is_empty() {
-        opts.messages
+        let messages: Vec<ChatMessage> = opts.messages
             .iter()
             .map(message_to_genai)
-            .collect()
+            .collect();
+
+        let role_counts: std::collections::HashMap<String, usize> = messages.iter()
+            .fold(std::collections::HashMap::new(), |mut counts, m| {
+                let role = format!("{:?}", m.role);
+                *counts.entry(role).or_insert(0) += 1;
+                counts
+            });
+
+        tracing::debug!(
+            message_count = messages.len(),
+            role_distribution = ?role_counts,
+            "Chat messages built from PredictOptions"
+        );
+
+        messages
     } else if !opts.prompt.is_empty() {
         vec![ChatMessage::user(&opts.prompt)]
     } else {
