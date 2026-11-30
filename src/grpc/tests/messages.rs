@@ -349,3 +349,85 @@ fn build_chat_messages_tool_calls_arguments_not_double_escaped() {
         other => panic!("Expected ToolCall part, got {:?}", other),
     }
 }
+
+// ============================================================================
+// Edge case tests for tool call arguments handling
+// ============================================================================
+
+#[test]
+fn build_chat_messages_tool_calls_empty_arguments() {
+    let tool_calls_json = r#"[{
+        "id": "call_1",
+        "type": "function",
+        "function": {
+            "name": "echo",
+            "arguments": ""
+        }
+    }]"#;
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "".to_string(),
+                tool_calls: tool_calls_json.to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
+
+#[test]
+fn build_chat_messages_tool_calls_non_json_arguments() {
+    let tool_calls_json = r#"[{
+        "id": "call_2",
+        "type": "function",
+        "function": {
+            "name": "echo",
+            "arguments": "just a plain string"
+        }
+    }]"#;
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "".to_string(),
+                tool_calls: tool_calls_json.to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
+
+#[test]
+fn build_chat_messages_tool_calls_nested_json_arguments() {
+    let tool_calls_json = r#"[{
+        "id": "call_3",
+        "type": "function",
+        "function": {
+            "name": "complex_tool",
+            "arguments": "{\"revision\":1,\"changes\":[{\"title\":\"test\",\"summary\":\"summary text\",\"status\":\"open\"}]}"
+        }
+    }]"#;
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "".to_string(),
+                tool_calls: tool_calls_json.to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+}
