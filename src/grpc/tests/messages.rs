@@ -288,3 +288,64 @@ fn build_chat_messages_mixed_roles() {
     assert_eq!(messages[1].role, genai::chat::ChatRole::User);
     assert_eq!(messages[2].role, genai::chat::ChatRole::Assistant);
 }
+
+// ============================================================================
+// Tool call arguments double-escaping bug fix
+// ============================================================================
+
+#[test]
+fn build_chat_messages_tool_calls_arguments_not_double_escaped() {
+    // Simulates what LocalAI sends: arguments is a JSON-encoded string
+    let tool_calls_json = r#"[{
+        "id": "call_0_d24",
+        "type": "function",
+        "function": {
+            "name": "tool_describe",
+            "arguments": "{\"names\":[\"mcp__ekko_studio_interaction__ekko_studio_list_session_tasks\",\"mcp__ekko_studio_interaction__ekko_studio_update_session_tasks\"]}"
+        }
+    }]"#;
+    let opts = backend::PredictOptions {
+        messages: vec![
+            backend::Message {
+                role: "assistant".to_string(),
+                content: "".to_string(),
+                tool_calls: tool_calls_json.to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let messages = build_chat_messages(&opts, "test-model");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, genai::chat::ChatRole::Assistant);
+
+    // Verify the tool call arguments are NOT double-escaped:
+    // After fix, fn_arguments should be parsed as a JSON Object (not wrapped in Value::String).
+    let parts = messages[0].content.parts();
+    assert_eq!(parts.len(), 1);
+    match &parts[0] {
+        genai::chat::ContentPart::ToolCall(tc) => {
+            assert_eq!(tc.call_id, "call_0_d24");
+            assert_eq!(tc.fn_name, "tool_describe");
+            if let serde_json::Value::Object(obj) = &tc.fn_arguments {
+                assert!(obj.contains_key("names"), "Arguments should contain 'names' key");
+                if let Some(names) = obj.get("names") {
+                    if let serde_json::Value::Array(arr) = names {
+                        assert_eq!(arr.len(), 2);
+                        assert_eq!(arr[0].as_str().unwrap(), "mcp__ekko_studio_interaction__ekko_studio_list_session_tasks");
+                    } else {
+                        panic!("Expected 'names' to be an array, got {:?}", names);
+                    }
+                } else {
+                    panic!("Expected 'names' key in arguments object");
+                }
+            } else {
+                panic!(
+                    "Expected fn_arguments to be Value::Object (parsed JSON), got {:?}. Double-escaping bug!",
+                    tc.fn_arguments
+                );
+            }
+        }
+        other => panic!("Expected ToolCall part, got {:?}", other),
+    }
+}

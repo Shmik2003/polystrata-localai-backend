@@ -180,7 +180,7 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
                                 Some(ToolCall {
                                     call_id,
                                     fn_name,
-                                    fn_arguments: serde_json::Value::String(fn_arguments),
+                                    fn_arguments: serde_json::from_str::<serde_json::Value>(&fn_arguments).unwrap_or(serde_json::Value::String(fn_arguments)),
                                     thought_signatures: vec![].into(),
                                 })
                             })
