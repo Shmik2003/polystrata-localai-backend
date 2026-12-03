@@ -672,3 +672,280 @@ fn parse_model_options_enforce_engine_with_other_fields() {
     assert_eq!(parsed.host, "127.0.0.1");
     assert!(parsed.vision.0);
 }
+
+// === Vision config build tests ===
+
+#[test]
+fn build_vision_config_disabled_returns_false() {
+    let mut config = server_config_defaults();
+    config.vision = false;
+
+    let result = config.build_vision_config();
+    assert_eq!(result, serde_json::json!(false));
+}
+
+#[test]
+fn build_vision_config_enabled_produces_object() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.engine = "/opt/polystrata/engine/strata".to_string();
+    config.model_file = "/models/model.gguf".to_string();
+
+    let result = config.build_vision_config();
+
+    assert!(result.is_object());
+    let v = result.as_object().unwrap();
+    assert_eq!(v["exe"], "/opt/polystrata/engine/strata-vision"); // auto-resolved from engine dir
+    assert_eq!(v["mmproj"], "/models/mmproj-F16.gguf"); // auto-resolved from model dir parent
+    assert_eq!(v["model"], "/models/model.gguf"); // defaults to model_file
+    assert_eq!(v["gpu"], serde_json::json!(true)); // default gpu
+    assert_eq!(v["max_tokens"], 256); // default max_tokens
+}
+
+#[test]
+fn build_vision_config_custom_paths() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.engine = "/opt/polystrata/engine/strata".to_string();
+    config.model_file = "/models/model.gguf".to_string();
+    config.vision_exe = Some("/custom/bin/strata-vision-custom".to_string());
+    config.vision_mmproj = Some("/custom/mmproj-BF16.gguf".to_string());
+    config.vision_model = Some("/custom/vision-model.gguf".to_string());
+
+    let result = config.build_vision_config();
+
+    assert_eq!(result["exe"], "/custom/bin/strata-vision-custom");
+    assert_eq!(result["mmproj"], "/custom/mmproj-BF16.gguf");
+    assert_eq!(result["model"], "/custom/vision-model.gguf");
+}
+
+#[test]
+fn build_vision_config_cpu_mode_includes_threads() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.vision_gpu = Some(false);
+
+    let result = config.build_vision_config();
+
+    assert!(result.is_object());
+    assert_eq!(result["gpu"], false);
+    assert!(result.get("threads").is_some(), "threads must be present in CPU mode");
+}
+
+#[test]
+fn build_vision_config_gpu_mode_omits_threads() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.vision_gpu = Some(true);
+
+    let result = config.build_vision_config();
+
+    assert!(result.is_object());
+    assert_eq!(result["gpu"], true);
+    assert!(result.get("threads").is_none(), "threads must not be present in GPU mode");
+}
+
+#[test]
+fn build_vision_config_custom_max_tokens() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.vision_max_tokens = Some(512);
+
+    let result = config.build_vision_config();
+
+    assert_eq!(result["max_tokens"], 512);
+}
+
+#[test]
+fn build_vision_config_custom_threads_cpu_mode() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.vision_gpu = Some(false);
+    config.vision_threads = Some(8);
+
+    let result = config.build_vision_config();
+
+    assert_eq!(result["threads"], 8);
+}
+
+#[test]
+fn build_vision_config_auto_threads_when_not_specified_cpu_mode() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.vision_gpu = Some(false);
+    // Do NOT set vision_threads — should auto-resolve
+
+    let result = config.build_vision_config();
+
+    assert!(result["threads"].is_number(), "auto threads must be a number");
+}
+
+#[test]
+fn build_vision_config_engine_no_parent_defaults_to_binary_name() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    // Engine is just a binary name with no directory component
+    config.engine = "strata".to_string();
+
+    let result = config.build_vision_config();
+
+    assert_eq!(result["exe"], "strata-vision");
+}
+
+#[test]
+fn build_vision_config_model_file_no_parent_defaults_to_filename() {
+    let mut config = server_config_defaults();
+    config.vision = true;
+    config.model_file = "model.gguf".to_string(); // no directory
+
+    let result = config.build_vision_config();
+
+    assert_eq!(result["mmproj"], "mmproj-F16.gguf");
+}
+
+// === Vision key-value field parse tests ===
+
+#[test]
+fn parse_vision_exe_key() {
+    let entries = vec!["vision:true".to_string(), "vision_exe:/custom/vision/strata-vision".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+    assert!(parsed.vision.0);
+    assert_eq!(parsed.vision_exe, Some("/custom/vision/strata-vision".to_string()));
+}
+
+#[test]
+fn parse_vision_full_config() {
+    let entries = vec![
+        "vision:true".to_string(),
+        "vision_exe:/opt/polystrata/engine/strata-vision".to_string(),
+        "vision_mmproj:/models/mmproj-F16.gguf".to_string(),
+        "vision_model:/models/model.gguf".to_string(),
+        "vision_gpu:false".to_string(),
+        "vision_max_tokens:512".to_string(),
+        "vision_threads:8".to_string(),
+    ];
+    let parsed = parse_model_options(&entries).unwrap();
+
+    assert!(parsed.vision.0);
+    assert_eq!(parsed.vision_exe, Some("/opt/polystrata/engine/strata-vision".to_string()));
+    assert_eq!(parsed.vision_mmproj, Some("/models/mmproj-F16.gguf".to_string()));
+    assert_eq!(parsed.vision_model, Some("/models/model.gguf".to_string()));
+    assert_eq!(parsed.vision_gpu, Some(false));
+    assert_eq!(parsed.vision_max_tokens, Some(512));
+    assert_eq!(parsed.vision_threads, Some(8));
+}
+
+#[test]
+fn parse_vision_defaults_when_only_flag_set() {
+    let entries = vec!["vision:true".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+
+    assert!(parsed.vision.0);
+    assert_eq!(parsed.vision_exe, None);
+    assert_eq!(parsed.vision_mmproj, None);
+    assert_eq!(parsed.vision_model, None);
+    assert_eq!(parsed.vision_gpu, None);
+    assert_eq!(parsed.vision_max_tokens, None);
+    assert_eq!(parsed.vision_threads, None);
+}
+
+#[test]
+fn parse_vision_disabled_ignores_config_keys() {
+    let entries = vec!["vision:false".to_string(), "vision_mmproj:/models/mmproj.gguf".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+
+    assert!(!parsed.vision.0);
+    // Config keys are still parsed (they live in Option fields), but the builder
+    // will not use them when vision is false — this is handled at a later layer.
+    assert_eq!(parsed.vision_mmproj, Some("/models/mmproj.gguf".to_string()));
+}
+
+#[test]
+fn parse_vision_gpu_true() {
+    let entries = vec!["vision:true".to_string(), "vision_gpu:true".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+    assert_eq!(parsed.vision_gpu, Some(true));
+}
+
+#[test]
+fn parse_vision_max_tokens_zero_means_not_set() {
+    let entries = vec!["vision:true".to_string(), "vision_max_tokens:0".to_string()];
+    let parsed = parse_model_options(&entries).unwrap();
+    // 0 is a valid Option value — the builder treats None as "use default"
+    assert_eq!(parsed.vision_max_tokens, Some(0));
+}
+
+#[test]
+fn parse_vision_partial_config() {
+    let entries = vec![
+        "vision:true".to_string(),
+        "vision_exe:/custom/strata-vision".to_string(),
+        "vision_gpu:false".to_string(),
+        "vision_threads:4".to_string(),
+    ];
+    let parsed = parse_model_options(&entries).unwrap();
+
+    assert_eq!(parsed.vision_exe, Some("/custom/strata-vision".to_string()));
+    assert_eq!(parsed.vision_mmproj, None);
+    assert_eq!(parsed.vision_model, None);
+    assert_eq!(parsed.vision_gpu, Some(false));
+    assert_eq!(parsed.vision_max_tokens, None);
+    assert_eq!(parsed.vision_threads, Some(4));
+}
+
+#[test]
+fn parse_vision_keys_not_in_raw_args() {
+    // Verify that all vision_* keys are consumed by serde and NOT present in raw_args.
+    let entries = vec![
+        "vision:true".to_string(),
+        "vision_exe:/custom/bin/strata-vision".to_string(),
+        "vision_mmproj:/models/mmproj.gguf".to_string(),
+        "vision_model:/models/model.gguf".to_string(),
+        "vision_gpu:false".to_string(),
+        "vision_max_tokens:512".to_string(),
+        "vision_threads:4".to_string(),
+    ];
+    let parsed = parse_model_options(&entries).unwrap();
+
+    assert!(parsed.vision.0);
+    for key in [
+        "vision_exe", "vision_mmproj", "vision_model",
+        "vision_gpu", "vision_max_tokens", "vision_threads",
+    ] {
+        assert!(
+            !parsed.raw_args.contains_key(key),
+            "{key} should be consumed as a known field, not leaked into raw_args"
+        );
+    }
+}
+
+#[test]
+fn parse_model_options_all_known_consumed_with_vision_fields() {
+    // Verify that all known field names (including new vision_* fields) are NOT present in raw_args.
+    let entries = vec![
+        "port:8080".to_string(),
+        "host:127.0.0.1".to_string(),
+        "ready_timeout_secs:300".to_string(),
+        "ignore_batch:true".to_string(),
+        "share_webui:false".to_string(),
+        "vision:true".to_string(),
+        "vision_exe:/custom/bin/vision".to_string(),
+        "vision_mmproj:/models/mmproj.gguf".to_string(),
+        "vision_model:/models/model.gguf".to_string(),
+        "vision_gpu:false".to_string(),
+        "vision_max_tokens:512".to_string(),
+        "vision_threads:4".to_string(),
+    ];
+    let parsed = parse_model_options(&entries).unwrap();
+
+    // raw_args should be empty (all keys are known)
+    assert!(parsed.raw_args.is_empty());
+
+    // Verify vision_* keys are NOT in raw_args
+    for key in [
+        "vision_exe", "vision_mmproj", "vision_model",
+        "vision_gpu", "vision_max_tokens", "vision_threads",
+    ] {
+        assert!(!parsed.raw_args.contains_key(key));
+    }
+}

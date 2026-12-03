@@ -25,6 +25,14 @@ pub struct ServerConfig {
     pub log_path: Option<String>,
     pub cuda_version: Option<u32>,
     pub vision: bool,
+    // === Vision encoder configuration ===
+    pub vision_exe: Option<String>,
+    pub vision_mmproj: Option<String>,
+    pub vision_model: Option<String>,
+    pub vision_gpu: Option<bool>,
+    pub vision_max_tokens: Option<u32>,
+    pub vision_threads: Option<u32>,
+
     pub ignore_batch: bool,
     pub share_webui: bool,
     pub api_monitor: bool,
@@ -71,11 +79,77 @@ impl ServerConfig {
     pub fn cwd(&self) -> String {
         super::config_builder::resolve_engine_cwd(&self.engine)
     }
+
+    /// Build the vision config value for the PolyStrata JSON config.
+    ///
+    /// Returns `false` when vision is disabled (backward compatible with existing consumers),
+    /// or a full JSON object when enabled with resolved paths and defaults.
+    #[must_use]
+    pub fn build_vision_config(&self) -> serde_json::Value {
+        if !self.vision {
+            return serde_json::json!(false);
+        }
+
+        // Resolve exe: explicit > auto from engine dir > hardcoded default.
+        let exe = self.vision_exe.clone().unwrap_or_else(|| {
+            std::path::Path::new(&self.engine)
+                .parent()
+                .and_then(|p| {
+                    let s = p.to_string_lossy();
+                    if s.is_empty() { None } else { Some(format!("{s}/strata-vision")) }
+                })
+                .unwrap_or_else(|| "strata-vision".to_string())
+        });
+
+        // Resolve mmproj: explicit > auto from model dir.
+        let mmproj = self.vision_mmproj.clone().unwrap_or_else(|| {
+            std::path::Path::new(&self.model_file)
+                .parent()
+                .and_then(|p| {
+                    let s = p.to_string_lossy();
+                    if s.is_empty() { None } else { Some(format!("{s}/mmproj-F16.gguf")) }
+                })
+                .unwrap_or_else(|| "mmproj-F16.gguf".to_string())
+        });
+
+        // Resolve model: explicit > same as text model.
+        let model = self.vision_model.clone().unwrap_or_else(|| self.model_file.clone());
+
+        // GPU flag: explicit > default true.
+        let gpu = self.vision_gpu.unwrap_or(true);
+
+        // Max tokens per image: explicit > standard default.
+        let max_tokens = self.vision_max_tokens.unwrap_or(256);
+
+        // Threads: only included when in CPU mode (gpu=false).
+        let threads = if !gpu {
+            self.vision_threads.or_else(|| {
+                Some((std::thread::available_parallelism()
+                    .map(|n| n.get() / 2)
+                    .unwrap_or(4) as u32)
+                    .max(1))
+            })
+        } else {
+            None        };
+
+        // Build the JSON object. Only include "threads" when in CPU mode.
+        let mut map = serde_json::Map::new();
+        map.insert("exe".to_string(), serde_json::json!(exe));
+        map.insert("mmproj".to_string(), serde_json::json!(mmproj));
+        map.insert("model".to_string(), serde_json::json!(model));
+        map.insert("gpu".to_string(), serde_json::json!(gpu));
+        map.insert("max_tokens".to_string(), serde_json::json!(max_tokens));
+
+        if let Some(threads) = threads {
+            map.insert("threads".to_string(), serde_json::json!(threads));
+        }
+
+        serde_json::Value::Object(map)
+    }
 }
 
 impl ServerConfig {
-    #[allow(clippy::too_many_arguments)]
-    #[must_use]
+    #[allow(clippy::too_many_arguments)]    #[must_use]
     pub fn from_model_options(
         opts: &crate::backend::ModelOptions,
         port: u16,
@@ -90,6 +164,12 @@ impl ServerConfig {
         log_path: Option<String>,
         cuda_version: Option<u32>,
         vision: bool,
+        vision_exe: Option<String>,
+        vision_mmproj: Option<String>,
+        vision_model: Option<String>,
+        vision_gpu: Option<bool>,
+        vision_max_tokens: Option<u32>,
+        vision_threads: Option<u32>,
         ignore_batch: bool,
         share_webui: bool,
         api_monitor: bool,
@@ -129,8 +209,13 @@ impl ServerConfig {
             log_path,
             cuda_version,
             vision,
-            ignore_batch,
-            share_webui,
+            vision_exe,
+            vision_mmproj,
+            vision_model,
+            vision_gpu,
+            vision_max_tokens,
+            vision_threads,
+            ignore_batch,            share_webui,
             api_monitor,
             mtp_layers,
             spec_layers,

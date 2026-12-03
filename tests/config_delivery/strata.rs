@@ -109,8 +109,8 @@ fn config_delivery_strata_full_spec_compliance() {
     assert!(args.contains(&"--spec-min-p"));
     assert!(args.contains(&"0.5"));
 
-    // Verify vision is boolean true
-    assert_eq!(json["vision"], true);
+    // Verify vision is an object when enabled (backward compat: was boolean true)
+    assert!(json["vision"].is_object(), "vision must be a JSON object when enabled");
 
     // Verify display_name matches model_name
     assert_eq!(json["display_name"], "qwen3.8-flash-next");

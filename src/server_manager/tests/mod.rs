@@ -123,6 +123,12 @@ fn server_config_from_model_options_basic() {
         None,
         None,
         false,
+        None, // vision_exe
+        None, // vision_mmproj
+        None, // vision_model
+        None, // vision_gpu
+        None, // vision_max_tokens
+        None, // vision_threads
         false,
         false,
         false,
@@ -181,6 +187,12 @@ fn server_config_from_model_options_min_values() {
         None,
         None,
         false,
+        None, // vision_exe
+        None, // vision_mmproj
+        None, // vision_model
+        None, // vision_gpu
+        None, // vision_max_tokens
+        None, // vision_threads
         false,
         false,
         false,
@@ -222,6 +234,12 @@ fn server_config_from_model_options_gpu_id() {
         None,
         None,
         false,
+        None, // vision_exe
+        None, // vision_mmproj
+        None, // vision_model
+        None, // vision_gpu
+        None, // vision_max_tokens
+        None, // vision_threads
         false,
         false,
         false,
@@ -259,6 +277,12 @@ fn server_config_from_model_options_gpu_id() {
         None,
         None,
         false,
+        None, // vision_exe
+        None, // vision_mmproj
+        None, // vision_model
+        None, // vision_gpu
+        None, // vision_max_tokens
+        None, // vision_threads
         false,
         false,
         false,

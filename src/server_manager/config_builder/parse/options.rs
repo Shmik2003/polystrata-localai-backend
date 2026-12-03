@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use serde_default_utils::serde_inline_default;
 
 use super::serde::{StrAs, StrAsBool, deserialize_lib_dirs};
+// Re-export optional deserializers for use in ParsedOptions serde attributes.
+use super::serde::{deserialize_opt_bool, deserialize_opt_u32};
 
 /// Parsed options extracted from gRPC ModelOptions.Options (Vec<String> proto format).
 ///
@@ -46,6 +48,31 @@ pub struct ParsedOptions {
     pub share_webui: StrAsBool,
     #[serde_inline_default(StrAsBool(true))]
     pub vision: StrAsBool,
+
+    // === Vision encoder configuration ===
+    /// Path to strata-vision binary. Overrides auto-detection from engine directory.
+    #[serde(default)]
+    pub vision_exe: Option<String>,
+
+    /// Path to mmproj file (image embedding projector). Overrides auto-detection.
+    #[serde(default)]
+    pub vision_mmproj: Option<String>,
+
+    /// Path to GGUF model for vision encoder. Defaults to main model file.
+    #[serde(default)]
+    pub vision_model: Option<String>,
+
+    /// Run vision encoder on GPU (true) or CPU (false). Defaults true.
+    #[serde(default, deserialize_with = "deserialize_opt_bool")]
+    pub vision_gpu: Option<bool>,
+
+    /// Maximum tokens per image. Defaults 256.
+    #[serde(default, deserialize_with = "deserialize_opt_u32")]
+    pub vision_max_tokens: Option<u32>,
+
+    /// CPU threads for vision encoder (only used when gpu=false). Defaults cpu_count/2.
+    #[serde(default, deserialize_with = "deserialize_opt_u32")]
+    pub vision_threads: Option<u32>,
 
     // === API monitor ===
     /// Keep the last 100 requests' prompts and answers in memory for /api-monitor.

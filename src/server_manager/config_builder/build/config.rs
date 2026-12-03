@@ -94,7 +94,7 @@ pub fn build_polystrata_config(config: &ServerConfig) -> serde_json::Value {
     config_json.insert("fit_max_tokens".to_string(), serde_json::json!(true));
     config_json.insert("gpu".to_string(), serde_json::json!(config.gpu_id));
     config_json.insert("env".to_string(), serde_json::json!(config.env.clone()));
-    config_json.insert("vision".to_string(), serde_json::json!(config.vision));
+    config_json.insert("vision".to_string(), config.build_vision_config());
     config_json.insert("cuda".to_string(), serde_json::json!(config.cuda_version));
     config_json.insert("sampling".to_string(), sampling);
 

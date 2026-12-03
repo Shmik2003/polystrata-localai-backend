@@ -56,6 +56,15 @@ parameters:
 # Enables vision support in the PolyStrata server.
 mmproj: llama-cpp/mmproj/Qwen3.6-35B-A3B-GGUF/mmproj-F32.gguf
 
+# Vision configuration options (key:value pairs in ModelOptions.options):
+#   vision:true              — Enable vision encoder (required)
+#   vision_exe:<path>        — Path to strata-vision binary (auto from engine dir)
+#   vision_mmproj:<path>     — Path to mmproj file (auto from model dir)
+#   vision_model:<path>      — Path to GGUF model for vision (default: same as text model)
+#   vision_gpu:true|false    — Run encoder on GPU or CPU (default: true)
+#   vision_max_tokens:<n>    — Max tokens per image, default 256
+#   vision_threads:<n>       — CPU threads when gpu=false (auto: cpu_count/2)
+
 function:
   # Tool parsing is handled by the bridge's structured Reply.chat_deltas.
   # The automatic_tool_parsing_fallback setting is a no-op for this bridge

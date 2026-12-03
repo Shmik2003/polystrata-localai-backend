@@ -25,8 +25,7 @@ fn build_polystrata_config_strata_engine() {
     assert!(args.contains(&"8"));
     assert!(args.contains(&"--batch"));
     assert!(args.contains(&"512"));
-    assert_eq!(json["vision"], true);
-    assert_eq!(json["cuda"], 12);
+    assert!(json["vision"].is_object(), "vision must be a JSON object when enabled");    assert_eq!(json["cuda"], 12);
 }
 
 #[test]

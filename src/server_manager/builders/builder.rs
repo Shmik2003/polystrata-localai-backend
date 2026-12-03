@@ -59,6 +59,20 @@ impl ServerConfigBuilder {
         self
     }
 
+    /// Set an explicit path to the strata-vision binary.
+    #[must_use]
+    pub fn vision_exe(mut self, exe: impl Into<String>) -> Self {
+        self.config.vision_exe = Some(exe.into());
+        self
+    }
+
+    /// Set an explicit path to the mmproj file.
+    #[must_use]
+    pub fn vision_mmproj(mut self, mmproj: impl Into<String>) -> Self {
+        self.config.vision_mmproj = Some(mmproj.into());
+        self
+    }
+
     /// Override the expert profile path.
     #[must_use]
     pub fn expert_profile(mut self, expert_profile: impl Into<String>) -> Self {

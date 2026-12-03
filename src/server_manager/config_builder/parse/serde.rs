@@ -118,3 +118,34 @@ impl<'de> serde::Deserialize<'de> for StrAsBool {
         deserializer.deserialize_str(BoolVisitor)
     }
 }
+
+/// Optional boolean deserializer: parses `"true"`/`"1"` as `Some(true)`,
+/// `"false"`/`"0"` as `Some(false)`, empty or unparseable as `None`.
+pub fn deserialize_opt_bool<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    if s.is_empty() {
+        return Ok(None);
+    }
+    match s.to_lowercase().as_str() {
+        "true" | "1" => Ok(Some(true)),
+        "false" | "0" => Ok(Some(false)),
+        _ => Ok(None), // unparseable → treat as not set (None)
+    }
+}
+
+/// Optional u32 deserializer: parses a string as `u32`, empty or unparseable as `None`.
+pub fn deserialize_opt_u32<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    if s.is_empty() {
+        return Ok(None);
+    }
+    s.parse::<u32>()
+        .map(Some)
+        .map_err(serde::de::Error::custom)
+}

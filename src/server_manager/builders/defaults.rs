@@ -32,6 +32,13 @@ pub fn server_config_defaults() -> ServerConfig {
         log_path: None,
         cuda_version: None,
         vision: false,
+        // === Vision encoder configuration ===
+        vision_exe: None,
+        vision_mmproj: None,
+        vision_model: None,
+        vision_gpu: None,
+        vision_max_tokens: None,
+        vision_threads: None,
         ignore_batch: false,
         share_webui: false,
         api_monitor: false,
