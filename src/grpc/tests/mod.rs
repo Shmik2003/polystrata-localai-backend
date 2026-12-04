@@ -4,6 +4,7 @@ use crate::backend;
 use crate::backend::backend_server::Backend;
 use crate::genai_client::PolyStrataGenAIClient;
 use crate::grpc::helpers::{build_chat_options, build_chat_request, build_chat_messages};
+use crate::grpc::helpers::round_f32_to_2dp;
 use crate::server_manager::ServerManager;
 
 mod extra_body_advanced;

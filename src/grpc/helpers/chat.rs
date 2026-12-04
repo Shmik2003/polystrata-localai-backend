@@ -5,6 +5,16 @@ use serde_json::{Map, Value};
 
 use crate::backend;
 
+/// Round an f32 value to 2 decimal places and widen to f64.
+///
+/// Eliminates IEEE 754 single-precision artifacts that leak through
+/// `f64::from(f32)` conversion (e.g., 0.95_f32 → 0.9499998... → f64).
+/// Works correctly for negative values (preserves sign) and zero.
+#[inline]
+pub(crate) fn round_f32_to_2dp(v: f32) -> f64 {
+    ((v as f64) * 100.0).round() / 100.0
+}
+
 /// Build a `ChatRequest` from `PredictOptions`.
 ///
 /// Zero-valued parameters (0.0 for floats, 0 for ints) are treated as "not set"
@@ -49,10 +59,10 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     let mut options = ChatOptions::default();
 
     if opts.temperature > 0.0 {
-        options = options.with_temperature(f64::from(opts.temperature));
+        options = options.with_temperature(round_f32_to_2dp(opts.temperature));
     }
     if opts.top_p > 0.0 {
-        options = options.with_top_p(f64::from(opts.top_p));
+        options = options.with_top_p(round_f32_to_2dp(opts.top_p));
     }
     if opts.tokens > 0 {
         options = options.with_max_tokens(opts.tokens.max(0) as u32);
@@ -86,14 +96,14 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
 
     // min_p (0 < F ≤ 1)
     if opts.min_p > 0.0 && opts.min_p <= 1.0 {
-        extra_body.insert("min_p".into(), serde_json::json!(f64::from(opts.min_p)));
+        extra_body.insert("min_p".into(), serde_json::json!(round_f32_to_2dp(opts.min_p)));
     }
 
     // repetition_penalty (Penalty field, F ≠ 1.0)
     if opts.penalty > 0.0 && (opts.penalty - 1.0).abs() > f32::EPSILON {
         extra_body.insert(
             "repetition_penalty".into(),
-            serde_json::json!(f64::from(opts.penalty)),
+            serde_json::json!(round_f32_to_2dp(opts.penalty)),
         );
     }
 
@@ -101,7 +111,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     if opts.frequency_penalty != 0.0 {
         extra_body.insert(
             "frequency_penalty".into(),
-            serde_json::json!(f64::from(opts.frequency_penalty)),
+            serde_json::json!(round_f32_to_2dp(opts.frequency_penalty)),
         );
     }
 
@@ -109,7 +119,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
     if opts.presence_penalty != 0.0 {
         extra_body.insert(
             "presence_penalty".into(),
-            serde_json::json!(f64::from(opts.presence_penalty)),
+            serde_json::json!(round_f32_to_2dp(opts.presence_penalty)),
         );
     }
 

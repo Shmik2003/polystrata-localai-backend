@@ -96,12 +96,7 @@ fn build_chat_options_extra_body_frequency_penalty_included() {
     let options = build_chat_options(&opts);
     assert!(options.extra_body.is_some());
     let extra = options.extra_body.as_ref().unwrap();
-    let value = extra.get("frequency_penalty").unwrap().as_f64().unwrap();
-    let expected = f64::from(-0.3_f32);
-    assert!(
-        (value - expected).abs() < f64::EPSILON,
-        "frequency_penalty should be {expected}, got {value}"
-    );
+    assert_eq!(extra.get("frequency_penalty"), Some(&serde_json::json!(-0.3)));
 }
 
 #[test]

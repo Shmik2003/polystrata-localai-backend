@@ -149,3 +149,60 @@ fn build_chat_options_empty_model_identity_no_cache_key() {
         "empty model_identity should not set prompt_cache_key"
     );
 }
+
+// ============================================================================
+// IEEE 754 f32 → f64 rounding fix (round_f32_to_2dp)
+// ============================================================================
+
+#[test]
+fn round_f32_to_2dp_returns_exact_values() {
+    // Verify the helper produces exact decimal values for common inputs.
+    assert_eq!(round_f32_to_2dp(0.95), 0.95);
+    assert_eq!(round_f32_to_2dp(0.8), 0.8);
+    assert_eq!(round_f32_to_2dp(1.0), 1.0);
+    assert_eq!(round_f32_to_2dp(0.7), 0.7);
+    assert_eq!(round_f32_to_2dp(-0.3), -0.3);
+}
+
+#[test]
+fn build_chat_options_temperature_rounded() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        temperature: 0.95, // f32 stores as 0.9499998... in IEEE 754 single precision
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+    assert_eq!(options.temperature, Some(0.95), "temperature should be exactly 0.95, not f32 artifact");
+}
+
+#[test]
+fn build_chat_options_extra_body_rounded() {
+    let opts = backend::PredictOptions {
+        prompt: "test".to_string(),
+        top_p: 0.95,       // f32 → ChatOptions.top_p (direct field)
+        min_p: 0.05,       // f32 artifact → extra_body min_p
+        penalty: 1.15,     // f32 artifact on repetition_penalty
+        frequency_penalty: -0.25,
+        presence_penalty: 0.8,
+        ..Default::default()
+    };
+    let options = build_chat_options(&opts);
+
+    // Verify extra_body contains rounded values
+    let body = options.extra_body.expect("extra_body should be set for non-zero penalty params");
+    if let Some(map) = body.as_object() {
+        // min_p: 0.05 (f32 → 0.04999... → round to 0.05)
+        assert_eq!(map.get("min_p"), Some(&serde_json::json!(0.05)), "min_p should be exactly 0.05");
+        // repetition_penalty: penalty field maps to "repetition_penalty" key, value 1.15 → round to 1.15
+        assert_eq!(map.get("repetition_penalty"), Some(&serde_json::json!(1.15)), "repetition_penalty should be exactly 1.15");
+        // frequency_penalty: -0.25 → round to -0.25 (negative values must preserve sign)
+        assert_eq!(map.get("frequency_penalty"), Some(&serde_json::json!(-0.25)), "frequency_penalty should be exactly -0.25");
+        // presence_penalty: 0.8 (f32 → 0.79999... → round to 0.8)
+        assert_eq!(map.get("presence_penalty"), Some(&serde_json::json!(0.8)), "presence_penalty should be exactly 0.8");
+    } else {
+        panic!("extra_body should be an object");
+    }
+
+    // Also verify top_p is rounded (f32 0.95 → f64 artifact)
+    assert_eq!(options.top_p, Some(0.95), "top_p should be exactly 0.95");
+}
