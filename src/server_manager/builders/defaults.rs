@@ -33,9 +33,8 @@ pub fn server_config_defaults() -> ServerConfig {
         cuda_version: None,
         vision: false,
         // === Vision encoder configuration ===
+        mm_proj: None,
         vision_exe: None,
-        vision_mmproj: None,
-        vision_model: None,
         vision_gpu: None,
         vision_max_tokens: None,
         vision_threads: None,

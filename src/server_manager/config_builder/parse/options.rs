@@ -54,14 +54,6 @@ pub struct ParsedOptions {
     #[serde(default)]
     pub vision_exe: Option<String>,
 
-    /// Path to mmproj file (image embedding projector). Overrides auto-detection.
-    #[serde(default)]
-    pub vision_mmproj: Option<String>,
-
-    /// Path to GGUF model for vision encoder. Defaults to main model file.
-    #[serde(default)]
-    pub vision_model: Option<String>,
-
     /// Run vision encoder on GPU (true) or CPU (false). Defaults true.
     #[serde(default, deserialize_with = "deserialize_opt_bool")]
     pub vision_gpu: Option<bool>,

@@ -89,7 +89,7 @@ fn config_delivery_vision_enabled_produces_object() {
     let mut config = server_config_defaults();
     config.vision = true;
     config.vision_exe = Some("/custom/bin/strata-vision".to_string());
-    config.vision_mmproj = Some("/models/mmproj.gguf".to_string());
+    config.mm_proj = Some("/models/mmproj.gguf".to_string());
 
     let json = build_polystrata_config(&config);
 
@@ -184,8 +184,8 @@ fn vision_config_explicit_all_fields() {
     config.model_file = "/models/model.gguf".to_string();
     config.engine = "/opt/polystrata/engine/strata-poly".to_string();
     config.vision_exe = Some("/usr/local/bin/strata-vision".to_string());
-    config.vision_mmproj = Some("/models/mmproj-BF16.gguf".to_string());
-    config.vision_model = Some("/models/vision-model.gguf".to_string());
+    config.mm_proj = Some("/models/mmproj-BF16.gguf".to_string());
+    // vision_model removed — model always equals model_file now
     config.vision_gpu = Some(false);
     config.vision_max_tokens = Some(1024);
     config.vision_threads = Some(4);
@@ -194,7 +194,8 @@ fn vision_config_explicit_all_fields() {
 
     assert_eq!(json["vision"]["exe"], "/usr/local/bin/strata-vision");
     assert_eq!(json["vision"]["mmproj"], "/models/mmproj-BF16.gguf");
-    assert_eq!(json["vision"]["model"], "/models/vision-model.gguf");
+    // model always equals model_file (no separate vision_model)
+    assert_eq!(json["vision"]["model"], "/models/model.gguf");
     assert_eq!(json["vision"]["gpu"], false);
     assert_eq!(json["vision"]["max_tokens"], 1024);
     assert_eq!(json["vision"]["threads"], 4);

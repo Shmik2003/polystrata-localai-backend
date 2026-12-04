@@ -66,10 +66,10 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set an explicit path to the mmproj file.
+    /// Override the mmproj path (normally set from LocalAI's ModelOptions.MMProto).
     #[must_use]
-    pub fn vision_mmproj(mut self, mmproj: impl Into<String>) -> Self {
-        self.config.vision_mmproj = Some(mmproj.into());
+    pub fn mm_proj(mut self, mmproj: impl Into<String>) -> Self {
+        self.config.mm_proj = Some(mmproj.into());
         self
     }
 

@@ -20,8 +20,6 @@ pub(super) struct ParsedFields {
     pub vision: bool,
     // === Vision encoder configuration ===
     pub vision_exe: Option<String>,
-    pub vision_mmproj: Option<String>,
-    pub vision_model: Option<String>,
     pub vision_gpu: Option<bool>,
     pub vision_max_tokens: Option<u32>,
     pub vision_threads: Option<u32>,
@@ -143,8 +141,6 @@ pub(super) async fn parse_and_validate(
         share_webui: partial.share_webui,
         vision: partial.vision,
         vision_exe: partial.vision_exe,
-        vision_mmproj: partial.vision_mmproj,
-        vision_model: partial.vision_model,
         vision_gpu: partial.vision_gpu,
         vision_max_tokens: partial.vision_max_tokens,
         vision_threads: partial.vision_threads,        api_monitor: partial.api_monitor,

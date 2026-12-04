@@ -19,8 +19,6 @@ pub(super) struct PartialFields {
     pub vision: bool,
     // === Vision encoder configuration ===
     pub vision_exe: Option<String>,
-    pub vision_mmproj: Option<String>,
-    pub vision_model: Option<String>,
     pub vision_gpu: Option<bool>,
     pub vision_max_tokens: Option<u32>,
     pub vision_threads: Option<u32>,
@@ -99,8 +97,6 @@ pub(super) async fn extract_fields(
         share_webui: parsed.share_webui.0,
         vision: parsed.vision.0,
         vision_exe: parsed.vision_exe.clone(),
-        vision_mmproj: parsed.vision_mmproj.clone(),
-        vision_model: parsed.vision_model.clone(),
         vision_gpu: parsed.vision_gpu,
         vision_max_tokens: parsed.vision_max_tokens,
         vision_threads: parsed.vision_threads,

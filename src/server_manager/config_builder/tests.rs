@@ -709,14 +709,14 @@ fn build_vision_config_custom_paths() {
     config.engine = "/opt/polystrata/engine/strata".to_string();
     config.model_file = "/models/model.gguf".to_string();
     config.vision_exe = Some("/custom/bin/strata-vision-custom".to_string());
-    config.vision_mmproj = Some("/custom/mmproj-BF16.gguf".to_string());
-    config.vision_model = Some("/custom/vision-model.gguf".to_string());
+    config.mm_proj = Some("/custom/mmproj-BF16.gguf".to_string());
 
     let result = config.build_vision_config();
 
     assert_eq!(result["exe"], "/custom/bin/strata-vision-custom");
     assert_eq!(result["mmproj"], "/custom/mmproj-BF16.gguf");
-    assert_eq!(result["model"], "/custom/vision-model.gguf");
+    // model always equals model_file (no separate vision_model)
+    assert_eq!(result["model"], "/models/model.gguf");
 }
 
 #[test]
@@ -818,8 +818,6 @@ fn parse_vision_full_config() {
     let entries = vec![
         "vision:true".to_string(),
         "vision_exe:/opt/polystrata/engine/strata-vision".to_string(),
-        "vision_mmproj:/models/mmproj-F16.gguf".to_string(),
-        "vision_model:/models/model.gguf".to_string(),
         "vision_gpu:false".to_string(),
         "vision_max_tokens:512".to_string(),
         "vision_threads:8".to_string(),
@@ -828,8 +826,6 @@ fn parse_vision_full_config() {
 
     assert!(parsed.vision.0);
     assert_eq!(parsed.vision_exe, Some("/opt/polystrata/engine/strata-vision".to_string()));
-    assert_eq!(parsed.vision_mmproj, Some("/models/mmproj-F16.gguf".to_string()));
-    assert_eq!(parsed.vision_model, Some("/models/model.gguf".to_string()));
     assert_eq!(parsed.vision_gpu, Some(false));
     assert_eq!(parsed.vision_max_tokens, Some(512));
     assert_eq!(parsed.vision_threads, Some(8));
@@ -842,8 +838,6 @@ fn parse_vision_defaults_when_only_flag_set() {
 
     assert!(parsed.vision.0);
     assert_eq!(parsed.vision_exe, None);
-    assert_eq!(parsed.vision_mmproj, None);
-    assert_eq!(parsed.vision_model, None);
     assert_eq!(parsed.vision_gpu, None);
     assert_eq!(parsed.vision_max_tokens, None);
     assert_eq!(parsed.vision_threads, None);
@@ -851,13 +845,10 @@ fn parse_vision_defaults_when_only_flag_set() {
 
 #[test]
 fn parse_vision_disabled_ignores_config_keys() {
-    let entries = vec!["vision:false".to_string(), "vision_mmproj:/models/mmproj.gguf".to_string()];
+    let entries = vec!["vision:false".to_string()];
     let parsed = parse_model_options(&entries).unwrap();
 
     assert!(!parsed.vision.0);
-    // Config keys are still parsed (they live in Option fields), but the builder
-    // will not use them when vision is false — this is handled at a later layer.
-    assert_eq!(parsed.vision_mmproj, Some("/models/mmproj.gguf".to_string()));
 }
 
 #[test]
@@ -886,8 +877,6 @@ fn parse_vision_partial_config() {
     let parsed = parse_model_options(&entries).unwrap();
 
     assert_eq!(parsed.vision_exe, Some("/custom/strata-vision".to_string()));
-    assert_eq!(parsed.vision_mmproj, None);
-    assert_eq!(parsed.vision_model, None);
     assert_eq!(parsed.vision_gpu, Some(false));
     assert_eq!(parsed.vision_max_tokens, None);
     assert_eq!(parsed.vision_threads, Some(4));
@@ -899,8 +888,6 @@ fn parse_vision_keys_not_in_raw_args() {
     let entries = vec![
         "vision:true".to_string(),
         "vision_exe:/custom/bin/strata-vision".to_string(),
-        "vision_mmproj:/models/mmproj.gguf".to_string(),
-        "vision_model:/models/model.gguf".to_string(),
         "vision_gpu:false".to_string(),
         "vision_max_tokens:512".to_string(),
         "vision_threads:4".to_string(),
@@ -909,8 +896,7 @@ fn parse_vision_keys_not_in_raw_args() {
 
     assert!(parsed.vision.0);
     for key in [
-        "vision_exe", "vision_mmproj", "vision_model",
-        "vision_gpu", "vision_max_tokens", "vision_threads",
+        "vision_exe", "vision_gpu", "vision_max_tokens", "vision_threads",
     ] {
         assert!(
             !parsed.raw_args.contains_key(key),
@@ -930,8 +916,6 @@ fn parse_model_options_all_known_consumed_with_vision_fields() {
         "share_webui:false".to_string(),
         "vision:true".to_string(),
         "vision_exe:/custom/bin/vision".to_string(),
-        "vision_mmproj:/models/mmproj.gguf".to_string(),
-        "vision_model:/models/model.gguf".to_string(),
         "vision_gpu:false".to_string(),
         "vision_max_tokens:512".to_string(),
         "vision_threads:4".to_string(),
@@ -943,8 +927,7 @@ fn parse_model_options_all_known_consumed_with_vision_fields() {
 
     // Verify vision_* keys are NOT in raw_args
     for key in [
-        "vision_exe", "vision_mmproj", "vision_model",
-        "vision_gpu", "vision_max_tokens", "vision_threads",
+        "vision_exe", "vision_gpu", "vision_max_tokens", "vision_threads",
     ] {
         assert!(!parsed.raw_args.contains_key(key));
     }

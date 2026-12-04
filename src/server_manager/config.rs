@@ -26,9 +26,10 @@ pub struct ServerConfig {
     pub cuda_version: Option<u32>,
     pub vision: bool,
     // === Vision encoder configuration ===
+    /// Path to mmproj file from LocalAI's ModelOptions.MMProj (proto field 41).
+    /// Used as primary source; auto-detected from model dir when not provided.
+    pub mm_proj: Option<String>,
     pub vision_exe: Option<String>,
-    pub vision_mmproj: Option<String>,
-    pub vision_model: Option<String>,
     pub vision_gpu: Option<bool>,
     pub vision_max_tokens: Option<u32>,
     pub vision_threads: Option<u32>,
@@ -101,8 +102,8 @@ impl ServerConfig {
                 .unwrap_or_else(|| "strata-vision".to_string())
         });
 
-        // Resolve mmproj: explicit > auto from model dir.
-        let mmproj = self.vision_mmproj.clone().unwrap_or_else(|| {
+        // Resolve mmproj: proto-provided (from LocalAI) > auto from model dir.
+        let mmproj = self.mm_proj.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| {
             std::path::Path::new(&self.model_file)
                 .parent()
                 .and_then(|p| {
@@ -112,8 +113,8 @@ impl ServerConfig {
                 .unwrap_or_else(|| "mmproj-F16.gguf".to_string())
         });
 
-        // Resolve model: explicit > same as text model.
-        let model = self.vision_model.clone().unwrap_or_else(|| self.model_file.clone());
+        // Vision encoder uses the same GGUF as text generation.
+        let model = self.model_file.clone();
 
         // GPU flag: explicit > default true.
         let gpu = self.vision_gpu.unwrap_or(true);
@@ -164,9 +165,8 @@ impl ServerConfig {
         log_path: Option<String>,
         cuda_version: Option<u32>,
         vision: bool,
+        mm_proj: Option<String>,
         vision_exe: Option<String>,
-        vision_mmproj: Option<String>,
-        vision_model: Option<String>,
         vision_gpu: Option<bool>,
         vision_max_tokens: Option<u32>,
         vision_threads: Option<u32>,
@@ -209,9 +209,8 @@ impl ServerConfig {
             log_path,
             cuda_version,
             vision,
+            mm_proj,
             vision_exe,
-            vision_mmproj,
-            vision_model,
             vision_gpu,
             vision_max_tokens,
             vision_threads,
