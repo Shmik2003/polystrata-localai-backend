@@ -2,6 +2,7 @@
 
 use genai::chat::{ChatMessage, ChatOptions, ChatRequest, ToolCall};
 use serde_json::{Map, Value};
+use tracing::{debug, warn};
 
 use crate::backend;
 
@@ -28,10 +29,13 @@ pub fn build_chat_request(
     let mut request = ChatRequest::new(messages);
 
     if let Some(ref tools) = super::tools::parse_tools_to_genai(&opts.tools) {
-        let tool_names: Vec<&str> = tools.iter().map(|t| match &t.name {
-            genai::chat::ToolName::Custom(n) => n.as_str(),
-            _ => "builtin",
-        }).collect();
+        let tool_names: Vec<&str> = tools
+            .iter()
+            .map(|t| match &t.name {
+                genai::chat::ToolName::Custom(n) => n.as_str(),
+                _ => "builtin",
+            })
+            .collect();
         tracing::info!(
             tool_count = tools.len(),
             tool_names = ?tool_names,
@@ -96,7 +100,10 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
 
     // min_p (0 < F ≤ 1)
     if opts.min_p > 0.0 && opts.min_p <= 1.0 {
-        extra_body.insert("min_p".into(), serde_json::json!(round_f32_to_2dp(opts.min_p)));
+        extra_body.insert(
+            "min_p".into(),
+            serde_json::json!(round_f32_to_2dp(opts.min_p)),
+        );
     }
 
     // repetition_penalty (Penalty field, F ≠ 1.0)
@@ -128,10 +135,7 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
         if let Ok(parsed) = serde_json::from_str::<Value>(&opts.logit_bias) {
             extra_body.insert("logit_bias".into(), parsed);
         } else {
-            tracing::warn!(
-                "LogitBias is not valid JSON, skipping: {}",
-                opts.logit_bias
-            );
+            tracing::warn!("LogitBias is not valid JSON, skipping: {}", opts.logit_bias);
         }
     }
 
@@ -164,6 +168,10 @@ pub fn build_chat_options(opts: &backend::PredictOptions) -> ChatOptions {
 
 /// Map a proto Message to a genai ChatMessage based on its role field.
 fn message_to_genai(msg: &backend::Message) -> ChatMessage {
+    debug!(
+        "Currently converting message withg role: {}",
+        msg.role.as_str()
+    );
     match msg.role.as_str() {
         "system" => ChatMessage::system(&msg.content),
         "user" => ChatMessage::user(&msg.content),
@@ -177,20 +185,17 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
                             .filter_map(|tc| {
                                 // OpenAI format: { "id": "...", "type": "function", "function": { "name": "...", "arguments": "..." } }
                                 let call_id = tc.get("id")?.as_str()?.to_string();
-                                let fn_name = tc
-                                    .get("function")?
-                                    .get("name")?
-                                    .as_str()?
-                                    .to_string();
-                                let fn_arguments = tc
-                                    .get("function")?
-                                    .get("arguments")?
-                                    .as_str()?
-                                    .to_string();
+                                let fn_name =
+                                    tc.get("function")?.get("name")?.as_str()?.to_string();
+                                let fn_arguments =
+                                    tc.get("function")?.get("arguments")?.as_str()?.to_string();
                                 Some(ToolCall {
                                     call_id,
                                     fn_name,
-                                    fn_arguments: serde_json::from_str::<serde_json::Value>(&fn_arguments).unwrap_or(serde_json::Value::String(fn_arguments)),
+                                    fn_arguments: serde_json::from_str::<serde_json::Value>(
+                                        &fn_arguments,
+                                    )
+                                    .unwrap_or(serde_json::Value::String(fn_arguments)),
                                     thought_signatures: vec![].into(),
                                 })
                             })
@@ -214,9 +219,23 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
 
             message
         }
-        "tool" => ChatMessage::tool(&msg.content),
+        "tool" => {
+            let tool_response = genai::chat::ToolResponse {
+                call_id: msg.tool_call_id.clone(),
+                fn_name: if msg.name.is_empty() {
+                    None
+                } else {
+                    Some(msg.name.clone())
+                },
+                content: msg.content.clone(),
+            };
+            ChatMessage::from(tool_response)
+        }
         // Empty string or unknown role: default to user
-        _ => ChatMessage::user(&msg.content),
+        _ => {
+            warn!("Unknown message role: {}", msg.role.as_str());
+            ChatMessage::user(&msg.content)
+        }
     }
 }
 
@@ -224,17 +243,16 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
 #[must_use]
 pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
     if !opts.messages.is_empty() {
-        let messages: Vec<ChatMessage> = opts.messages
-            .iter()
-            .map(message_to_genai)
-            .collect();
+        let messages: Vec<ChatMessage> = opts.messages.iter().map(message_to_genai).collect();
 
-        let role_counts: std::collections::HashMap<String, usize> = messages.iter()
-            .fold(std::collections::HashMap::new(), |mut counts, m| {
-                let role = format!("{:?}", m.role);
-                *counts.entry(role).or_insert(0) += 1;
-                counts
-            });
+        let role_counts: std::collections::HashMap<String, usize> =
+            messages
+                .iter()
+                .fold(std::collections::HashMap::new(), |mut counts, m| {
+                    let role = format!("{:?}", m.role);
+                    *counts.entry(role).or_insert(0) += 1;
+                    counts
+                });
 
         tracing::debug!(
             message_count = messages.len(),
