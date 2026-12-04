@@ -178,6 +178,7 @@ COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublas.so
 COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libstdc++.so.6 /lib/
 COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libdl.so.2 /lib/
 COPY --from=polybuild /usr/lib/x86_64-linux-gnu/librt.so.1 /lib/
+COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libnccl.so.2 /lib/
 COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublasLt.so.12 /lib/
 COPY --from=polybuild /opt/strata/.venv /.venv
 COPY --from=polybuild /opt/strata/engine/strata /strata
