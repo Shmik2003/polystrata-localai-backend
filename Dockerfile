@@ -3,6 +3,12 @@
 # PolyStrata: Qwen3.8-Flash-Next on NVIDIA GPUs (RTX 30/40/50, 12+ GB VRAM; two or
 # three cards can share one model, 8 GB each - docs/MULTI_GPU.md).
 #
+# Build stages (BuildKit):
+#   1a. engine-build — compiles Strata engine from polystrata/ submodule (CUDA)
+#   1b. terminal     — builds Terminal release archive with Python 3.12 + serve
+#   2.  builder      — compiles Rust backend (strata-localai-backend)
+#   3.  scratch      — runtime image assembled from the above three stages
+#
 # The engine is compiled during docker build, so the first container start only
 # downloads the model (~70 GB) and starts the server. docker build has no GPU,
 # so the CUDA architectures are fixed here instead of read from nvidia-smi: the
@@ -10,9 +16,16 @@
 # one matching your card. Narrow CUDA_ARCHITECTURES to your card for a faster
 # build; a card outside the set needs a rebuild with its own arch.
 #
+# Prerequisite: polystrata/ must be initialized before docker build
+#   git submodule update --init polystrata
+#
 # Build:
-#   docker build -t strata .
-#   docker build -t strata --build-arg CUDA_ARCHITECTURES=89 .        # RTX 40 only
+#   docker build -t strata .                                        # engine only (no terminal)
+#   docker build -t strata --build-arg CUDA_ARCHITECTURES=89 .      # RTX 40 only
+#   docker build -t strata --build-arg BUILD_HY4=1 .                # include HY4 engine
+#   docker build -t strata \                                          # full build (requires STRATA_COMMIT)
+#     --build-arg STRATA_COMMIT=$(git -C polystrata rev-parse HEAD) \
+#     .
 #
 # Run (host needs an NVIDIA driver >= 580 and nvidia-container-toolkit):
 #   docker run --rm --gpus all \
@@ -22,7 +35,16 @@
 #     -e MODEL=IQ2_XS \
 #     strata
 #
-# Setup choices are env vars, read by docker-entrypoint.sh: FAMILY, MODEL, CONTEXT,
+# Build arguments (scoped to their stage; top-level ARG DEBUG_BUILD applies to builder):
+#   DEBUG_BUILD=0        — build debug binary with lldb-server (builder stage)
+#   CUDA_ARCHITECTURES   — CUDA compute targets, e.g. 70;75;80;86;89;120 (engine-build)
+#   BUILD_VISION=1       — build image encoder (engine-build)
+#   BUILD_HY4=0          — build HY4 multi-token engine (engine-build)
+#   ENGINE_VERSION=      — override engine version string (engine-build)
+#   STRATA_ISA_FLOOR=avx — CPU instruction floor for portable builds (engine-build)
+#   STRATA_COMMIT        — REQUIRED: 40-hex git commit of polystrata/ submodule (terminal stage)
+#
+# Setup choices are env vars, read by run.sh: FAMILY, MODEL, CONTEXT,
 # VISION (no | yes | cpu), KV (int8 | q4_0 | k8v4), GPU (one card) or GPUS ("0,2"
 # or "all", with LAYER_SPLIT), LOW_RAM (auto | on | off), HOST, PORT, API_KEY,
 # GGUF_DIR (GGUF files you already have), RESIDENT_BUDGET_GIB, KV_STREAMING.
@@ -41,92 +63,128 @@
 
 ARG DEBUG_BUILD=0
 
-FROM docker.io/nvidia/cuda:12.9.1-devel-ubuntu24.04 AS polybuild
+# ---- 1a. Engine Build (compiles Strata engine from polystrata/ submodule)
+FROM docker.io/nvidia/cuda:12.9.1-devel-ubuntu24.04 AS engine-build
 
-# STRATA_EXECV=1: setup.py replaces itself with the server, so the server is PID 1
-# and docker stop's SIGTERM reaches it (see setup.start). Normal Linux starts, which
-# don't set it, keep spawning the server as a child.
-ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 LANG=C.UTF-8 STRATA_EXECV=1
+ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PATH=/venv/bin:$PATH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates curl git libatomic1 libgomp1 \
+        build-essential ca-certificates git libgomp1 libatomic1 \
         python3 python3-pip python3-venv unzip \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /opt/strata
-COPY ./polystrata .
+WORKDIR /src
+COPY polystrata .
 
-# RTX 20 (75), RTX 30 (86), RTX 40 (89), RTX 50 (120), plus 80 for A-series. CMakeLists
-# refuses anything below 75. BUILD_VISION=0 skips the image encoder build.
 ARG CUDA_ARCHITECTURES=70;75;80;86;89;120
 ARG BUILD_VISION=1
+ARG BUILD_HY4=0
+ARG ENGINE_VERSION=
 ARG STRATA_ISA_FLOOR=avx
-ENV STRATA_CUDA=12
 
-RUN python3 -m venv .venv \
-    && .venv/bin/pip install --no-cache-dir --upgrade pip \
-    && .venv/bin/pip install --no-cache-dir -r requirements.txt
+RUN python3 -m venv /venv && \
+    /venv/bin/pip install --no-cache-dir -r terminal/requirements.txt -r terminal/requirements-build.txt
 
-# llama.cpp at the pinned commit, then the engine and the image encoder, built
-# exactly the way setup.py builds them: native code for the CPU that builds the
-# image, so build it on the PC it runs on. BUILD.json is what setup.py reads to
-# decide whether an engine is current: source=local with a matching src hash
-# means the first start reuses it instead of recompiling.
-RUN .venv/bin/python - <<'PYEOF'
-import json, os, pathlib, shutil
-import setup
+# Build engine + vision (mirrors Dockerfile.src)
+RUN set -e; \
+    real=""; for a in $(echo "$CUDA_ARCHITECTURES" | tr ';,' '  '); do real="$real;${a}-real"; done; real=${real#;}; \
+    last=$(echo "$CUDA_ARCHITECTURES" | tr ';,' '  ' | awk '{print $NF}'); \
+    sm60=OFF; for a in $(echo "$CUDA_ARCHITECTURES" | tr ';,' '  '); do if [ "$a" -lt 75 ]; then sm60=ON; fi; done; \
+    hy4=OFF; [ "$BUILD_HY4" = "1" ] && hy4=ON || true; \
+    /venv/bin/cmake -G Ninja -S engine -B build -DCMAKE_BUILD_TYPE=Release \
+        -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF \
+        -DSTRATA_EXPERIMENTAL_SM60=$sm60 -DSTRATA_BUILD_HY4=$hy4 \
+        -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_PORTABLE=ON -DSTRATA_Q6K_EXPERTS=ON \
+        -DCMAKE_CUDA_ARCHITECTURES="${real};${last}-virtual" \
+        -DCMAKE_CXX_FLAGS="-march=$STRATA_ISA_FLOOR"; \
+    . tools/packaging/engine_targets.sh; targets="$(engine_targets /venv/bin/cmake build) strata-poly"; \
+    [ "$BUILD_HY4" = "1" ] && targets="$targets strata-hy4" || true; \
+    /venv/bin/cmake --build build --target $targets -j "$(nproc)"; \
+    if [ "$BUILD_VISION" = "1" ]; then \
+      /venv/bin/cmake -G Ninja -S terminal/tools/vision -B build-vision \
+          -DSTRATA_VISION_CUDA=ON -DSTRATA_PORTABLE=ON \
+          "-DCMAKE_CUDA_ARCHITECTURES=${real};${last}-virtual"; \
+      /venv/bin/cmake --build build-vision --target strata-vision -j "$(nproc)"; \
+    fi; \
+    test -f build/strata || { echo "ERROR: engine build failed"; exit 1; }
 
-llama = setup.get_llama_cpp()
-nvcc, _ = setup.find_nvcc()
-arch = os.environ.get("CUDA_ARCHITECTURES", "75;80;86;89;120").strip().strip('"').replace(",", ";")
-avx_support = os.environ.get("STRATA_ISA_FLOOR", "none")
-vision = "gpu" if os.environ.get("BUILD_VISION", "1") == "1" else "none"
+# Package engine (collect_libs + package_engine verification, same as Dockerfile.src)
+RUN set -e; \
+    mkdir -p /stage /engine; \
+    cp build/strata /stage/; \
+    cp build/strata-poly /stage/; \
+    [ -f build/strata-hy4 ] && cp build/strata-hy4 /stage/ || true; \
+    [ -f build/libstrata_kq.so ] && cp build/libstrata_kq.so /stage/ || true; \
+    [ -f build-vision/bin/strata-vision ] && cp build-vision/bin/strata-vision /stage/ || true; \
+    ver="${ENGINE_VERSION:-$(sed -n 's/^[[:space:]]*project([^)]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' engine/CMakeLists.txt | head -1)}"; \
+    cudafull=$(nvcc --version | sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1); cudamajor=${cudafull%%.*}; \
+    if [ "$cudamajor" = 13 ]; then mindriver=580.65; else mindriver=575.51; fi; \
+    vision_archs=""; [ -f /stage/strata-vision ] && vision_archs=", \"vision_archs\": \"$CUDA_ARCHITECTURES\""; \
+    echo "{\"version\": \"$ver\", \"source\": \"docker build\", \"archs\": \"$CUDA_ARCHITECTURES\", \"cuda\": \"$cudafull\", \"portable\": true${vision_archs}}" > /stage/BUILD.json; \
+    python3 tools/packaging/collect_libs.py --binary build/strata --search /usr/local/cuda/lib64 --out /stage --also 'libcublasLt.so*'; \
+    archs=""; for a in $(echo "$CUDA_ARCHITECTURES" | tr ';,' '  '); do archs="$archs --arch sm_$a"; done; \
+    last=$(echo "$CUDA_ARCHITECTURES" | tr ';,' '  ' | awk '{print $NF}'); \
+    python3 tools/packaging/package_engine.py --src /stage --backend cuda --version "$ver" --out /engine \
+        $archs --arch "compute_$last" \
+        --min-driver nvidia=$mindriver --variant cuda$cudamajor \
+        --platform linux-x86_64 \
+        --build-id "docker-source-${ver}-cuda${cudafull}" \
+        --include SYSTEM-LIBS.txt --include 'libstrata_kq*' --include strata-vision; \
+    for d in /engine/*/; do \
+      python3 tools/packaging/package_engine.py --verify "$d"; \
+      python3 tools/packaging/binary_deps.py "$d"; \
+    done
 
-setup.cmake_build(setup.ROOT, setup.ROOT / "build", "strata",
-    ["-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_Q6K_EXPERTS=ON", "-DSTRATA_MMQ_KQUANTS=ON", "-DSTRATA_EXPERIMENTAL_SM60=ON", "-DSTRATA_BUILD_TESTS=OFF",
-     f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DCMAKE_CUDA_COMPILER={nvcc}", f"-DSTRATA_ISA_FLOOR={avx_support}",
-     f"-DSTRATA_GGML_DIR={llama}"], None, "build-strata.bat")
-if vision != "none":
-    setup.cmake_build(setup.ROOT / "tools" / "vision", setup.ROOT / "build-vision", "strata-vision",
-        [f"-DLLAMA_DIR={llama}", "-DSTRATA_VISION_CUDA=ON", "-DSTRATA_EXPERIMENTAL_SM60=ON", "-DSTRATA_PORTABLE=OFF",
-         f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DCMAKE_CUDA_COMPILER={nvcc}", f"-DSTRATA_ISA_FLOOR={avx_support}"], None, "build-vision.bat")
+# ---- 1b. Terminal Build (builds Terminal release archive with Python 3.12 + serve)
+FROM ubuntu:24.04 AS terminal
+ARG STRATA_COMMIT=
+ENV STRATA_BUILD_COMMIT=${STRATA_COMMIT}
+ENV DEBIAN_FRONTEND=noninteractive
 
-eng = setup.ROOT / "engine"
-eng.mkdir(exist_ok=True)
-shutil.copy2(setup.ROOT / "build" / setup.EXE, eng / setup.EXE)
-if (setup.ROOT / "build" / setup.KQ_LIB).exists():      # the K-quant MMQ prompt library (UD-Q4/Q5/Q6_K_XL files)
-    shutil.copy2(setup.ROOT / "build" / setup.KQ_LIB, eng / setup.KQ_LIB)
-if vision != "none":
-    shutil.copy2(setup.ROOT / "build-vision" / "bin" / setup.VEXE, eng / setup.VEXE)
-bindir = pathlib.Path(nvcc).parent
-meta = {"source": "local", "version": setup.source_version(),
-        "archs": [int(a.split("-")[0]) for a in arch.split(";") if a.split("-")[0].isdigit()], "vision": vision,
-        "cuda_dirs": [str(d) for d in (bindir, bindir / "x64", bindir.parent / "lib64") if d.is_dir()],
-        "src": setup.source_hash(setup.ENGINE_SOURCES),
-        "vision_src": setup.source_hash(setup.VISION_SOURCES) if vision != "none" else None}
-(eng / "BUILD.json").write_text(json.dumps(meta, indent=1))
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates git \
+    && rm -rf /var/lib/apt/lists/*
 
-# Build strata-poly (the poly engine for GLM 5.3, Gemma 4, Ornith, Qwen3.6, DeepSeek V4, etc.)
-# Same CMake flags as the main engine, but target is "strata-poly"; output goes to engine-poly/
-poly_defs = ["-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_BUILD_TESTS=OFF", "-DSTRATA_EXPERIMENTAL_SM60=ON",
-             f"-DCMAKE_CUDA_ARCHITECTURES={arch}", f"-DSTRATA_ISA_FLOOR={avx_support}",
-             f"-DCMAKE_CUDA_COMPILER={nvcc}", f"-DSTRATA_GGML_DIR={llama}"]
-setup.cmake_build(setup.ROOT, setup.ROOT / "build-poly", "strata-poly",
-    poly_defs, None, "build-strata-poly.bat")
-poly_eng = setup.ROOT / setup.ENGINE_POLY_DIR
-poly_eng.mkdir(exist_ok=True)
-shutil.copy2(setup.ROOT / "build-poly" / setup.POLY_EXE, poly_eng / setup.POLY_EXE)
-poly_bindir = pathlib.Path(nvcc).parent
-poly_meta = {"source": "local", "version": setup.source_version(),
-             "archs": [int(a.split("-")[0]) for a in arch.split(";") if a.split("-")[0].isdigit()],
-             "cuda_dirs": [str(d) for d in (poly_bindir, poly_bindir / "x64", poly_bindir.parent / "lib64") if d.is_dir()],
-             "src": setup.source_hash(setup.ENGINE_SOURCES)}
-(poly_eng / "BUILD.json").write_text(json.dumps(poly_meta, indent=1))
+# package_terminal.py requires a 40-hex-digit commit SHA (it writes COMMIT into the archive).
+# polystrata/.git is a gitdir file pointing to .git/modules/polystrata, which is not available
+# inside Docker — so we require the caller to pass it explicitly.
+RUN if [ -z "${STRATA_BUILD_COMMIT}" ] || ! echo "$STRATA_BUILD_COMMIT" | grep -qE '^[0-9a-f]{40}$'; then \
+        echo "ERROR: STRATA_COMMIT must be passed as --build-arg."; \
+        echo "Example: docker build --build-arg STRATA_COMMIT=\$(git -C polystrata rev-parse HEAD) ."; \
+        exit 1; \
+    fi
 
-shutil.rmtree("build")
-shutil.rmtree("build-vision")
-shutil.rmtree("build-poly")
-PYEOF
+COPY polystrata/terminal /src/terminal
+COPY polystrata/tools/packaging/package_terminal.py /src/tools/packaging/
+COPY polystrata/tools/packaging/locks /src/tools/packaging/locks
+COPY polystrata/engine/CMakeLists.txt /src/engine/CMakeLists.txt
+COPY polystrata/engine/metal/tools/metal_repack.py /src/engine/metal/tools/
+COPY polystrata/engine/metal/tools/stream_experts.py /src/engine/metal/tools/
+COPY polystrata/engine/third_party/strata-gguf-py /src/engine/third_party/strata-gguf-py
+COPY polystrata/docs/MANAGEMENT_PROTOCOL.md /src/docs/
+COPY polystrata/docs/TERMINAL_LAUNCH.md /src/docs/
+COPY polystrata/terminal/bin /src/terminal/bin
+COPY polystrata/terminal/strata.py /src/terminal/
+COPY polystrata/terminal/strata_control /src/terminal/strata_control
+COPY polystrata/terminal/strata_cli /src/terminal/strata_cli
+COPY polystrata/terminal/serve /src/terminal/serve
+COPY polystrata/terminal/requirements.txt /src/terminal/
+COPY polystrata/terminal/requirements-monitor.txt /src/terminal/
+COPY polystrata/terminal/data /src/terminal/data
+COPY polystrata/terminal/bench/prompts/standard-v1 /src/terminal/bench/prompts/standard-v1
+COPY polystrata/terminal/setup.py /src/terminal/setup.py
+COPY polystrata/terminal/ref/load.py /src/terminal/ref/
+
+RUN find polystrata/terminal/tools -name '*.py' 2>/dev/null | while read f; do \
+        d=$(dirname "$f"); mkdir -p "/src/$d"; cp "$f" "/src/$f"; \
+    done || true
+
+RUN python3 /src/tools/packaging/package_terminal.py --out /out --cache /cache \
+ && mkdir -p /opt/strata \
+ && tar -xzf /out/strata-terminal-*-linux-x86_64.tar.gz -C /opt/strata \
+ && mv /opt/strata/strata-terminal-* /opt/strata/terminal \
+ && /opt/strata/terminal/bin/strata --version
+
+RUN test -f /opt/strata/terminal/third_party/strata-gguf-py/gguf/__init__.py
 
 # Stage 1: Build
 FROM docker.io/rust:1.94-slim AS builder
@@ -173,24 +231,47 @@ RUN if [ "$DEBUG_BUILD" = "1" ]; then \
 # FROM docker.io/busybox:latest
 FROM scratch
 
-COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcudart.so.12 /lib/
-COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublas.so.12 /lib/
-COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libstdc++.so.6 /lib/
-COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libdl.so.2 /lib/
-COPY --from=polybuild /usr/lib/x86_64-linux-gnu/librt.so.1 /lib/
-COPY --from=polybuild /usr/lib/x86_64-linux-gnu/libnccl.so.2 /lib/
-COPY --from=polybuild /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublasLt.so.12 /lib/
-COPY --from=polybuild /opt/strata/.venv /.venv
-COPY --from=polybuild /opt/strata/engine/strata /strata
-COPY --from=polybuild /opt/strata/engine/strata-vision /strata-vision
-COPY --from=polybuild /opt/strata/engine-poly/strata-poly /polystrata
-COPY --from=polybuild /opt/strata/engine/strata-vision /polystrata-vision
-# COPY --from=polybuild /opt/strata/engine-poly/BUILD.json /polystrata-poly-build.json
-# COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /lib/
-COPY --from=polybuild /opt/strata/engine/libstrata_kq.so /
-COPY --from=polybuild /opt/strata/serve /serve
-COPY --from=polybuild /opt/strata/tools/ /tools/
-COPY --from=polybuild /opt/strata/.venv/lib/python3.12 /lib/python3.12
+# ---- 3. Runtime (scratch — LocalAI compatible)
+
+# CUDA libraries from engine-build stage
+COPY --from=engine-build /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcudart.so.12 /lib/
+COPY --from=engine-build /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublas.so.12 /lib/
+
+# System libraries from Rust builder (consolidated)
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libstdc++.so.6 /lib/
+
+# System libraries from engine-build stage
+COPY --from=engine-build /usr/lib/x86_64-linux-gnu/libdl.so.2 /lib/
+COPY --from=engine-build /usr/lib/x86_64-linux-gnu/librt.so.1 /lib/
+COPY --from=engine-build /usr/lib/x86_64-linux-gnu/libnccl.so.2 /lib/
+COPY --from=engine-build /usr/local/cuda-12.9/targets/x86_64-linux/lib/libcublasLt.so.12 /lib/
+
+# Python venv (terminal stage, bundled Python 3.12)
+COPY --from=terminal /opt/strata/terminal/python /.venv
+
+# Engine binary and metadata (collect_libs.py output in /stage/)
+COPY --from=engine-build /stage/strata /strata
+COPY --from=engine-build /stage/strata-poly /polystrata
+COPY --from=engine-build /stage/BUILD.json /BUILD.json
+
+# K-quant MMQ library
+# COPY --from=engine-build /stage/libstrata_kq.so /libstrata_kq.so
+
+# Vision encoder (if built) — two destinations for compatibility
+COPY --from=engine-build /stage/strata-vision /strata-vision
+COPY --from=engine-build /stage/strata-vision /polystrata-vision
+
+# HY4 engine — new pipeline names it strata-hy4, copy as polystrata for compat
+# COPY --from=engine-build /stage/strata-hy4 /polystrata
+
+# Terminal: serve + strata_control + tools (bundled with Python in terminal stage)
+COPY --from=terminal /opt/strata/terminal/serve /serve
+COPY --from=terminal /opt/strata/terminal/strata_control /strata_control
+COPY --from=terminal /opt/strata/terminal/strata_cli /strata_cli
+COPY --from=terminal /opt/strata/terminal/tools /tools/
+
+# Python stdlib for healthcheck.sh and other scripts
+# COPY --from=terminal /opt/strata/terminal/python/lib/python3.12 /lib/python3.12
 COPY --from=builder /app/strata-binary /strata-localai-backend
 COPY --from=builder /app/lldb-server /lldb-server
 COPY --from=builder /usr/lib/x86_64-linux-gnu/libssl.so /lib/
