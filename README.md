@@ -1,59 +1,408 @@
-# Strata ↔ LocalAI gRPC Bridge (v3 — Rust)
+# Strata / PolyStrata ↔ LocalAI gRPC Bridge (Rust)
 
-A Rust gRPC bridge between [LocalAI](https://github.com/mudler/LocalAI) and [PolyStrata](https://github.com/VecSzn/PolyStrata) inference engines. Exposes PolyStrata models as OpenAI-compatible chat completions through LocalAI's gRPC backend protocol.
+A Rust gRPC bridge between [LocalAI](https://github.com/mudler/LocalAI) and the [Strata](https://github.com/Niko1221/Strata) and [PolyStrata](https://github.com/simplexai-labs/PolyStrata) inference engines. Exposes models as OpenAI-compatible chat completions through LocalAI's gRPC backend protocol.
+
+This project is a Rust rewrite of the original Python bridge at [jangatzke/strata-localai-backend](https://github.com/jangatzke/strata-localai-backend). It implements the same `LoadModel` → `Predict` / `PredictStream` → `Free` lifecycle, but manages engine HTTP server processes (Strata or PolyStrata) as children and communicates via the OpenAI-compatible `/v1/chat/completions` API — no per-backend parsing or stdin/stdout protocol implementation is needed.
 
 ## Architecture
 
-```
+```text
 OpenAI-compatible client
     → LocalAI /v1/chat/completions
     → external gRPC backend on port 50051
     → Rust bridge (this project)
-    → HTTP /v1/chat/completions → PolyStrata HTTP server (serve/server.py)
-    → PolyStrata engine (Strata/PolyStrata --serve)
+    → HTTP /v1/chat/completions → engine HTTP server (serve/server.py)
+    → Strata or PolyStrata engine (--serve)
 ```
 
-The Rust gRPC service manages PolyStrata HTTP server processes as child processes and communicates via the OpenAI-compatible API. No per-backend parsing or stdin/stdout protocol implementation is needed.
+The gRPC service manages engine HTTP server processes (Strata or PolyStrata) as child processes. `LoadModel` spawns the configured engine, waits for the health endpoint to return ready, and tracks its lifecycle. `Predict` and `PredictStream` forward requests to the engine via HTTP, parse structured content/reasoning/tool-call deltas from the response, and emit them through LocalAI's gRPC `Reply.chat_deltas`. `Free` sends a cancellation signal and cleans up resources.
 
 ## Features
 
-- **Multi-model support** — Run multiple PolyStrata models on different ports
-- **Model switching** — Switch between models without restarting the bridge
-- **Vision** — Forward images in OpenAI `image_url` format to PolyStrata server
-- **Tool calling** — Send/receive tool calls in OpenAI format
+- **Multi-model support** — Run multiple model instances on different ports, each with its own engine process (Strata or PolyStrata)
+- **Vision**
+- **Tool calling** — Send/receive tool calls; structured `ChatDelta.tool_calls` parsing
 - **Streaming** — SSE streaming support via `PredictStream` RPC
 - **Metrics** — Generation and GPU metrics via `GetMetrics` RPC
-- **Auto-discovery** — Model registry auto-discovers models from config files
-- **Auto-recovery** — Automatic PolyStrata server restart on crash
+- **Health monitoring** — Periodic HTTP health checks of engine processes
 
 ## Quick Start
 
+### Build from source
+
 ```bash
-# Start with default config
+# Install build dependencies (Ubuntu/Debian):
+#   cargo, protobuf-compiler, libssl-dev
+
+# Clone and build
+git clone <repo>
+cd polystrata-localai-backend
+git submodule update --init  # pulls polystrata/ — contains both Strata and PolyStrata engine sources
+
+cargo build --release
+```
+
+### Run
+
+```bash
+# Start with default config (listens on 0.0.0.0:50051)
 ./run.sh
 
-# Or specify a config file
-./run.sh /path/to/models.json
+# Specify a model YAML config path via environment
+CONFIG_PATH=/path/to/model.yaml ./run.sh
 
-# Or set environment variables
-CONFIG_PATH=models.json LISTEN_ADDR=0.0.0.0:50051 ./run.sh
+# Bind to a different address
+./run.sh --addr 127.0.0.1:50051
+
+# Set log level
+RUST_LOG=debug ./run.sh
 ```
+
+### Docker Build
+
+The `Dockerfile` uses a three-stage build to produce a minimal `scratch`-based image containing both inference engines (Strata and PolyStrata) and the Rust bridge:
+
+```bash
+# Build with defaults (all CUDA archs, vision enabled)
+docker build -t strata-localai-backend .
+
+# Narrow to your GPU architecture for a faster build
+docker build --build-arg CUDA_ARCHITECTURES=89 -t strata-localai-backend .
+
+# Debug build with lldb-server included
+docker build --build-arg DEBUG_BUILD=1 -t strata-localai-backend .
+
+# Skip vision encoder build (smaller image, text-only)
+docker build --build-arg BUILD_VISION=0 -t strata-localai-backend .
+```
+
+#### Build Arguments
+
+| Argument | Description | Default |
+|----------|-------------|---------|
+| `CUDA_ARCHITECTURES` | Semicolon-separated list of CUDA compute capabilities. The engine is compiled as a fat binary with a cubin per arch; the runtime picks the matching one. Narrow to your GPU for a faster build — an unsupported card needs a rebuild. | `70;75;80;86;89;120` (RTX 20/30/40/50 + A-series) |
+| `BUILD_VISION` | Whether to build the `strata-vision` image encoder (`1`) or skip it (`0`). Text-only deployments can set this to `0`. | `1` |
+| `STRATA_ISA_FLOOR` | Minimum CPU instruction set for the native code that builds the image (llama.cpp, vision encoder). Set to `none` for maximum portability at the cost of performance. | `avx` |
+| `DEBUG_BUILD` | Build debug binary and include `lldb-server` (`1`) or release binary without debugger (`0`). Debug build is slower but enables remote debugging via `run.sh`'s lldb integration. | `0` |
+
+#### Multi-Stage Build
+
+The Dockerfile has three stages:
+
+**Stage 0 — `polybuild` (engines)**
+Based on `nvidia/cuda:12.9.1-devel-ubuntu24.04`. Compiles from the `polystrata/` submodule two inference engines and a vision encoder:
+
+- **`strata`** — the [Strata](https://github.com/simplexai-labs/Strata) main inference engine with CUDA, Q6K experts, MMQ kquants, experimental SM60 support. Used by models that target the Strata architecture.
+- **`strata-vision`** — image encoder (only when `BUILD_VISION=1`)
+- **`strata-poly`** — the [PolyStrata](https://github.com/simplexai-labs/PolyStrata) engine for GLM 5.3, Gemma 4, Ornith, Qwen3.6, DeepSeek V4, etc. Used by models that target the PolyStrata architecture.
+
+Writes `BUILD.json` metadata files to track source hashes and compiled architectures.
+
+**Stage 1 — `builder` (Rust bridge)**
+Based on `rust:1.94-slim`. Compiles the gRPC bridge binary:
+- Installs `protobuf-compiler`, OpenSSL dev headers, and optionally `lldb`
+- Generates Rust types from `backend.proto` via `tonic-build`
+- Release build with LTO, single codegen unit, stripping (debug when `DEBUG_BUILD=1`)
+
+**Stage 2 — `scratch` (runtime)**
+A zero-layer image. Copies only the exact shared libraries needed:
+- NVIDIA CUDA runtime (`libcudart`, `libcublas`, `libcublasLt`)
+- System libs from the polybuild stage (`libstdc++`, `libnccl`, etc.)
+- Engine binaries (`strata` / Strata, `strata-poly` / PolyStrata, `strata-vision`, `serve`) and Python venv
+- Rust bridge binary + OpenSSL/LLVM libs from builder
+- `run.sh` launcher script
+
+#### Running
+
+```bash
+# Basic (needs nvidia-container-toolkit, NVIDIA driver >= 580)
+docker run --rm --gpus all \
+  -p 50051:50051 \
+  strata-localai-backend
+
+# With resource limits and named volume for model data
+docker run --rm --gpus all \
+  --ulimit memlock=-1 \
+  -v strata-data:/data \
+  -e MODEL=IQ2_XS \
+  -p 50051:50051 \
+  strata-localai-backend
+```
+
+The engine is baked into the image, so the first container start only downloads the model (~70 GB) and starts. Model files, MTP layers, and install config live in a named volume (`/data`). A capped container needs `-e LOW_RAM=on` — `setup.py` reads RAM from `/proc/meminfo`, which is the host's total, not the container limit.
+
+Use `-e REINSTALL=1` to change model settings on subsequent runs.
+
+## CLI Options
+
+The binary accepts a single argument:
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--addr` / `-a` | Address to bind the gRPC server | `0.0.0.0:50051` |
+| `--version` | Print version and exit | — |
+
+Example:
+
+```bash
+./strata-localai-backend --addr 127.0.0.1:50051
+```
+
+## Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `CONFIG_PATH` | Path to model config (YAML passed by LocalAI) | `models.json` |
+| `LISTEN_ADDR` | gRPC listen address (fallback if `--addr` not set) | `0.0.0.0:50051` |
+| `RUST_LOG` | Logging level filter | `info` |
+| `LOG_FILE` | Log file name in the working directory | `server.log` |
+| `HEALTH_CHECK_INTERVAL` | Seconds between health checks of engine processes | `30` |
+| `HEALTH_CHECK_TIMEOUT` | Timeout for each health check request (seconds) | `10` |
 
 ## Configuration
 
-See [docs/CONFIG.md](docs/CONFIG.md) for configuration details.
+The bridge receives model configuration from LocalAI through gRPC `ModelOptions` messages (generated from `backend.proto`). LocalAI loads models from YAML files in its model directory — the bridge parses these options and builds a JSON config for the engine subprocess (Strata or PolyStrata, depending on the `backend` field).
 
-## API
+### Model YAML (LocalAI side)
 
-See [docs/API.md](docs/API.md) for gRPC API documentation.
+LocalAI reads `.yaml` files from its model directory. The bridge expects:
 
-## Troubleshooting
+```yaml
+name: qwen3.6-35b-a3b-strata        # Model identity — must match across LocalAI and bridge
+backend: polystrata                   # Engine selection: "strata" → Strata engine, anything else (or omitted) → PolyStrata
 
-See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+context_size: 64000                   # Maps to ModelOptions.ContextSize
+threads: 8                            # Maps to ModelOptions.Threads
 
-## Docker
+parameters:
+  model: path/to/model.gguf           # GGUF model file (ModelOptions.ModelPath)
+  mmproj: path/to/mmproj.gguf         # Vision projector (ModelOptions.MMProj)
+
+function:
+  automatic_tool_parsing_fallback: true
+
+template:
+  use_tokenizer_template: true
+```
+
+> **Note:** The `backend` field maps to LocalAI's `ModelOptions.Type`, which the bridge uses to select the engine binary. See [Engine selection](#engine-selection-modeloptionstype) for details.
+
+### Engine selection (`backend` / `ModelOptions.Type`)
+
+The bridge determines which engine binary to spawn from LocalAI's `ModelOptions.Type` field, which is populated from the model YAML's `backend` key:
+
+| YAML `backend` | `ModelOptions.Type` | Engine binary used |
+|----------------|--------------------|--------------------|
+| (missing / empty) | `""` | **PolyStrata** (`strata-poly`) — default |
+| `polystrata` | `"polystrata"` | **PolyStrata** (`strata-poly`) |
+| `strata` | `"strata"` | **Strata** (`strata`) |
+| any other value | (whatever LocalAI sends) | **PolyStrata** (`strata-poly`) — treated as unknown, falls back to default |
+
+The logic in the bridge is:
+
+```rust
+// Empty Type → default to polystrata
+let engine_type = if opts.type.is_empty() {
+    "polystrata".to_string()
+} else {
+    opts.type.clone()
+};
+
+// Only "strata" selects the strata binary; everything else → polystrata
+let engine = if engine_type == "strata" {
+    "strata"
+} else {
+    "polystrata"
+};
+```
+
+This means `backend: strata` is the **only** value that switches to the Strata engine. Any other value (including `polystrata`, missing, or unknown strings) uses PolyStrata.
+
+#### Overriding engine selection with `enforce_engine`
+
+The `enforce_engine` option lets you override the resolved engine name without changing the YAML's `backend` field:
+
+```yaml
+backend: strata  # LocalAI sends type="strata"
+options:
+  - enforce_engine:polystrata  # bridge uses strata-poly anyway
+```
+
+This is useful for development (e.g. mapping `"polystrata-dev"` to production `"polystrata"`) or when you want the YAML `backend` value to differ from the actual engine binary selected.
+
+#### Connecting to an external server with `existing_polystrata`
+
+Instead of spawning a local engine process, you can point the bridge at an already-running engine HTTP server:
+
+```yaml
+options:
+  - existing_polystrata:http://127.0.0.1:9000
+```
+
+When this option is set, the bridge skips process spawning entirely and communicates directly with the given URL via HTTP. This is useful for:
+- Running the engine in a separate container or on another host
+- Using an engine instance managed by another orchestrator
+- Testing without needing GPU access on the bridge host
+
+The `host` and `port` options are ignored when `existing_polystrata` is set.
+
+#### Core
+
+| Option | Description |
+|--------|-------------|
+| `port:<n>` | Port for the engine HTTP server (required; ignored when `existing_polystrata` is set) |
+| `host:<addr>` | Bind address for the HTTP server, must be localhost/127.0.0.1 (SSRF protection; ignored when `existing_polystrata` is set) |
+
+#### Engine selection
+
+| Option | Description |
+|--------|-------------|
+| `enforce_engine:<name>` | Override the resolved engine name (`strata` or `polystrata`). Useful for dev-to-prod mapping. |
+| `existing_polystrata:<url>` | HTTP URL of an external engine server — skip spawning, connect to an existing process instead. |
+
+#### Expert / MoE
+
+| Option | Description |
+|--------|-------------|
+| `expert_profile:<name>` | Expert profile name |
+| `resident_budget_gib:<GiB>` | Resident expert budget in GiB (0 = disabled) |
+| `resident_experts:<n>` | Number of resident experts |
+| `mmap_experts:<n>` | Number of mmap-backed experts |
+| `layer_split:<n>` | Layer split index |
+
+#### KV Cache
+
+| Option | Description |
+|--------|-------------|
+| `kv:<mode>` | VRAM mode for KV cache (e.g. `vram`, `q4_0`, `int8`, `k8v4`) |
+| `kv_resident:<bool>` | Keep KV cache resident |
+| `rope_scaling:<strategy>` | RoPE scaling strategy (`linear`, `yarn`, etc.) |
+| `rope_scale:<float>` | RoPE scale factor |
+| `vram_reserve_mib:<MiB>` | Reserve VRAM in MiB |
+
+#### Generation
+
+| Option | Description |
+|--------|-------------|
+| `mtp_layers:<n>` | Multi-token prediction layers |
+| `spec_layers:<n>` | Speculative decoding layers |
+| `spec_min_p:<float>` | Speculative min_p threshold |
+| `reasoning_budget_tokens:<n>` | Max thinking tokens per request (0 or omitted = no cap) |
+| `conversation_cache_mib:<MiB>` | Conversation cache size |
+| `tail_skip:<n>` | Tail skip sampling (0 = disabled) |
+
+#### Sampling
+
+| Option | Description |
+|--------|-------------|
+| `temperature:<float>` | Sampling temperature (default: 1.0) |
+| `top_p:<float>` | Top-p threshold (default: 0.95) |
+| `top_k:<n>` | Top-k count (default: 20) |
+
+> Note: `min_p`, `frequency_penalty`, `presence_penalty`, and `penalty_repeat` are not forwarded to the engine — use `PredictOptions.MinP` and related fields at request time instead.
+
+#### System
+
+| Option | Description |
+|--------|-------------|
+| `pool_workers:<n>` | Pool worker count |
+| `ignore_batch:<bool>` | Ignore batch mode |
+| `share_webui:<bool>` | Share WebUI port (binds to 0.0.0.0) |
+| `api_monitor:<bool>` | Keep last 100 requests in memory for `/api-monitor` |
+
+#### Vision
+
+| Option | Description |
+|--------|-------------|
+| `vision:true\|false` | Enable vision encoder (required for multimodal models) |
+| `vision_exe:<path>` | Path to strata-vision binary (auto-detected from engine dir) |
+| `vision_model:<path>` | GGUF model for vision (default: same as text model) |
+| `vision_gpu:true\|false` | Run encoder on GPU or CPU (default: true) |
+| `vision_max_tokens:<n>` | Max tokens per image (default: 256) |
+| `vision_threads:<n>` | CPU threads when gpu=false (auto: cpu_count/2) |
+
+### ServerConfig structure
+
+The bridge builds an internal `ServerConfig` from LocalAI's gRPC options. Key fields:
+
+```rust
+pub struct ServerConfig {
+    pub model_name: String,           // From ModelOptions.Model
+    pub model_file: String,           // From ModelOptions.ModelPath
+    pub port: u16,                    // Engine HTTP server port
+    pub host: String,                 // Engine bind address
+    pub engine: String,               // Engine binary name (`strata` / Strata or `strata-poly` / PolyStrata)
+    pub context_length: u32,          // From ModelOptions.ContextSize
+    pub gpu_id: u32,                  // GPU device index
+    pub threads: u32,                 // From ModelOptions.Threads
+    pub batch_size: u32,              // From ModelOptions.NBatch
+    pub reasoning_budget_tokens: Option<i64>,
+    pub expert_profile: Option<String>,
+    pub conversation_cache_mib: Option<u32>,
+    pub tail_skip: Option<u32>,
+    pub vision: bool,
+    pub mm_proj: Option<String>,      // Vision projector path
+    pub mock_scripts: Option<Vec<String>>,  // Test mode only
+    pub raw_args: HashMap<String, String>,  // Arbitrary forwarded engine args
+    // ... and more
+}
+```
+
+## gRPC Service
+
+The bridge implements LocalAI's `backend.Backend` service with the following RPCs:
+
+| RPC | Description |
+|-----|-------------|
+| `LoadModel` | Spawn engine HTTP server, wait for ready |
+| `Predict` | Forward request via HTTP, parse and return structured response |
+| `PredictStream` | Stream response chunks over HTTP SSE |
+| `Free` | Cancel generation and unload the engine process |
+| `Health` | Check if the bridge is responsive |
+| `GetMetrics` | Return generation metrics (tokens/sec, prompt tokens, etc.) |
+
+Most other LocalAI backend RPCs (image generation, TTS, audio transcription, etc.) return `UNIMPLEMENTED` — this bridge only handles text/chat completions.
+
+## File Structure
+
+| Path | Purpose |
+|------|---------|
+| `src/bin/main.rs` | Binary entry point, CLI parsing, gRPC server startup |
+| `src/lib.rs` | Library root — re-exports all modules |
+| `src/backend.rs` | Generated protobuf types from `backend.proto` |
+| `src/grpc/` | gRPC service implementation (Predict, LoadModel, Free, etc.) |
+| `src/server_manager/` | Engine process lifecycle management (Strata or PolyStrata) |
+| `src/genai_client.rs` | HTTP client for engine API communication |
+| `src/metrics.rs` | Metrics collection and reporting |
+| `src/error.rs` | Error types |
+| `backend.proto` | LocalAI gRPC protocol definition (see license below) |
+| `build.rs` | Build script — generates Rust code from proto file |
+| `Cargo.toml` | Rust package manifest |
+| `Dockerfile` | Multi-stage Docker build (engine + bridge in one image) |
+| `run.sh` | Launcher script with environment setup |
+
+## Third-party License Notices
+
+### backend.proto
+
+The file `backend.proto` is copied from [LocalAI's `backend/backend.proto`](https://github.com/mudler/LocalAI/blob/main/backend/backend.proto). It defines the gRPC protocol used by LocalAI to communicate with external backends. This proto file is used solely for code generation (Rust gRPC stubs) and is **not** part of the bridge's runtime logic as a separate component — the generated Rust types are embedded in the binary.
+
+`backend.proto` is licensed under the MIT License, copyright 2023-2025 Ettore Di Giacinto (mudler@localai.io). See [LICENSE.LocalAI](LICENSE.LocalAI) for the full license text.
+
+### Inference engines
+
+The `polystrata/` submodule contains both the [Strata](https://github.com/simplexai-labs/Strata) and [PolyStrata](https://github.com/simplexai-labs/PolyStrata) inference engine sources. Engine binaries, model weights, vision projectors, and tokenizer packs are **not** included in this repository — they must be built or obtained separately.
+
+## Development
 
 ```bash
-docker build -t strata-localai-backend .
-docker run -p 50051:50051 strata-localai-backend
+# Run tests (uses mock engines, no GPU required)
+cargo test
+
+# Run with debug logging
+RUST_LOG=debug cargo run -- --addr 127.0.0.1:50051
+
+# Check code
+cargo clippy --all-targets --all-features
+cargo fmt --check
 ```
