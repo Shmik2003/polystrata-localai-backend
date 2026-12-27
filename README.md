@@ -208,15 +208,13 @@ let engine_type = if opts.type.is_empty() {
     opts.type.clone()
 };
 
-// Only "strata" selects the strata binary; everything else → polystrata
-let engine = if engine_type == "strata" {
-    "strata"
-} else {
-    "polystrata"
-};
+// Only "strata" selects the strata binary; everything else → PolyStrata.
+// LocalAI's name stays "polystrata"; the engine binary is "strata-poly" —
+// the name PolyStrata ships and serve/server.py's poly_engine() recognizes.
+let engine = resolve_engine_name(&engine_type, parsed.enforce_engine.as_deref());
 ```
 
-This means `backend: strata` is the **only** value that switches to the Strata engine. Any other value (including `polystrata`, missing, or unknown strings) uses PolyStrata.
+This means `backend: strata` is the **only** value that switches to the Strata engine. Any other value (including `polystrata`, missing, or unknown strings) uses PolyStrata. The `polystrata` name never reaches the engine config: the bridge resolves it to the `strata-poly` binary name internally.
 
 #### Overriding engine selection with `enforce_engine`
 
@@ -257,7 +255,7 @@ The `host` and `port` options are ignored when `existing_polystrata` is set.
 
 | Option | Description |
 |--------|-------------|
-| `enforce_engine:<name>` | Override the resolved engine name (`strata` or `polystrata`). Useful for dev-to-prod mapping. |
+| `enforce_engine:<name>` | Override the resolved engine name (`strata` or `polystrata`; `polystrata` resolves to the `strata-poly` binary). Useful for dev-to-prod mapping. |
 | `existing_polystrata:<url>` | HTTP URL of an external engine server — skip spawning, connect to an existing process instead. |
 
 #### Expert / MoE
@@ -320,6 +318,12 @@ The `host` and `port` options are ignored when `existing_polystrata` is set.
 | `vision_gpu:true\|false` | Run encoder on GPU or CPU (default: true) |
 | `vision_max_tokens:<n>` | Max tokens per image (default: 256) |
 | `vision_threads:<n>` | CPU threads when gpu=false (auto: cpu_count/2) |
+
+> With `engine_type: strata`, the bridge writes `--vision` into the engine args — the native engine
+> refuses image requests without it — plus `--vram-reserve-mib 700` unless `vision_gpu:false` or an
+> explicit `vram_reserve_mib` option is set (the reserve keeps VRAM free for the GPU encoder).
+> `strata-poly` has no such flag: pictures reach it through the server's shared-memory channel, and
+> passing the flag would make the engine exit with "unknown option".
 
 ### ServerConfig structure
 

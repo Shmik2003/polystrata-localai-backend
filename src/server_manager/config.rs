@@ -56,8 +56,8 @@ pub struct ServerConfig {
     /// If true, the mock server uses --lazy mode (unloaded until first request).
     pub mock_lazy: bool,
     /// If Some, override the resolved engine name with this value.
-    /// For example, when `LocalAI` sends "polystrata-dev" but we need "polystrata"
-    /// internally, this enforces the engine name to the specified value.
+    /// For example, mapping a dev backend name to `"polystrata"` — which
+    /// resolves to the `"strata-poly"` engine binary.
     pub enforce_engine: Option<String>,
 }
 

@@ -251,7 +251,9 @@ COPY --from=terminal /opt/strata/terminal/python /.venv
 
 # Engine binary and metadata (collect_libs.py output in /stage/)
 COPY --from=engine-build /stage/strata /strata
-COPY --from=engine-build /stage/strata-poly /polystrata
+# The bridge resolves the PolyStrata engine to "strata-poly" (the name serve/server.py's
+# poly_engine() recognizes), so the image ships the binary under that name.
+COPY --from=engine-build /stage/strata-poly /strata-poly
 COPY --from=engine-build /stage/BUILD.json /BUILD.json
 
 # K-quant MMQ library
@@ -261,8 +263,8 @@ COPY --from=engine-build /stage/BUILD.json /BUILD.json
 COPY --from=engine-build /stage/strata-vision /strata-vision
 COPY --from=engine-build /stage/strata-vision /polystrata-vision
 
-# HY4 engine — new pipeline names it strata-hy4, copy as polystrata for compat
-# COPY --from=engine-build /stage/strata-hy4 /polystrata
+# HY4 engine — new pipeline names it strata-hy4, copy as strata-poly for compat
+# COPY --from=engine-build /stage/strata-hy4 /strata-poly
 
 # Terminal: serve + strata_control + tools (bundled with Python in terminal stage)
 COPY --from=terminal /opt/strata/terminal/serve /serve

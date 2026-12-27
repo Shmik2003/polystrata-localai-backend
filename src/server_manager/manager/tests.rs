@@ -178,3 +178,35 @@ fn sampling_params_from_options_parse_into_typed_fields() {
     assert!(!parsed.raw_args.contains_key("top_p"));
     assert!(!parsed.raw_args.contains_key("top_k"));
 }
+
+// === Engine name resolution (LocalAI backend name → engine binary name) ===
+
+use super::parse::resolve_engine_name;
+
+#[test]
+fn resolve_engine_name_strata_type() {
+    assert_eq!(resolve_engine_name("strata", None), "strata");
+}
+
+#[test]
+fn resolve_engine_name_polystrata_maps_to_strata_poly() {
+    // LocalAI sends "polystrata" (or an empty type); the internal engine name is strata-poly
+    assert_eq!(resolve_engine_name("polystrata", None), "strata-poly");
+}
+
+#[test]
+fn resolve_engine_name_unknown_type_defaults_to_strata_poly() {
+    assert_eq!(resolve_engine_name("polystrata-dev", None), "strata-poly");
+}
+
+#[test]
+fn resolve_engine_name_enforce_engine_polystrata_maps_to_strata_poly() {
+    // README's dev-to-prod mapping: enforce_engine:polystrata lands on the strata-poly binary
+    assert_eq!(resolve_engine_name("strata", Some("polystrata")), "strata-poly");
+}
+
+#[test]
+fn resolve_engine_name_enforce_engine_passthrough() {
+    assert_eq!(resolve_engine_name("strata", Some("strata-poly")), "strata-poly");
+    assert_eq!(resolve_engine_name("strata", Some("strata")), "strata");
+}

@@ -94,7 +94,7 @@ impl MockServerGuard {
         config.model_file = "/tmp/mock/model.gguf".to_string();
         config.port = port;
         config.ready_timeout_secs = 10.0; // Short timeout for mock
-        config.engine = "polystrata".to_string();
+        config.engine = "strata-poly".to_string();
         config.threads = 1;
         config.batch_size = 1;
         config.engine_type = "polystrata".to_string();

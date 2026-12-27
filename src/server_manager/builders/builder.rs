@@ -17,7 +17,7 @@ impl Default for ServerConfigBuilder {
 }
 
 impl ServerConfigBuilder {
-    /// Override the engine name (e.g. `"polystrata"`).
+    /// Override the engine name (e.g. `"strata-poly"`).
     #[must_use]
     pub fn engine(mut self, engine: impl Into<String>) -> Self {
         self.config.engine = engine.into();

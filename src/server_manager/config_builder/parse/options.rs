@@ -72,7 +72,8 @@ pub struct ParsedOptions {
     pub api_monitor: StrAsBool,
 
     // === Engine name override ===
-    /// When set, overrides the resolved engine name (e.g. map "polystrata-dev" → "polystrata").
+    /// When set, overrides the resolved engine name (e.g. map "polystrata-dev" → "polystrata",
+    /// which resolves to the "strata-poly" engine binary).
     #[serde(default)]
     pub enforce_engine: Option<String>,
 

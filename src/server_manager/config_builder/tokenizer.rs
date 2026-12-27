@@ -50,11 +50,15 @@ pub(super) fn locate_tokenizer_script() -> std::path::PathBuf {
     // Try relative to CARGO_MANIFEST_DIR first (most reliable in build contexts)
     if let Ok(cargo_manifest) = std::env::var("CARGO_MANIFEST_DIR") {
         let base = std::path::PathBuf::from(cargo_manifest);
+        candidates.push(base.join("polystrata/terminal/tools/strata_tokenizer.py"));
         candidates.push(base.join("polystrata/tools/strata_tokenizer.py"));
         candidates.push(base.join("tools/strata_tokenizer.py"));
     }
 
     // Then try relative to current working directory
+    candidates.push(std::path::PathBuf::from(
+        "polystrata/terminal/tools/strata_tokenizer.py",
+    ));
     candidates.push(std::path::PathBuf::from(
         "polystrata/tools/strata_tokenizer.py",
     ));

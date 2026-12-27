@@ -3,6 +3,7 @@ mod engine {
     pub mod config_basic;
     pub mod config_misc;
     pub mod config_sampling;
+    pub mod config_vision;
     pub mod resolve;
 }
 mod validation {

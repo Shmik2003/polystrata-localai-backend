@@ -27,6 +27,9 @@ fn build_polystrata_config_optional_args_forwarded() {
 fn build_polystrata_config_optional_args_skipped_when_missing() {
     let mut config = strata_config();
     config.engine_type = "strata".to_string();
+    // vision off: a vision-enabled config intentionally carries --vram-reserve-mib
+    // (see config_vision.rs); this test is about the optional args themselves.
+    config.vision = false;
 
     let json = build_polystrata_config(&config);
     let args: Vec<&str> = json["args"]

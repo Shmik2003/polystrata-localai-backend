@@ -46,6 +46,25 @@ pub(super) struct ParsedFields {
     pub default_sampling: HashMap<String, String>,
 }
 
+/// Resolve the engine binary name from LocalAI's engine type and optional override.
+///
+/// Only `"strata"` selects the native engine; everything else is PolyStrata.
+/// LocalAI's backend name stays `"polystrata"`; the binary PolyStrata ships — and
+/// the name `serve/server.py`'s `poly_engine()` recognizes — is `"strata-poly"`.
+pub(super) fn resolve_engine_name(engine_type: &str, enforce_engine: Option<&str>) -> String {
+    let resolved = if engine_type == "strata" {
+        "strata"
+    } else {
+        "polystrata"
+    };
+    let engine = enforce_engine.unwrap_or(resolved);
+    if engine == "polystrata" {
+        "strata-poly".to_string()
+    } else {
+        engine.to_string()
+    }
+}
+
 /// Parse and validate `ModelOptions` into typed fields.
 pub(super) async fn parse_and_validate(
     opts: &crate::backend::ModelOptions,
@@ -96,23 +115,20 @@ pub(super) async fn parse_and_validate(
         opts.r#type.clone()
     };
 
-    let engine = if engine_type == "strata" {
-        "strata".to_string()
+    let default_engine = if engine_type == "strata" {
+        "strata"
     } else {
-        "polystrata".to_string()
+        "polystrata"
     };
-
-    let engine = match &parsed.enforce_engine {
-        Some(overridden) => {
-            debug!(
-                original_engine = %engine,
-                enforce_engine = %overridden,
-                "Overriding engine via enforce_engine"
-            );
-            overridden.clone()
-        }
-        None => engine,
-    };
+    let engine = resolve_engine_name(&engine_type, parsed.enforce_engine.as_deref());
+    if let Some(ref overridden) = parsed.enforce_engine {
+        debug!(
+            original_engine = %default_engine,
+            enforce_engine = %overridden,
+            engine = %engine,
+            "Overriding engine via enforce_engine"
+        );
+    }
 
     let target_dir = resolve_target_dir(&opts.model_file);
     let partial = extract_fields(&target_dir, &parsed, &opts.model_file, &engine_type, &engine, port).await?;

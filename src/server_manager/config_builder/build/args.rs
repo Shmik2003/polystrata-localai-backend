@@ -53,6 +53,25 @@ pub(super) fn build_engine_args(config: &ServerConfig) -> Vec<String> {
             a.push("--batch".to_string());
             a.push(config.batch_size.to_string());
         }
+        // The native engine reads pictures only when started with --vision:
+        // a request carrying images fails with "ERR this engine was started
+        // without --vision" otherwise (engine/src/program/generate.cpp).
+        // strata-poly has no such flag — unknown options exit with code 2 —
+        // so this stays in the native branch.
+        if config.vision {
+            a.push("--vision".to_string());
+            // Keep VRAM free for the GPU encoder, matching setup's default
+            // (VISION["gpu"]["reserve_mib"] = 700). The server adds this
+            // reserve only as part of its fallback for configs *without*
+            // --vision, so once we write the flag we write the reserve too.
+            // Skip it when the user set one via raw_args (forwarded as
+            // --vram-reserve-mib after this function).
+            let gpu = config.vision_gpu.unwrap_or(true);
+            if gpu && !config.raw_args.contains_key("vram_reserve_mib") {
+                a.push("--vram-reserve-mib".to_string());
+                a.push("700".to_string());
+            }
+        }
         a
     } else {
         let mut a = vec![
