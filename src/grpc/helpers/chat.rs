@@ -242,12 +242,11 @@ fn message_to_genai(msg: &backend::Message) -> ChatMessage {
 /// Build chat messages from `PredictOptions`.
 #[must_use]
 pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<ChatMessage> {
-    if !opts.messages.is_empty() {
-        let messages: Vec<ChatMessage> = opts.messages.iter().map(message_to_genai).collect();
+    let mut messages: Vec<ChatMessage> = if !opts.messages.is_empty() {
+        let msgs: Vec<ChatMessage> = opts.messages.iter().map(message_to_genai).collect();
 
         let role_counts: std::collections::HashMap<String, usize> =
-            messages
-                .iter()
+            msgs.iter()
                 .fold(std::collections::HashMap::new(), |mut counts, m| {
                     let role = format!("{:?}", m.role);
                     *counts.entry(role).or_insert(0) += 1;
@@ -255,15 +254,32 @@ pub fn build_chat_messages(opts: &backend::PredictOptions, _model: &str) -> Vec<
                 });
 
         tracing::debug!(
-            message_count = messages.len(),
+            message_count = msgs.len(),
             role_distribution = ?role_counts,
             "Chat messages built from PredictOptions"
         );
 
-        messages
+        msgs
     } else if !opts.prompt.is_empty() {
         vec![ChatMessage::user(&opts.prompt)]
     } else {
         vec![]
+    };
+
+    // LocalAI delivers images separately from message text: PredictOptions.Images
+    // is a flat, ordered list of base64 strings (raw base64 on the OpenAI path,
+    // data: URIs on the Ollama path) with no per-message ownership. Attach them
+    // to the last user message so the engine's /v1/chat/completions receives
+    // OpenAI image_url parts (serve/server.py reads them from any non-system
+    // message; the vision encoder then injects them at the image positions).
+    let attached = super::images::attach_images_to_last_user(&mut messages, &opts.images);
+    if attached > 0 {
+        debug!(
+            attached,
+            requested = opts.images.len(),
+            "Attached images from PredictOptions to chat messages"
+        );
     }
+
+    messages
 }

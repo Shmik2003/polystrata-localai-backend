@@ -9,6 +9,7 @@ use crate::server_manager::ServerManager;
 
 mod extra_body_advanced;
 mod extra_body_params;
+mod images;
 mod index_tracker;
 mod lifecycle;
 mod messages;
