@@ -4,6 +4,17 @@ A Rust gRPC bridge between [LocalAI](https://github.com/mudler/LocalAI) and the 
 
 This project is a Rust rewrite of the original Python bridge at [jangatzke/strata-localai-backend](https://github.com/jangatzke/strata-localai-backend). It implements the same `LoadModel` → `Predict` / `PredictStream` → `Free` lifecycle, but manages engine HTTP server processes (Strata or PolyStrata) as children and communicates via the OpenAI-compatible `/v1/chat/completions` API — no per-backend parsing or stdin/stdout protocol implementation is needed.
 
+## Project Status
+
+**Updated 2026-12-29.** Development is currently slow — limited maintainer availability.
+
+- **Performance overhead from the bridge (known issue).** Every request crosses two extra hops — LocalAI → gRPC → Rust bridge → HTTP → the engine's Python server (`serve/server.py`) → engine — and the Python HTTP layer between LocalAI and the engine adds latency on top. This limits throughput below what the engine alone achieves; the RustingStrata migration in the Roadmap is expected to address it.
+
+## Roadmap
+
+1. **Migrate to [RustingStrata](https://github.com/RustingStudio/RustingStrata)** — a pure-Rust inference engine for GGUF models that fully covers the PolyStrata functionality this bridge relies on. Being pure Rust, it can integrate with the bridge more tightly: no CLI-argument wrangling, no internal OpenAI-like HTTP hop, fewer moving parts — which is also expected to address the performance overhead above.
+2. **Strata engine support is not a priority** — it is not tested and remains as-is.
+
 ## Architecture
 
 ```text
@@ -20,7 +31,7 @@ The gRPC service manages engine HTTP server processes (Strata or PolyStrata) as 
 ## Features
 
 - **Multi-model support** — Run multiple model instances on different ports, each with its own engine process (Strata or PolyStrata)
-- **Vision**
+- **Vision** — image inputs are forwarded to the engine as OpenAI `image_url` content parts
 - **Tool calling** — Send/receive tool calls; structured `ChatDelta.tool_calls` parsing
 - **Streaming** — SSE streaming support via `PredictStream` RPC
 - **Metrics** — Generation and GPU metrics via `GetMetrics` RPC
