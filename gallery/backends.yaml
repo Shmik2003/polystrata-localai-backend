@@ -8,9 +8,9 @@
   alias: "polystrata"
   description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
   capabilities:
-    nvidia: polystrata-cuda
-    nvidia-cuda-12: polystrata-cuda
-    nvidia-cuda-13: polystrata-cuda
+    nvidia: cuda12-polystrata
+    nvidia-cuda-12: cuda12-polystrata
+    nvidia-cuda-13: cuda12-polystrata
   tags:
     - "llm"
     - "text-generation"
@@ -20,7 +20,8 @@
 
 # Concrete backend — the actual OCI image. The name contains "cuda" so the
 # capability filter only offers it on NVIDIA hosts.
-- name: "polystrata-cuda"
+- name: "cuda12-polystrata"
+  id: "cuda12-polystrata"
   description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
   artifact: "oci://docker.io/shirmik/polystrata-localai-backend:0.0.3"
   tags:
