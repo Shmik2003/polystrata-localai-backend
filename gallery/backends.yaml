@@ -19,7 +19,7 @@
 #    (pip install . without -e), otherwise imports will break after unpacking.
 # 4. The alias "polystrata" must match backend: in the gallery's model configs.
 
-- name: "polystrata"
+- name: "cuda12-polystrata"
   description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
   uri: "docker.io/shirmik/polystrata-localai-backend:0.0.3"
   alias: "polystrata"
