@@ -20,8 +20,13 @@
 # 4. The alias "polystrata" must match backend: in the gallery's model configs.
 
 - name: "cuda12-polystrata"
+  capabilities:
+    default: cuda12-polystrata
+    nvidia: cuda12-polystrata
+    nvidia-cuda-12: cuda12-polystrata
+    nvidia-cuda-13: cuda13-polystrata
   description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
-  uri: "oci://docker.io/shirmik/polystrata-localai-backend:0.0.3"
+  artifact: "oci://docker.io/shirmik/polystrata-localai-backend:0.0.3"
   alias: "polystrata"
   tags:
     - "llm"
