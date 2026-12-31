@@ -21,7 +21,7 @@
 
 - name: "polystrata"
   description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
-  uri: "docker.io/shirmik/polystrata-localai-backend:latest" # PLACEHOLDER — replace after publishing
+  uri: "docker.io/shirmik/polystrata-localai-backend:0.0.3"
   alias: "polystrata"
   tags:
     - "llm"
