@@ -61,7 +61,7 @@
 - name: "cuda12-polystrata"
   alias: "polystrata"
   description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
-  uri: "oci://docker.io/shirmik/polystrata-localai-backend:0.0.3"
+  uri: "oci://docker.io/shirmik/polystrata-localai-backend:0.0.4"
   tags:
     - "llm"
     - "text-generation"

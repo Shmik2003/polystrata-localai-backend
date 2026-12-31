@@ -38,7 +38,7 @@ pub fn server_config_defaults() -> ServerConfig {
         vision_gpu: Some(true),
         vision_max_tokens: None,
         vision_threads: None,
-        ignore_batch: false,
+        ignore_batch: true,
         share_webui: false,
         api_monitor: false,
         mtp_layers: 0,
