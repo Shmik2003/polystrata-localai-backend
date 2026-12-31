@@ -1,0 +1,4 @@
+[submodule "polystrata"]
+	path = polystrata
+	url = https://github.com/VecSzn/PolyStrata.git
+	branch = main

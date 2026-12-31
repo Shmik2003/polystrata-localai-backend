@@ -13,3 +13,6 @@ strata-badprompt-*
 .env.*
 !*.example
 .DS_Store
+target/
+.worktrees/
+debug_info/

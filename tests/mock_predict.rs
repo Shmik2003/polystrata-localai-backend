@@ -1,0 +1,58 @@
+//! Non-streaming predict against a mock `PolyStrata` server.
+
+use strata_localai_backend::backend;
+use strata_localai_backend::backend::backend_server::Backend;
+use strata_localai_backend::grpc::server::BackendServiceImpl;
+use strata_localai_backend::server_manager::mock::MockServerGuard;
+use tonic::Request;
+
+fn make_service(manager: strata_localai_backend::server_manager::ServerManager) -> BackendServiceImpl {
+    BackendServiceImpl::new(manager)
+}
+
+/// Predict with mock engine returns the scripted response.
+/// Skipped if Python or `PolyStrata` is unavailable.
+#[tokio::test]
+async fn predict_mock_returns_scripted_response() {
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("Hello from mock!").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
+    };
+    let service = make_service(std::mem::take(&mut guard.manager));
+
+    // Act: predict
+    let result = service
+        .predict(Request::new(backend::PredictOptions {
+            prompt: "Test prompt".to_string(),
+            ..Default::default()
+        }))
+        .await;
+
+    // Assert: the response contains our scripted text
+    assert!(result.is_ok(), "predict should succeed with mock server");
+    let reply = result.unwrap().into_inner();
+    let content = String::from_utf8(reply.message).unwrap();
+    assert!(content.contains("Hello from mock!"),
+        "response should contain scripted text, got: {content}");
+}
+
+/// Predict with empty prompt uses server defaults.
+#[tokio::test]
+async fn predict_mock_empty_prompt_uses_default() {
+    let mut guard = if let Ok(g) = MockServerGuard::try_new_single("default response").await { g } else {
+        eprintln!("SKIP: mock engine prerequisites not met");
+        return;
+    };
+    let service = make_service(std::mem::take(&mut guard.manager));
+
+    let result = service
+        .predict(Request::new(backend::PredictOptions {
+            prompt: String::new(),
+            ..Default::default()
+        }))
+        .await;
+
+    assert!(result.is_ok());
+    let reply = result.unwrap().into_inner();
+    assert!(!reply.message.is_empty());
+}

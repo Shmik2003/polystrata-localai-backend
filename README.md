@@ -1,156 +1,423 @@
-# Strata ↔ LocalAI gRPC Bridge
+# Strata / PolyStrata ↔ LocalAI gRPC Bridge (Rust)
 
-A Python external backend for [LocalAI](https://github.com/mudler/LocalAI) that runs the [Strata](https://github.com/Niko1221/Strata) inference engine and exposes it as an OpenAI-compatible chat model through LocalAI. The engine, model weights, vision projector and tokenizer pack are **not** included.
+A Rust gRPC bridge between [LocalAI](https://github.com/mudler/LocalAI) and the [Strata](https://github.com/Niko1221/Strata) and [PolyStrata](https://github.com/simplexai-labs/PolyStrata) inference engines. Exposes models as OpenAI-compatible chat completions through LocalAI's gRPC backend protocol.
 
-This bridge targets Strata's `--serve` stdin/stdout protocol and LocalAI's gRPC `backend.Backend` protocol. It is not a general-purpose backend for arbitrary engines. The examples use the dedicated, non-login service account **`stratal`**, not an interactive administrator. Existing installations may use another account; changing these examples does not migrate an existing service.
+This project is a Rust rewrite of the original Python bridge at [jangatzke/strata-localai-backend](https://github.com/jangatzke/strata-localai-backend). It implements the same `LoadModel` → `Predict` / `PredictStream` → `Free` lifecycle, but manages engine HTTP server processes (Strata or PolyStrata) as children and communicates via the OpenAI-compatible `/v1/chat/completions` API — no per-backend parsing or stdin/stdout protocol implementation is needed.
+
+## Project Status
+
+**Updated 2026-12-29.** Development is currently slow — limited maintainer availability.
+
+- **Performance overhead from the bridge (known issue).** Every request crosses two extra hops — LocalAI → gRPC → Rust bridge → HTTP → the engine's Python server (`serve/server.py`) → engine — and the Python HTTP layer between LocalAI and the engine adds latency on top. This limits throughput below what the engine alone achieves; the RustingStrata migration in the Roadmap is expected to address it.
+
+## Roadmap
+
+1. **Migrate to [RustingStrata](https://github.com/RustingStudio/RustingStrata)** — a pure-Rust inference engine for GGUF models that fully covers the PolyStrata functionality this bridge relies on. Being pure Rust, it can integrate with the bridge more tightly: no CLI-argument wrangling, no internal OpenAI-like HTTP hop, fewer moving parts — which is also expected to address the performance overhead above.
+2. **Strata engine support is not a priority** — it is not tested and remains as-is.
 
 ## Architecture
 
 ```text
 OpenAI-compatible client
     → LocalAI /v1/chat/completions
-    → external gRPC backend on port 50053
-    → Strata text engine --serve + model pack/tokenizer
-      + optional CPU strata-vision image encoder
+    → external gRPC backend on port 50051
+    → Rust bridge (this project)
+    → HTTP /v1/chat/completions → engine HTTP server (serve/server.py)
+    → Strata or PolyStrata engine (--serve)
 ```
 
-`LoadModel` starts the configured engine and waits for `READY`. `Predict` and `PredictStream` tokenize ChatML prompts and convert token IDs into structured content, reasoning and tool-call deltas. `Free` unloads the text/vision processes and releases resources; a later request can load them again. The separate Strata `server.py` is not required and must not hold the same model's resources while the bridge is serving it.
+The gRPC service manages engine HTTP server processes (Strata or PolyStrata) as child processes. `LoadModel` spawns the configured engine, waits for the health endpoint to return ready, and tracks its lifecycle. `Predict` and `PredictStream` forward requests to the engine via HTTP, parse structured content/reasoning/tool-call deltas from the response, and emit them through LocalAI's gRPC `Reply.chat_deltas`. `Free` sends a cancellation signal and cleans up resources.
 
-The example defaults to **`parallel: 1`**, the serial `GEN`/`GENI` path. Set top-level `"parallel": N` (2–8) to use `GEN`/`GENI` when alone with STOP/DONE promotion on contention, then N request slots using `BGEN`/`BGENI`, `BADM`, `BT`, `BDONE` and slot-scoped `BSTOP`. A promoted request resumes with its original prompt plus generated IDs and its remaining token budget. Once all active requests finish, the next lone request uses GEN again; a request already decoding in a batch slot does not migrate back to solo mid-stream. Engines without STOP capability retain the BGEN-only path. The bridge adds `--batch N` unless engine arguments already contain `--batch`/`--slots` syntax; explicit engine arguments are preserved. On startup it requires `INFO batch_slots` to be at least N: Strata can reduce the effective count when VRAM is insufficient, in which case the bridge fails closed rather than dispatching requests to nonexistent slots. Reduce N and restart the bridge if that happens. Values outside 1–8 are rejected. Two or more slots do not guarantee as many active decoders during every phase: admission/prefill is serialized, and the engine may finish an admission via its legacy compatibility path. Each slot consumes memory, and even an individual request can become slower at higher configured N; choose N based on Strata's reported capacity and measured workload. Changing N requires a bridge service restart, not only an engine reload.
+## Features
 
-## Files
+- **Multi-model support** — Run multiple model instances on different ports, each with its own engine process (Strata or PolyStrata)
+- **Vision** — image inputs are forwarded to the engine as OpenAI `image_url` content parts
+- **Tool calling** — Send/receive tool calls; structured `ChatDelta.tool_calls` parsing
+- **Streaming** — SSE streaming support via `PredictStream` RPC
+- **Metrics** — Generation and GPU metrics via `GetMetrics` RPC
+- **Health monitoring** — Periodic HTTP health checks of engine processes
 
-| File | Purpose |
-| --- | --- |
-| `strata_grpc_backend.py` | Engine/vision lifecycle, gRPC surface and tool-stream parser |
-| `backend.proto` | LocalAI protocol used to generate Python stubs |
-| `qwen3.8-flash-next-strata.yaml` | LocalAI model configuration and chat/history/image templates |
-| `strata-backend.example.json` | Host-specific HIP/IQ3_S example, including CPU vision |
-| `run.sh`, `strata-localai-backend.service` | Launcher and hardened systemd example using `stratal` |
-| `test_parser.py`, `test_recovery.py` | Deterministic parser, streaming and bounded-recovery regressions |
-| `test_batch.py`, `test_vision.py`, `test_lifecycle.py` | Batch routing, image protocol, cleanup/cancellation and shutdown regressions |
-| `test_recovery_grpc.py` | CPU-only real-gRPC recovery/exhaustion fixtures |
-| `test_live_stream.py`, `test_live_history.py` | Live LocalAI probes; generated calls are never executed |
+## Quick Start
 
-## Requirements
-
-- A matching built Strata checkout, model pack, tokenizer files and runtime libraries. The example uses ROCm/HIP, a Qwen3.8 Flash Next IQ3_S pack and Python 3.14 ROCm library paths; these are **not portable defaults**.
-- Python 3.10+ with `venv`/pip support and the dependencies in `requirements.txt`. The reference deployment uses Python 3.14. Match `lib_dirs` to the Python version and GPU architecture of the **Strata build's** environment, which may differ from the bridge venv.
-- LocalAI supporting external gRPC backends and structured `Reply.chat_deltas`. This repository's proto comes from LocalAI revision `3d63736`; other versions need a compatibility check.
-- For the example image setup: a built `strata-vision`, a compatible `mmproj` and model shard. Keep the `vision` block **and** text-engine `--vision` flag together. For text-only use, remove both. The model YAML contains an image template but does not install a vision encoder. JPEG/PNG/BMP/GIF signatures pass through without Pillow; converting other formats requires optional Pillow (`./venv/bin/python -m pip install Pillow`). Encoder support for the supplied format is still required.
-- On the HIP example host, systemd grants the service the `render` supplementary group. Check `/dev/kfd` and render-node permissions on your distribution and adapt GPU groups as necessary. A plain `sudo -u stratal` invocation does not automatically reproduce a unit-only supplementary group.
-
-## Fresh installation on the inference host
-
-Do not run this recipe over an existing deployment. Provision Strata and its model/pack files separately under `/srv/stratal/Strata` and `/srv/stratal/Strata-data`, with service-user read/execute access and appropriate write access for Strata's caches. Do not grant broad write access to `/srv`.
+### Build from source
 
 ```bash
-# Fresh Linux host only; adapt the nologin path and GPU groups as needed.
-sudo useradd --system --user-group --create-home \
-  --home-dir /var/lib/stratal --shell /usr/sbin/nologin stratal
-sudo install -d -o stratal -g stratal -m 0750 \
-  /srv/strata-localai-backend /srv/stratal /var/log/stratal
-sudo -u stratal env HOME=/var/lib/stratal git clone \
-  https://github.com/jangatzke/strata-localai-backend.git /srv/strata-localai-backend
-sudo -u stratal sh -c 'cd /srv/strata-localai-backend && \
-  python3.14 -m venv venv && \
-  ./venv/bin/python -m pip install -r requirements.txt && \
-  ./venv/bin/python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. backend.proto && \
-  cp strata-backend.example.json strata-backend.json && \
-  chmod +x run.sh'
-# Edit strata-backend.json and the sample unit for your host BEFORE starting.
-sudo install -o root -g root -m 0644 /srv/strata-localai-backend/strata-localai-backend.service \
-  /etc/systemd/system/strata-localai-backend.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now strata-localai-backend
+# Install build dependencies (Ubuntu/Debian):
+#   cargo, protobuf-compiler, libssl-dev
+
+# Clone and build
+git clone <repo>
+cd polystrata-localai-backend
+git submodule update --init  # pulls polystrata/ — contains both Strata and PolyStrata engine sources
+
+cargo build --release
 ```
 
-Substitute another installed Python 3.10+ for `python3.14` if appropriate; this does not change the ROCm paths in the JSON automatically. The sample unit hides `/home`, so its model and library paths intentionally live under `/srv/stratal`, with state/cache/log directories managed by systemd under `/var/lib/stratal`, `/var/cache/stratal` and `/var/log/stratal`.
-
-Review every JSON path, especially `exe`, `cwd`, `strata_repo_tools`, tokenizer, pack/shards, MTP data, expert profile, control vector, vision projector, `lib_dirs` and tuning file. The supplied performance flags and experimental control vector are hardware/model-specific choices, not universal recommendations. Remove optional arguments together with all their values when their assets are unavailable. `gpu: 0` refers to the runtime device index, not a stable PCI identity.
-
-`run.sh` binds gRPC to `0.0.0.0:50053` by default (`PORT` overrides the port; `HOST` overrides the bind address). This gRPC listener has **no authentication or TLS**. Restrict access to LocalAI/trusted hosts with a firewall or private interface; never expose it publicly. `127.0.0.1` is reachable only from the same network namespace, so a container on another namespace needs a reachable host address. For a host-side bridge serving a Dockerized LocalAI, bind `HOST` to that Docker network's host gateway (for example, `172.18.0.1`) and set LocalAI's external backend mapping to the same gateway. Confirm the live gateway and network membership with `docker network inspect`, ensure the network exists before starting the bridge, and verify that the LAN address no longer accepts connections. Other containers on the same Docker network remain trusted peers; a gateway bind is network scoping, **not client authentication**.
-
-Configure LocalAI's `external_backends.json`, using the actual reachable address:
-
-```json
-{"strata": "YOUR_INFERENCE_HOST:50053"}
-```
-
-Place `qwen3.8-flash-next-strata.yaml` in LocalAI's model directory; its `backend: strata` must match the mapping and its model identity must match `model_name` in the bridge JSON. LocalAI hot-reloads the backend mapping; adding/changing model templates can require restarting **LocalAI**. A Python-only bridge update requires restarting **only the bridge**. Neither requires a host reboot or restarting unrelated containers.
-
-## Verify
-
-Generate the protobuf stubs and install requirements first. Run CPU regressions with the bridge venv from the checkout; they use fake engines and do not load a GPU model:
+### Run
 
 ```bash
-./venv/bin/python -m unittest -q \
-  test_parser test_recovery test_batch test_vision test_lifecycle \
-  test_serial_ownership test_adaptive test_rejected_capture
-./venv/bin/python test_recovery_grpc.py
-./venv/bin/python -m py_compile strata_grpc_backend.py
+# Start with default config (listens on 0.0.0.0:50051)
+./run.sh
+
+# Specify a model YAML config path via environment
+CONFIG_PATH=/path/to/model.yaml ./run.sh
+
+# Bind to a different address
+./run.sh --addr 127.0.0.1:50051
+
+# Set log level
+RUST_LOG=debug ./run.sh
 ```
 
-Run `test_recovery_grpc.py` as a separate process: it mutates fixture state and executes assertions directly. If using pytest, select the seven CPU test files explicitly; unrestricted collection imports the live SSE probe and can contact LocalAI. pytest is optional and is not installed by `requirements.txt`.
+### Docker Build
 
-With LocalAI and the bridge running, set the API URL and, for authenticated LocalAI, `LOCALAI_API_KEY` in your environment (do not put real keys in source or shell history):
+The `Dockerfile` uses a three-stage build to produce a minimal `scratch`-based image containing both inference engines (Strata and PolyStrata) and the Rust bridge:
 
 ```bash
-export LOCALAI_BASE_URL=http://YOUR_LOCALAI_HOST:8081/v1
-export LOCALAI_MODEL=qwen3.8-flash-next-strata
-./venv/bin/python test_live_stream.py
-./venv/bin/python test_live_history.py
+# Build with defaults (all CUDA archs, vision enabled)
+docker build -t strata-localai-backend .
+
+# Narrow to your GPU architecture for a faster build
+docker build --build-arg CUDA_ARCHITECTURES=89 -t strata-localai-backend .
+
+# Debug build with lldb-server included
+docker build --build-arg DEBUG_BUILD=1 -t strata-localai-backend .
+
+# Skip vision encoder build (smaller image, text-only)
+docker build --build-arg BUILD_VISION=0 -t strata-localai-backend .
 ```
 
-The SSE probe checks offered `update_todo_list` tool calls, `finish_reason: tool_calls` and absence of raw tool markup. The history probe checks five consecutive non-streaming turns with exact Unicode arguments, feeding actual tool calls back with an explicit **not executed** harness result. Neither probe executes returned calls. Optional `LIVE_HISTORY_RESULTS` stores verification metadata, not arguments/session text. These probes do not establish that every malformed dialect or long client session works.
+#### Build Arguments
 
-Also check two distinct exact-marker text prompts back-to-back, an image with deterministic colors/positions, and a text request after the image. Verify each answer belongs to its own prompt, rather than relying on HTTP 200 or the model list. For `parallel: 2`, warm the engine and test distinguishable concurrent requests plus request-local cancellation; client wall-time overlap alone does not prove overlapping decode.
+| Argument | Description | Default |
+|----------|-------------|---------|
+| `CUDA_ARCHITECTURES` | Semicolon-separated list of CUDA compute capabilities. The engine is compiled as a fat binary with a cubin per arch; the runtime picks the matching one. Narrow to your GPU for a faster build — an unsupported card needs a rebuild. | `70;75;80;86;89;120` (RTX 20/30/40/50 + A-series) |
+| `BUILD_VISION` | Whether to build the `strata-vision` image encoder (`1`) or skip it (`0`). Text-only deployments can set this to `0`. | `1` |
+| `STRATA_ISA_FLOOR` | Minimum CPU instruction set for the native code that builds the image (llama.cpp, vision encoder). Set to `none` for maximum portability at the cost of performance. | `avx` |
+| `DEBUG_BUILD` | Build debug binary and include `lldb-server` (`1`) or release binary without debugger (`0`). Debug build is slower but enables remote debugging via `run.sh`'s lldb integration. | `0` |
 
-Service status: `systemctl status strata-localai-backend`. Logs: `journalctl -u strata-localai-backend -f` and the JSON's engine `log` path. The first request loads the model and can take tens of seconds or minutes. The code allows up to 1200 seconds for engine READY and a 3600-second generation ceiling; client/proxy timeouts can be shorter.
+#### Multi-Stage Build
 
-## Generation and tool contract
+The Dockerfile has three stages:
 
-- A positive client `max_tokens` is used as the generation budget. When omitted/non-positive, the bridge uses remaining engine context minus an eight-token safety margin instead of imposing a fixed 4096-token default. For an omitted/non-positive limit, insufficient context is rejected; positive client limits are passed through without a bridge-side context-capacity check. Reasoning and tool text count toward the budget.
-- `tool_call_format: native_xml` uses the Strata pack's function/parameter dialect in both initial and corrective prompts. An absent setting retains the legacy `json` contract with a schema-bound XML-like fallback. The YAML marks API tool history with `bridge_tool_history`; Python renders it in the configured dialect, preserving numeric precision and string whitespace. User examples are not rewritten.
-- By default, tool-enabled streaming turns are buffered until validation completes. Rejected/empty turns may regenerate up to twice, discarding failed prose/arguments. A missing required parameter includes its name and the number of satisfied required fields in the private retry instruction; XML type mismatches, unoffered fields and conflicting duplicate fields receive schema-only feedback. No submitted values, paths or unoffered field names are repeated. A valid published call is never regenerated or replayed. Exhaustion raises an actual RPC error with the schema-only reason when known, rather than silently producing a normal answer. This delays tool-enabled output; no-tools text still streams normally.
-- Optional `"stream_tool_text": true` in the **bridge** JSON enables progressive text/reasoning on tool-enabled `PredictStream` requests. Parsed tool calls remain withheld until the entire turn passes validation. Raw `Reply.message` stays empty; recognized opening/closing tool-call delimiters and their incomplete prefixes are quarantined in `ChatDelta.content` too. This is not a guarantee against every invented markup syntax. After a provisional call, unexpected non-whitespace text or a malformed neighboring call rejects the whole turn. A failed tool-only attempt may still retry before anything is published (empty deltas do not count as publication). Once any text/reasoning has been sent, an invalid later tool call **aborts the RPC without retry**: the client may have seen a partial answer, which cannot be retracted. Client cancellation explicitly closes the nested generation. This mode favors responsiveness over atomic, discardable turns; leave it off if that tradeoff is unacceptable. It does not shorten prompt prefill or serial queue waits, and `Predict` remains transactional. Changing this option requires the bridge config reload at the next engine spawn; check the active process behavior before assuming a live edit took effect. Loopback gRPC fixtures pass, but actual LocalAI SSE and the affected client still require testing in an approved idle window before production activation.
-- Accepted offered calls become structured `ChatDelta.tool_calls`; malformed/truncated envelopes and unknown tools fail closed, subject to the narrow final-report exception below. JSON envelopes check an offered function name, object arguments (including a JSON string that decodes to an object) and the presence of schema-required fields, but do **not** validate unoffered argument names or property types. XML checks offered parameter names, required keys, supported top-level types and duplicate-value consistency, not full nested JSON Schema or enums. Clients/tool executors must perform their own complete validation and authorization. JSON neighbor handling can omit invalid calls while preserving valid ones; ambiguous native/XML suffix text rejects the **whole unpublished turn**, including provisionally parsed calls.
-- One legacy compatibility heuristic can recover malformed JSON quotes/newlines in an offered `attempt_completion` with a string `result` property. Its greedy envelope matcher rebuilds a single `result` string, but does **not** prove the malformed input contained only one argument: apparent additional fields can be swallowed into the recovered report text. Do not treat it as strict envelope validation, a general repair mechanism or a safe repair path for side-effecting tools.
-- JSON envelope scanning is string/escape-aware. Closing markers inside a valid JSON string remain argument data across arbitrary stream boundaries. Native raw strings are inherently ambiguous for some literal delimiter sequences; do not claim arbitrary payloads are always representable. Native string values are not XML-unescaped or silently repaired; template formatting newlines and the legacy fallback have separate conventions.
-- Explicit thinking phases bypass the tool parser. Recognized thinking control tokens are not appended to structured reasoning. Each new byte block enters the incremental UTF-8 decoder once, and the decoder is finalized with empty input.
-- Non-streaming `Predict` aggregates the same safe path and retains structured chat deltas rather than asking LocalAI to reparse rejected/raw tool text. Diagnostics report lengths and fixed parser-state/shape metadata, not prompt excerpts or argument values.
+**Stage 0 — `polybuild` (engines)**
+Based on `nvidia/cuda:12.9.1-devel-ubuntu24.04`. Compiles from the `polystrata/` submodule two inference engines and a vision encoder:
 
-### Temporary capture of rejected tool calls
+- **`strata`** — the [Strata](https://github.com/simplexai-labs/Strata) main inference engine with CUDA, Q6K experts, MMQ kquants, experimental SM60 support. Used by models that target the Strata architecture.
+- **`strata-vision`** — image encoder (only when `BUILD_VISION=1`)
+- **`strata-poly`** — the [PolyStrata](https://github.com/simplexai-labs/PolyStrata) engine for GLM 5.3, Gemma 4, Ornith, Qwen3.6, DeepSeek V4, etc. Used by models that target the PolyStrata architecture.
 
-For a short troubleshooting window only, add the following optional object to the **bridge** JSON (use a future UTC Unix timestamp for `until_epoch`):
+Writes `BUILD.json` metadata files to track source hashes and compiled architectures.
 
-```json
-"rejected_tool_capture": {
-  "directory": "/var/lib/stratal/rejected-tool-capture",
-  "until_epoch": 1792350000
+**Stage 1 — `builder` (Rust bridge)**
+Based on `rust:1.94-slim`. Compiles the gRPC bridge binary:
+- Installs `protobuf-compiler`, OpenSSL dev headers, and optionally `lldb`
+- Generates Rust types from `backend.proto` via `tonic-build`
+- Release build with LTO, single codegen unit, stripping (debug when `DEBUG_BUILD=1`)
+
+**Stage 2 — `scratch` (runtime)**
+A zero-layer image. Copies only the exact shared libraries needed:
+- NVIDIA CUDA runtime (`libcudart`, `libcublas`, `libcublasLt`)
+- System libs from the polybuild stage (`libstdc++`, `libnccl`, etc.)
+- Engine binaries (`strata` / Strata, `strata-poly` / PolyStrata, `strata-vision`, `serve`) and Python venv
+- Rust bridge binary + OpenSSL/LLVM libs from builder
+- `run.sh` launcher script
+
+#### Running
+
+```bash
+# Basic (needs nvidia-container-toolkit, NVIDIA driver >= 580)
+docker run --rm --gpus all \
+  -p 50051:50051 \
+  strata-localai-backend
+
+# With resource limits and named volume for model data
+docker run --rm --gpus all \
+  --ulimit memlock=-1 \
+  -v strata-data:/data \
+  -e MODEL=IQ2_XS \
+  -p 50051:50051 \
+  strata-localai-backend
+```
+
+The engine is baked into the image, so the first container start only downloads the model (~70 GB) and starts. Model files, MTP layers, and install config live in a named volume (`/data`). A capped container needs `-e LOW_RAM=on` — `setup.py` reads RAM from `/proc/meminfo`, which is the host's total, not the container limit.
+
+Use `-e REINSTALL=1` to change model settings on subsequent runs.
+
+## CLI Options
+
+The binary accepts a single argument:
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--addr` / `-a` | Address to bind the gRPC server | `0.0.0.0:50051` |
+| `--version` | Print version and exit | — |
+
+Example:
+
+```bash
+./strata-localai-backend --addr 127.0.0.1:50051
+```
+
+## Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `CONFIG_PATH` | Path to model config (YAML passed by LocalAI) | `models.json` |
+| `LISTEN_ADDR` | gRPC listen address (fallback if `--addr` not set) | `0.0.0.0:50051` |
+| `RUST_LOG` | Logging level filter | `info` |
+| `LOG_FILE` | Log file name in the working directory | `server.log` |
+| `HEALTH_CHECK_INTERVAL` | Seconds between health checks of engine processes | `30` |
+| `HEALTH_CHECK_TIMEOUT` | Timeout for each health check request (seconds) | `10` |
+
+## Configuration
+
+The bridge receives model configuration from LocalAI through gRPC `ModelOptions` messages (generated from `backend.proto`). LocalAI loads models from YAML files in its model directory — the bridge parses these options and builds a JSON config for the engine subprocess (Strata or PolyStrata, depending on the `backend` field).
+
+### Model YAML (LocalAI side)
+
+LocalAI reads `.yaml` files from its model directory. The bridge expects:
+
+```yaml
+name: qwen3.6-35b-a3b-strata        # Model identity — must match across LocalAI and bridge
+backend: polystrata                   # Engine selection: "strata" → Strata engine, anything else (or omitted) → PolyStrata
+
+context_size: 64000                   # Maps to ModelOptions.ContextSize
+threads: 8                            # Maps to ModelOptions.Threads
+
+parameters:
+  model: path/to/model.gguf           # GGUF model file (ModelOptions.ModelPath)
+  mmproj: path/to/mmproj.gguf         # Vision projector (ModelOptions.MMProj)
+
+function:
+  automatic_tool_parsing_fallback: true
+
+template:
+  use_tokenizer_template: true
+```
+
+> **Note:** The `backend` field maps to LocalAI's `ModelOptions.Type`, which the bridge uses to select the engine binary. See [Engine selection](#engine-selection-modeloptionstype) for details.
+
+### Engine selection (`backend` / `ModelOptions.Type`)
+
+The bridge determines which engine binary to spawn from LocalAI's `ModelOptions.Type` field, which is populated from the model YAML's `backend` key:
+
+| YAML `backend` | `ModelOptions.Type` | Engine binary used |
+|----------------|--------------------|--------------------|
+| (missing / empty) | `""` | **PolyStrata** (`strata-poly`) — default |
+| `polystrata` | `"polystrata"` | **PolyStrata** (`strata-poly`) |
+| `strata` | `"strata"` | **Strata** (`strata`) |
+| any other value | (whatever LocalAI sends) | **PolyStrata** (`strata-poly`) — treated as unknown, falls back to default |
+
+The logic in the bridge is:
+
+```rust
+// Empty Type → default to polystrata
+let engine_type = if opts.type.is_empty() {
+    "polystrata".to_string()
+} else {
+    opts.type.clone()
+};
+
+// Only "strata" selects the strata binary; everything else → PolyStrata.
+// LocalAI's name stays "polystrata"; the engine binary is "strata-poly" —
+// the name PolyStrata ships and serve/server.py's poly_engine() recognizes.
+let engine = resolve_engine_name(&engine_type, parsed.enforce_engine.as_deref());
+```
+
+This means `backend: strata` is the **only** value that switches to the Strata engine. Any other value (including `polystrata`, missing, or unknown strings) uses PolyStrata. The `polystrata` name never reaches the engine config: the bridge resolves it to the `strata-poly` binary name internally.
+
+#### Overriding engine selection with `enforce_engine`
+
+The `enforce_engine` option lets you override the resolved engine name without changing the YAML's `backend` field:
+
+```yaml
+backend: strata  # LocalAI sends type="strata"
+options:
+  - enforce_engine:polystrata  # bridge uses strata-poly anyway
+```
+
+This is useful for development (e.g. mapping `"polystrata-dev"` to production `"polystrata"`) or when you want the YAML `backend` value to differ from the actual engine binary selected.
+
+#### Connecting to an external server with `existing_polystrata`
+
+Instead of spawning a local engine process, you can point the bridge at an already-running engine HTTP server:
+
+```yaml
+options:
+  - existing_polystrata:http://127.0.0.1:9000
+```
+
+When this option is set, the bridge skips process spawning entirely and communicates directly with the given URL via HTTP. This is useful for:
+- Running the engine in a separate container or on another host
+- Using an engine instance managed by another orchestrator
+- Testing without needing GPU access on the bridge host
+
+The `host` and `port` options are ignored when `existing_polystrata` is set.
+
+#### Core
+
+| Option | Description |
+|--------|-------------|
+| `port:<n>` | Port for the engine HTTP server (required; ignored when `existing_polystrata` is set) |
+| `host:<addr>` | Bind address for the HTTP server, must be localhost/127.0.0.1 (SSRF protection; ignored when `existing_polystrata` is set) |
+
+#### Engine selection
+
+| Option | Description |
+|--------|-------------|
+| `enforce_engine:<name>` | Override the resolved engine name (`strata` or `polystrata`; `polystrata` resolves to the `strata-poly` binary). Useful for dev-to-prod mapping. |
+| `existing_polystrata:<url>` | HTTP URL of an external engine server — skip spawning, connect to an existing process instead. |
+
+#### Expert / MoE
+
+| Option | Description |
+|--------|-------------|
+| `expert_profile:<name>` | Expert profile name |
+| `resident_budget_gib:<GiB>` | Resident expert budget in GiB (0 = disabled) |
+| `resident_experts:<n>` | Number of resident experts |
+| `mmap_experts:<n>` | Number of mmap-backed experts |
+| `layer_split:<n>` | Layer split index |
+
+#### KV Cache
+
+| Option | Description |
+|--------|-------------|
+| `kv:<mode>` | VRAM mode for KV cache (e.g. `vram`, `q4_0`, `int8`, `k8v4`) |
+| `kv_resident:<bool>` | Keep KV cache resident |
+| `rope_scaling:<strategy>` | RoPE scaling strategy (`linear`, `yarn`, etc.) |
+| `rope_scale:<float>` | RoPE scale factor |
+| `vram_reserve_mib:<MiB>` | Reserve VRAM in MiB |
+
+#### Generation
+
+| Option | Description |
+|--------|-------------|
+| `mtp_layers:<n>` | Multi-token prediction layers |
+| `spec_layers:<n>` | Speculative decoding layers |
+| `spec_min_p:<float>` | Speculative min_p threshold |
+| `reasoning_budget_tokens:<n>` | Max thinking tokens per request (0 or omitted = no cap) |
+| `conversation_cache_mib:<MiB>` | Conversation cache size |
+| `tail_skip:<n>` | Tail skip sampling (0 = disabled) |
+
+#### Sampling
+
+| Option | Description |
+|--------|-------------|
+| `temperature:<float>` | Sampling temperature (default: 1.0) |
+| `top_p:<float>` | Top-p threshold (default: 0.95) |
+| `top_k:<n>` | Top-k count (default: 20) |
+
+> Note: `min_p`, `frequency_penalty`, `presence_penalty`, and `penalty_repeat` are not forwarded to the engine — use `PredictOptions.MinP` and related fields at request time instead.
+
+#### System
+
+| Option | Description |
+|--------|-------------|
+| `pool_workers:<n>` | Pool worker count |
+| `ignore_batch:<bool>` | Ignore batch mode |
+| `share_webui:<bool>` | Share WebUI port (binds to 0.0.0.0) |
+| `api_monitor:<bool>` | Keep last 100 requests in memory for `/api-monitor` |
+
+#### Vision
+
+| Option | Description |
+|--------|-------------|
+| `vision:true\|false` | Enable vision encoder (required for multimodal models) |
+| `vision_exe:<path>` | Path to strata-vision binary (auto-detected from engine dir) |
+| `vision_model:<path>` | GGUF model for vision (default: same as text model) |
+| `vision_gpu:true\|false` | Run encoder on GPU or CPU (default: true) |
+| `vision_max_tokens:<n>` | Max tokens per image (default: 256) |
+| `vision_threads:<n>` | CPU threads when gpu=false (auto: cpu_count/2) |
+
+> With `engine_type: strata`, the bridge writes `--vision` into the engine args — the native engine
+> refuses image requests without it — plus `--vram-reserve-mib 700` unless `vision_gpu:false` or an
+> explicit `vram_reserve_mib` option is set (the reserve keeps VRAM free for the GPU encoder).
+> `strata-poly` has no such flag: pictures reach it through the server's shared-memory channel, and
+> passing the flag would make the engine exit with "unknown option".
+
+### ServerConfig structure
+
+The bridge builds an internal `ServerConfig` from LocalAI's gRPC options. Key fields:
+
+```rust
+pub struct ServerConfig {
+    pub model_name: String,           // From ModelOptions.Model
+    pub model_file: String,           // From ModelOptions.ModelPath
+    pub port: u16,                    // Engine HTTP server port
+    pub host: String,                 // Engine bind address
+    pub engine: String,               // Engine binary name (`strata` / Strata or `strata-poly` / PolyStrata)
+    pub context_length: u32,          // From ModelOptions.ContextSize
+    pub gpu_id: u32,                  // GPU device index
+    pub threads: u32,                 // From ModelOptions.Threads
+    pub batch_size: u32,              // From ModelOptions.NBatch
+    pub reasoning_budget_tokens: Option<i64>,
+    pub expert_profile: Option<String>,
+    pub conversation_cache_mib: Option<u32>,
+    pub tail_skip: Option<u32>,
+    pub vision: bool,
+    pub mm_proj: Option<String>,      // Vision projector path
+    pub mock_scripts: Option<Vec<String>>,  // Test mode only
+    pub raw_args: HashMap<String, String>,  // Arbitrary forwarded engine args
+    // ... and more
 }
 ```
 
-Create the directory in advance, owned by the bridge service user with mode `0700`. The capture silently expires when the timestamp passes; remove the setting and delete the files when diagnosis is complete. The Python bridge process must restart to load new code, while later JSON changes are read on the next engine spawn. Each rejected parser block is stored verbatim with its reason, offered tool properties and required keys in a unique mode-`0600` JSON file. The fixed tool-envelope delimiters are not included in `block`; incomplete blocks retain whatever bytes were available, and orphan delimiters are captured. Files are limited to 2 MiB per rejection; oversized blocks are **not** partially logged. The regular journal remains structural-only. **These private files can contain credentials, file contents or user data**: never copy them to tickets, stdout, shared logs, or backups without an explicit handling policy. Only enable capture for an authorized test window.
+## gRPC Service
 
-## Cleanup, cancellation and shutdown
+The bridge implements LocalAI's `backend.Backend` service with the following RPCs:
 
-- Generation cleanup and parser finalization stay under the owning request's semaphore permit. Outer RPC error handlers do **not** drain the shared queue after releasing ownership. Completed/already-drained generations are not stopped or drained a second time.
-- Vision input accepts HTTP(S), local paths/`file://`, data URLs and raw base64. Remote URLs are fetched **by the bridge**, and local files are read with the service account’s permissions; there is no host/path allowlist. The default 50 MiB `max_image_bytes` limit is not an SSRF or file-access policy. Restrict untrusted callers and apply network/filesystem isolation before exposing vision to them.
-- gRPC cancellation is checked during output waits and buffered tool retries. Cancelled queued callers may still wait to acquire a semaphore/admission lock; they are checked before sending new work once admitted.
-- Serial cancellation stops/drains that generation before releasing ownership. Batch cancellation uses only `BSTOP <slot>` and drains that slot through `BDONE` before reuse, leaving admitted peers independent.
-- Cancellation during pending `BGEN` admission retains ownership until delayed `BADM` is reconciled, within a separate 120-second cleanup window. If it cannot be reconciled, the slot stays quarantined and new admissions fail closed until engine reload; already-admitted peers can finish. Image embedding files are request-local and removed on completion/cancellation.
-- Concurrent `Free` calls are serialized before accumulating generation permits. Normal unload permits subsequent reload. On SIGTERM/SIGINT, the bridge first marks itself stopping and closes gRPC admission; queued generation and new model loads are rejected before unload.
-- Shutdown bounds **lock acquisition** to 30 seconds, not total teardown. Engine/vision process waits and pending batch reconciliation can take longer. The sample unit has a 90-second stop timeout; systemd can force termination when that expires. Choose a larger timeout if your operational policy requires the full reconciliation window.
+| RPC | Description |
+|-----|-------------|
+| `LoadModel` | Spawn engine HTTP server, wait for ready |
+| `Predict` | Forward request via HTTP, parse and return structured response |
+| `PredictStream` | Stream response chunks over HTTP SSE |
+| `Free` | Cancel generation and unload the engine process |
+| `Health` | Check if the bridge is responsive |
+| `GetMetrics` | Return generation metrics (tokens/sec, prompt tokens, etc.) |
 
-## Safe updates and scope of verification
+Most other LocalAI backend RPCs (image generation, TTS, audio transcription, etc.) return `UNIMPLEMENTED` — this bridge only handles text/chat completions.
 
-Back up deployed code/configuration, stage the replacement separately, run CPU regressions under the service user's environment, install the tested files and restart only the required service. Read back the installed checksum and service state, then verify text, structured tools and vision through LocalAI. Do not replace an active configuration with the example JSON or rename an existing service account as a side effect of a documentation update.
+## File Structure
 
-If maintenance requires a three-minute idle window, check both backend status and unchanged request/engine activity continuously for at least 180 seconds **before the first production write and restart**. New activity or missing evidence resets the window; an old log timestamp alone is not sufficient.
+| Path | Purpose |
+|------|---------|
+| `src/bin/main.rs` | Binary entry point, CLI parsing, gRPC server startup |
+| `src/lib.rs` | Library root — re-exports all modules |
+| `src/backend.rs` | Generated protobuf types from `backend.proto` |
+| `src/grpc/` | gRPC service implementation (Predict, LoadModel, Free, etc.) |
+| `src/server_manager/` | Engine process lifecycle management (Strata or PolyStrata) |
+| `src/genai_client.rs` | HTTP client for engine API communication |
+| `src/metrics.rs` | Metrics collection and reporting |
+| `src/error.rs` | Error types |
+| `backend.proto` | LocalAI gRPC protocol definition (see license below) |
+| `build.rs` | Build script — generates Rust code from proto file |
+| `Cargo.toml` | Rust package manifest |
+| `Dockerfile` | Multi-stage Docker build (engine + bridge in one image) |
+| `run.sh` | Launcher script with environment setup |
 
-Passing API probes establishes those specific paths, not every client's UI behavior, arbitrary native delimiter payload or long Telegram/Zoo continuation. Verify the affected real client separately before declaring its issue resolved.
+## Third-party License Notices
 
-## Third-party protocol notice
+### backend.proto
 
-`backend.proto` is copied from [LocalAI `backend/backend.proto` at revision `3d63736`](https://github.com/mudler/LocalAI/blob/3d63736/backend/backend.proto), licensed under MIT. See `LICENSE.LocalAI`. This repository does not include Strata source code or model files.
+The file `backend.proto` is copied from [LocalAI's `backend/backend.proto`](https://github.com/mudler/LocalAI/blob/main/backend/backend.proto). It defines the gRPC protocol used by LocalAI to communicate with external backends. This proto file is used solely for code generation (Rust gRPC stubs) and is **not** part of the bridge's runtime logic as a separate component — the generated Rust types are embedded in the binary.
+
+`backend.proto` is licensed under the MIT License, copyright 2023-2025 Ettore Di Giacinto (mudler@localai.io). See [LICENSE.LocalAI](LICENSE.LocalAI) for the full license text.
+
+### Inference engines
+
+The `polystrata/` submodule contains both the [Strata](https://github.com/simplexai-labs/Strata) and [PolyStrata](https://github.com/simplexai-labs/PolyStrata) inference engine sources. Engine binaries, model weights, vision projectors, and tokenizer packs are **not** included in this repository — they must be built or obtained separately.
+
+## Development
+
+```bash
+# Run tests (uses mock engines, no GPU required)
+cargo test
+
+# Run with debug logging
+RUST_LOG=debug cargo run -- --addr 127.0.0.1:50051
+
+# Check code
+cargo clippy --all-targets --all-features
+cargo fmt --check
+```

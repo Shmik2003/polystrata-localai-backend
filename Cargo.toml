@@ -1,0 +1,57 @@
+[package]
+name = "strata-localai-backend"
+version = "0.0.3"
+edition = "2024"
+rust-version = "1.94"
+description = "Rust bridge between LocalAI gRPC backend and Strata/PolyStrata inference engines"
+license = "MIT"
+
+[[bin]]
+name = "strata-localai-backend"
+path = "src/bin/main.rs"
+
+[dependencies]
+tonic = "0.13"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+prost = "0.13"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+regex = "1"
+tempfile = "3"
+thiserror = "1"
+tokio-util = { version = "0.7", features = ["rt"] }
+tracing-appender = "0.2"
+reqwest = { version = "0.13", features = ["json"] }
+genai = "0.7.3"
+clap = { version = "4.5.61", features = ["derive"] }
+serde_default_utils = { version = "0.3.2", features = ["inline", "std"] }
+base64 = "0.23"
+
+[dev-dependencies]
+nix = { version = "0.29", features = ["signal"] }
+serial_test = "3"
+
+[build-dependencies]
+tonic-build = "0.13"
+
+[[test]]
+name = "config_delivery"
+path = "tests/config_delivery/mod.rs"
+
+[[test]]
+name = "grpc_load_model"
+path = "tests/grpc_load_model/mod.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 3

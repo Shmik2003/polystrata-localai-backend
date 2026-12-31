@@ -1,0 +1,29 @@
+# polystrata backends gallery — a separate index for LOCALAI_BACKEND_GALLERIES.
+#
+# Backend gallery entry format (https://localai.io/docs/models/backends/):
+#   name        — backend name
+#   description — description
+#   uri         — OCI container image with the backend
+#   alias       — the alias under which the backend is available in model configs (backend: <alias>)
+#   tags        — tags for filtering in the catalog
+#
+# CONNECTING (environment variable, NOT GALLERIES — that one is for models):
+#   LOCALAI_BACKEND_GALLERIES='[{"name":"polystrata","url":"github:Shmik2003/polystrata-localai-backend/gallery/backends.yaml@main"}]'
+#   or WebUI -> Admin -> Runtime -> Backends -> Manage libraries
+#
+# IMPORTANT:
+# 1. The image has not been published yet — the uri below is a PLACEHOLDER, replace it with the
+#    real address after publishing (GHCR is recommended: ghcr.io/Shmik2003/polystrata-backend:latest).
+# 2. The image must include a run.sh file at the root — the entry point that LocalAI launches.
+# 3. If it is a Python backend image — dependencies must NOT be installed in editable mode
+#    (pip install . without -e), otherwise imports will break after unpacking.
+# 4. The alias "polystrata" must match backend: in the gallery's model configs.
+
+- name: "polystrata"
+  description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
+  uri: "docker.io/shirmik/polystrata-localai-backend:latest" # PLACEHOLDER — replace after publishing
+  alias: "polystrata"
+  tags:
+    - "llm"
+    - "text-generation"
+    - "vision"
