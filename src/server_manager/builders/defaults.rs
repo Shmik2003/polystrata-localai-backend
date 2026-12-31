@@ -16,7 +16,7 @@ pub fn server_config_defaults() -> ServerConfig {
         model_file: "/models/test.gguf".to_string(),
         port: 8080,
         host: "127.0.0.1".to_string(),
-        ready_timeout_secs: 180.0,
+        ready_timeout_secs: 1200.0,
         env: HashMap::new(),
         engine: "strata".to_string(),
         context_length: 8192,
@@ -25,17 +25,17 @@ pub fn server_config_defaults() -> ServerConfig {
         threads: 8,
         batch_size: 512,
         expert_profile: None,
-        conversation_cache_mib: None,
+        conversation_cache_mib: Some(8192),
         tail_skip: None,
         tokenizer: None,
         lib_dirs: Vec::new(),
         log_path: None,
         cuda_version: None,
-        vision: false,
+        vision: true,
         // === Vision encoder configuration ===
         mm_proj: None,
         vision_exe: None,
-        vision_gpu: None,
+        vision_gpu: Some(true),
         vision_max_tokens: None,
         vision_threads: None,
         ignore_batch: false,
@@ -82,7 +82,10 @@ pub fn model_options(model: &str, model_path: &str, options: &[&str]) -> ModelOp
         model: model.to_string(),
         model_path: model_path.to_string(),
         model_file: format!("{model_path}/{model}"),
-        options: options.iter().map(std::string::ToString::to_string).collect(),
+        options: options
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect(),
         ..model_options_defaults()
     }
 }
