@@ -1,33 +1,59 @@
 # polystrata backends gallery — a separate index for LOCALAI_BACKEND_GALLERIES.
 #
-# Backend gallery entry format (https://localai.io/docs/models/backends/):
-#   name        — backend name
-#   description — description
-#   uri         — OCI container image with the backend
-#   alias       — the alias under which the backend is available in model configs (backend: <alias>)
-#   tags        — tags for filtering in the catalog
+# FORMAT: this file is read by LOCALAI_BACKEND_GALLERIES in the GALLERY format
+# (core/gallery.GalleryBackend). It is NOT the library format of LocalAI's
+# built-in gallery/backends/index.yaml — that one uses `artifact`, `id`, `kind`,
+# `schemaVersion`, `channel`, `arch`, `os`, `digest`, ... and is a generated
+# source-of-truth file, not what a custom gallery is parsed as. The gallery
+# format uses `uri` (not `artifact`) and is matched by `name`.
+#
+# Entry fields (gallery format):
+#   name         — backend name; model configs reference it via `backend: <name>`
+#                  (LocalAI's FindGalleryElement matches on `name`, NOT on `alias`)
+#   description  — description
+#   uri          — OCI container image with the backend (plain ref or oci:// prefix)
+#   alias        — alternative name the backend is also addressable by
+#   capabilities — meta-backend map: detected system capability -> concrete backend name
+#   tags         — tags for filtering in the catalog
+#
+# STRUCTURE — meta-backend pattern (same as LocalAI's official backend library):
+# The meta entry "polystrata" is what the model configs reference
+# (`backend: polystrata`). It carries no image; LocalAI resolves it, via the
+# host's detected capability, to the concrete entry below. Only NVIDIA
+# capabilities are listed, so this backend is offered only on NVIDIA hosts.
+# The concrete entry's name contains "cuda", which is what LocalAI's capability
+# filter (IsBackendCompatible) keys on to keep it off non-NVIDIA hosts.
 #
 # CONNECTING (environment variable, NOT GALLERIES — that one is for models):
 #   LOCALAI_BACKEND_GALLERIES='[{"name":"polystrata","url":"github:Shmik2003/polystrata-localai-backend/gallery/backends.yaml@main"}]'
 #   or WebUI -> Admin -> Runtime -> Backends -> Manage libraries
 #
 # IMPORTANT:
-# 1. The image has not been published yet — the uri below is a PLACEHOLDER, replace it with the
-#    real address after publishing (GHCR is recommended: ghcr.io/Shmik2003/polystrata-backend:latest).
-# 2. The image must include a run.sh file at the root — the entry point that LocalAI launches.
-# 3. If it is a Python backend image — dependencies must NOT be installed in editable mode
+# 1. The image must include a run.sh file at the root — the entry point LocalAI launches.
+# 2. If it is a Python backend image — dependencies must NOT be installed in editable mode
 #    (pip install . without -e), otherwise imports will break after unpacking.
-# 4. The alias "polystrata" must match backend: in the gallery's model configs.
+# 3. The meta backend name "polystrata" must match `backend:` in the gallery's model configs.
+# 4. Verify the image address below is published and reachable before connecting.
 
-- name: "cuda12-polystrata"
-  capabilities:
-    default: cuda12-polystrata
-    nvidia: cuda12-polystrata
-    nvidia-cuda-12: cuda12-polystrata
-    nvidia-cuda-13: cuda13-polystrata
-  description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
-  artifact: "oci://docker.io/shirmik/polystrata-localai-backend:0.0.3"
+# Meta backend — the name model configs reference (backend: polystrata).
+# No image of its own; LocalAI picks the concrete backend below by capability.
+- name: "polystrata"
   alias: "polystrata"
+  description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
+  capabilities:
+    nvidia: polystrata-cuda
+    nvidia-cuda-12: polystrata-cuda
+    nvidia-cuda-13: polystrata-cuda
+  tags:
+    - "llm"
+    - "text-generation"
+    - "vision"
+
+# Concrete backend — the actual OCI image. The name contains "cuda" so the
+# capability filter only offers it on NVIDIA hosts.
+- name: "polystrata-cuda"
+  description: "Local polystrata OCI backend: inference engine + gRPC bridge for LocalAI."
+  uri: "docker.io/shirmik/polystrata-localai-backend:0.0.3"
   tags:
     - "llm"
     - "text-generation"
