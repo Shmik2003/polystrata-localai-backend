@@ -20,7 +20,7 @@ This project is a Rust rewrite of the original Python bridge at [jangatzke/strat
 ```text
 OpenAI-compatible client
     → LocalAI /v1/chat/completions
-    → external gRPC backend on port 50051
+    → gRPC backend on port 50051
     → Rust bridge (this project)
     → HTTP /v1/chat/completions → engine HTTP server (serve/server.py)
     → Strata or PolyStrata engine (--serve)
@@ -103,7 +103,7 @@ The Dockerfile has three stages:
 **Stage 0 — `polybuild` (engines)**
 Based on `nvidia/cuda:12.9.1-devel-ubuntu24.04`. Compiles from the `polystrata/` submodule two inference engines and a vision encoder:
 
-- **`strata`** — the [Strata](https://github.com/simplexai-labs/Strata) main inference engine with CUDA, Q6K experts, MMQ kquants, experimental SM60 support. Used by models that target the Strata architecture.
+- **`strata`** — the [Strata](https://github.com/niko1221/Strata) main inference engine with CUDA, Q6K experts, MMQ kquants, experimental SM60 support. Used by models that target the Strata architecture.
 - **`strata-vision`** — image encoder (only when `BUILD_VISION=1`)
 - **`strata-poly`** — the [PolyStrata](https://github.com/simplexai-labs/PolyStrata) engine for GLM 5.3, Gemma 4, Ornith, Qwen3.6, DeepSeek V4, etc. Used by models that target the PolyStrata architecture.
 
@@ -122,27 +122,6 @@ A zero-layer image. Copies only the exact shared libraries needed:
 - Engine binaries (`strata` / Strata, `strata-poly` / PolyStrata, `strata-vision`, `serve`) and Python venv
 - Rust bridge binary + OpenSSL/LLVM libs from builder
 - `run.sh` launcher script
-
-#### Running
-
-```bash
-# Basic (needs nvidia-container-toolkit, NVIDIA driver >= 580)
-docker run --rm --gpus all \
-  -p 50051:50051 \
-  strata-localai-backend
-
-# With resource limits and named volume for model data
-docker run --rm --gpus all \
-  --ulimit memlock=-1 \
-  -v strata-data:/data \
-  -e MODEL=IQ2_XS \
-  -p 50051:50051 \
-  strata-localai-backend
-```
-
-The engine is baked into the image, so the first container start only downloads the model (~70 GB) and starts. Model files, MTP layers, and install config live in a named volume (`/data`). A capped container needs `-e LOW_RAM=on` — `setup.py` reads RAM from `/proc/meminfo`, which is the host's total, not the container limit.
-
-Use `-e REINSTALL=1` to change model settings on subsequent runs.
 
 ## Prebuilt Backends and Models
 
