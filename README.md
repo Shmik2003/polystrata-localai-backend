@@ -144,6 +144,66 @@ The engine is baked into the image, so the first container start only downloads 
 
 Use `-e REINSTALL=1` to change model settings on subsequent runs.
 
+## Prebuilt Backends and Models
+
+LocalAI discovers backends and models through *galleries* — JSON indexes that list installable artifacts. This repository publishes two gallery indexes:
+
+- **`gallery/backends.yaml`** — the backend gallery; registers the `polystrata` backend that model configs reference via `backend: polystrata`.
+- **`gallery/index.yaml`** — the model gallery; lists ready-to-install model configurations (download URLs, checksums, and engine overrides).
+
+LocalAI reads these galleries from two environment variables:
+
+| Variable | Purpose |
+|----------|---------|
+| `LOCALAI_BACKEND_GALLERIES` | Backend galleries (JSON array of gallery entries) |
+| `GALLERIES` | Model galleries (JSON array of gallery entries) |
+
+Each variable is a JSON array with two gallery entries: the **official LocalAI gallery** (`name: localai`, served from `index.localai.io` with GitHub and OCI mirrors) and **this project's gallery** (`name: polystrata`, served from this repository) — so you keep access to all standard LocalAI models and backends alongside the project's own.
+
+These are plain environment variables — they work in any environment that can set them (Docker Compose, Kubernetes, systemd, ...). The example values below already include both galleries.
+
+### Docker Compose
+
+```yaml
+services:
+  localai:
+    image: localai/localai:latest
+    ports:
+      - "8080:8080"
+    environment:
+      LOCALAI_BACKEND_GALLERIES: '[{"url":"https://index.localai.io/backends","mirrors":["github:mudler/LocalAI/backend/index.yaml@master","oci://quay.io/go-skynet/local-ai-backends:gallery-backends"],"name":"localai","artifact_verification":{"issuer":"https://token.actions.githubusercontent.com","identity":"https://github.com/mudler/LocalAI/.github/workflows/gallery_publish.yml@refs/heads/master"}},{"url":"github:Shmik2003/polystrata-localai-backend/gallery/backends.yaml@main","name":"polystrata"}]'
+      GALLERIES: '[{"url":"https://index.localai.io/models","mirrors":["github:mudler/LocalAI/gallery/index.yaml@master","oci://quay.io/go-skynet/local-ai-backends:gallery-models"],"name":"localai","artifact_verification":{"issuer":"https://token.actions.githubusercontent.com","identity":"https://github.com/mudler/LocalAI/.github/workflows/gallery_publish.yml@refs/heads/master"}},{"url":"github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main","name":"polystrata"}]'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+```
+
+### Kubernetes
+
+```yaml
+env:
+  - name: LOCALAI_BACKEND_GALLERIES
+    value: '[{"url":"https://index.localai.io/backends","mirrors":["github:mudler/LocalAI/backend/index.yaml@master","oci://quay.io/go-skynet/local-ai-backends:gallery-backends"],"name":"localai","artifact_verification":{"issuer":"https://token.actions.githubusercontent.com","identity":"https://github.com/mudler/LocalAI/.github/workflows/gallery_publish.yml@refs/heads/master"}},{"url":"github:Shmik2003/polystrata-localai-backend/gallery/backends.yaml@main","name":"polystrata"}]'
+  - name: GALLERIES
+    value: '[{"url":"https://index.localai.io/models","mirrors":["github:mudler/LocalAI/gallery/index.yaml@master","oci://quay.io/go-skynet/local-ai-backends:gallery-models"],"name":"localai","artifact_verification":{"issuer":"https://token.actions.githubusercontent.com","identity":"https://github.com/mudler/LocalAI/.github/workflows/gallery_publish.yml@refs/heads/master"}},{"url":"github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main","name":"polystrata"}]'
+```
+
+### Manual installation by URL
+
+The backend can also be installed manually in the LocalAI Web UI by URL — paste:
+
+```
+oci://docker.io/shirmik/polystrata-localai-backend:0.0.4
+```
+
+### Prebuilt image status
+
+> **Note:** The maintainer currently has no time to set up CI/CD, so only a single prebuilt backend image is published: `docker.io/shirmik/polystrata-localai-backend:0.0.4`. It is built for CUDA 12 and supports older GPUs such as the V100, and is compiled with `STRATA_ISA_FLOOR=x86-64-v2` — a low CPU instruction-set floor — so the engine also runs inside virtual machines with older CPU instruction sets.
+
 ## CLI Options
 
 The binary accepts a single argument:
@@ -395,6 +455,7 @@ Most other LocalAI backend RPCs (image generation, TTS, audio transcription, etc
 | `Cargo.toml` | Rust package manifest |
 | `Dockerfile` | Multi-stage Docker build (engine + bridge in one image) |
 | `run.sh` | Launcher script with environment setup |
+| `gallery/` | LocalAI gallery indexes: `backends.yaml` (backend gallery) and `index.yaml` (model gallery) |
 
 ## Third-party License Notices
 
