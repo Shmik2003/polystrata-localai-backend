@@ -1,168 +1,146 @@
 ---
-gallery:
-  models:
-    - name: qwen3.8-flash-next
-      description: "Qwen 3.8B Flash Next — fast, efficient reasoning model"
-      architecture: "qwen3.8-flash-next"
-      capabilities:
-        - vision
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "8GB"
-        recommended_vram: "16GB"
-      ram_requirements:
-        min: "16GB"
-        recommended: "32GB"
-      context_length: 131072
-      quantization: "Q4_K_M"
-      engine: "strata"
-      oci_image: "ghcr.io/polystrata/qwen3.8-flash-next:latest"
-      config_file: "config/strata-qwen3.8.json"
+# polystrata model gallery — LocalAI gallery index
+#
+# The configuration of each model is embedded directly into this entry via the `overrides:` block
+# (official LocalAI gallery format: overrides contains backend, context_size,
+# template, function, known_usecases, mmproj, options, parameters — see
+# https://github.com/mudler/LocalAI/blob/master/gallery/index.yaml).
+# On install `POST /models/apply {"id": "polystrata@<name>"}` LocalAI downloads
+# the files from `files:` (with sha256 verification) and applies overrides as the configuration.
+#
+# LOCATION: the gallery lives in the repository
+#   github.com/Shmik2003/polystrata-localai-backend, file gallery/index.yaml (branch main).
+#   The "github:USER/REPO/path@branch" scheme is automatically expanded to
+#   https://raw.githubusercontent.com/USER/REPO/branch/path
+#   (see https://localai.io/docs/models/).
+#
+# Connecting the gallery in LocalAI:
+#   GALLERIES='[{"name":"polystrata","url":"github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main"}]'
+#   or via WebUI -> Manage libraries, or runtime_settings.json
 
-    - name: qwen3.6-35b-a3b
-      description: "Qwen 3.6 35B A3B — high-capability MoE model"
-      architecture: "qwen3.6-35b-a3b"
-      capabilities:
-        - vision
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "24GB"
-        recommended_vram: "48GB"
-      ram_requirements:
-        min: "32GB"
-        recommended: "64GB"
-      context_length: 131072
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/qwen3.6-35b-a3b:latest"
-      config_file: "config/strata-poly-qwen3.6.json"
+- name: Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M
+  url: "github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main"
+  description: Gemma 4 26B-A4B MoE (QAT, uncensored, HauhauCS balanced) with an MTP head; vision via mmproj.
+  files:
+    - filename: polystrata/models/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf
+      uri: https://huggingface.co/HauhauCS/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-MTP/resolve/main/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf
+      sha256: 3c13133469e431312fffb8b1d9c85ae42199e6bb5746ea1da84e8ddf2097d73c
+    - filename: polystrata/mmproj/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M/mmproj-Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf
+      uri: https://huggingface.co/HauhauCS/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-MTP/resolve/main/mmproj-Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf
+      sha256: b5346e5bfd906f5e16878c2d0b8243e948ca7410fa28ea35be9b0c54a0ac10b7
+  overrides:
+    backend: polystrata
+    known_usecases:
+      - chat
+    mmproj: polystrata/mmproj/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M/mmproj-Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf
+    context_size: 64000
+    reasoning_effort: low
+    template:
+      use_tokenizer_template: true
+    function:
+      automatic_tool_parsing_fallback: true
+    parameters:
+      model: polystrata/models/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf
 
-    - name: glm5.3-next
-      description: "GLM 5.3 Next — Zhipu's latest reasoning model"
-      architecture: "glm5-next"
-      capabilities:
-        - vision
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "24GB"
-        recommended_vram: "48GB"
-      ram_requirements:
-        min: "32GB"
-        recommended: "64GB"
-      context_length: 131072
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/glm5.3-next:latest"
-      config_file: "config/strata-poly-glm5.3.json"
+- name: Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P
+  url: "github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main"
+  description: Gemma 4 26B-A4B MoE (uncensored, HauhauCS balanced, Q8_K_P); vision via mmproj.
+  files:
+    - filename: polystrata/models/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P.gguf
+      uri: https://huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced/resolve/main/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P.gguf
+      sha256: 96fb0a8a8ab4fd2b3bcf0ece5b1f852cffa7fa9f2cb8886f6f0166d830016d9d
+    - filename: polystrata/mmproj/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P/mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf
+      uri: https://huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced/resolve/main/mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf
+      sha256: 9422eeb070cc7f6e412d34d03e2fb4693bb90dcdba4a0294150de28a04f4e12c
+  overrides:
+    backend: polystrata
+    known_usecases:
+      - chat
+    mmproj: polystrata/mmproj/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P/mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf
+    context_size: 48000
+    reasoning_effort: low
+    template:
+      use_tokenizer_template: true
+    function:
+      automatic_tool_parsing_fallback: true
+    parameters:
+      model: polystrata/models/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q8_K_P.gguf
 
-    - name: gemma4-12b
-      description: "Google Gemma 4 12B — efficient open model"
-      architecture: "gemma4"
-      capabilities:
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "8GB"
-        recommended_vram: "16GB"
-      ram_requirements:
-        min: "16GB"
-        recommended: "32GB"
-      context_length: 8192
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/gemma4-12b:latest"
-      config_file: "config/strata-poly-gemma4.json"
+- name: Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata
+  url: "github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main"
+  description: Qwen4 35B-A3B MoE, GSQ-RCO IQ3_XXS mixed-quant (Strata); 1-of-2 shard file in parameters.model.
+  files:
+    - filename: polystrata/models/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00001-of-00002.gguf
+      uri: https://huggingface.co/lethalbeats/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00001-of-00002.gguf
+      sha256: b77d0fb606930a7749d54c8670eb5e44c2d59ef97da982da87a4d4c2aa7ecd94
+    - filename: polystrata/models/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf
+      uri: https://huggingface.co/lethalbeats/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf
+      sha256: 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+  overrides:
+    backend: polystrata
+    known_usecases:
+      - chat
+    context_size: 512000
+    template:
+      use_tokenizer_template: true
+    function:
+      automatic_tool_parsing_fallback: true
+    parameters:
+      model: polystrata/models/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00001-of-00002.gguf
+      temperature: 0.7
+      top_k: 20
+      top_p: 0.95
 
-    - name: deepseek4-300b-a22b
-      description: "DeepSeek 4 300B A22B — massive MoE model"
-      architecture: "deepseek4"
-      capabilities:
-        - vision
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "80GB"
-        recommended_vram: "160GB"
-      ram_requirements:
-        min: "128GB"
-        recommended: "256GB"
-      context_length: 131072
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/deepseek4-300b-a22b:latest"
-      config_file: "config/strata-poly-deepseek4.json"
+- name: Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0
+  url: "github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main"
+  description: Qwen4 35B-A3B MoE, langleak-fix (language-leak fix), UD-IQ4_XS/Q8_0; vision via mmproj.
+  files:
+    - filename: polystrata/models/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0-00001-of-00002.gguf
+      uri: https://huggingface.co/Baguvics/Qwen4-35B-A3B-langleak-fix-GGUF/resolve/main/Q8_0/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0-00001-of-00002.gguf
+      sha256: 21da400be4ae31e463cb13c0491223d1475c934984a53c52349eb89e4e482b8c
+    - filename: polystrata/models/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0-00002-of-00002.gguf
+      uri: https://huggingface.co/Baguvics/Qwen4-35B-A3B-langleak-fix-GGUF/resolve/main/Q8_0/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0-00002-of-00002.gguf
+      sha256: 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+    - filename: polystrata/mmproj/Qwen4-35B-A3B-UD-Q4_K_XL/mmproj-F32.gguf
+      uri: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F32.gguf
+      sha256: 15a5c0d161a770948e7abfc0388d77f9af93bb7b66b9507bbdc7fed592befd4a
+  overrides:
+    backend: polystrata
+    known_usecases:
+      - chat
+    mmproj: polystrata/mmproj/Qwen4-35B-A3B-UD-Q4_K_XL/mmproj-F32.gguf
+    context_size: 512000
+    template:
+      use_tokenizer_template: true
+    function:
+      automatic_tool_parsing_fallback: true
+    parameters:
+      model: polystrata/models/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0/Qwen4-35B-A3B-UD-IQ4_XS-langleak-v1.0-Q8_0-00001-of-00002.gguf
+      temperature: 0.7
+      top_k: 20
+      top_p: 0.95
 
-    - name: lfm2.5-audio
-      description: "LFM 2.5 Audio — speech-to-speech model"
-      architecture: "lfm2.5"
-      capabilities:
-        - audio
-        - tool_call
-      gpu_requirements:
-        min_vram: "24GB"
-        recommended_vram: "48GB"
-      ram_requirements:
-        min: "32GB"
-        recommended: "64GB"
-      context_length: 4096
-      quantization: "FP16"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/lfm2.5-audio:latest"
-      config_file: "config/strata-poly-lfm2.5.json"
-
-    - name: ornith1.5
-      description: "Ornith 1.5 — domain-specific reasoning model"
-      architecture: "ornith1.5"
-      capabilities:
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "16GB"
-        recommended_vram: "24GB"
-      ram_requirements:
-        min: "24GB"
-        recommended: "48GB"
-      context_length: 131072
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/ornith1.5:latest"
-      config_file: "config/strata-poly-ornith1.5.json"
-
-    - name: tielcoder35
-      description: "TielCoder 3.5 — code-specialized model"
-      architecture: "tielcoder35"
-      capabilities:
-        - tool_call
-        - thinking
-      gpu_requirements:
-        min_vram: "16GB"
-        recommended_vram: "24GB"
-      ram_requirements:
-        min: "24GB"
-        recommended: "48GB"
-      context_length: 131072
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/tielcoder35:latest"
-      config_file: "config/strata-poly-tielcoder35.json"
-
-    - name: minicpmv4.7
-      description: "MiniCPM-V 4.7 — multimodal vision-language model"
-      architecture: "minicpmv4.7"
-      capabilities:
-        - vision
-        - tool_call
-      gpu_requirements:
-        min_vram: "16GB"
-        recommended_vram: "24GB"
-      ram_requirements:
-        min: "24GB"
-        recommended: "48GB"
-      context_length: 4096
-      quantization: "Q4_K_M"
-      engine: "strata-poly"
-      oci_image: "ghcr.io/polystrata/minicpmv4.7:latest"
-      config_file: "config/strata-poly-minicpmv4.7.json"
+- name: Qwen4-35B-A3B-UD-Q4_K_XL
+  url: "github:Shmik2003/polystrata-localai-backend/gallery/index.yaml@main"
+  description: Qwen4 35B-A3B MoE, unsloth UD-Q4_K_XL; 1-of-2 shard file in parameters.model.
+  files:
+    - filename: polystrata/models/Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      uri: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      sha256: a890a0e126b81d9718d67d35f848c6e92d63d25e34984d4d2d663cedb40fd9ce
+    - filename: polystrata/models/Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+      uri: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+      sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+  overrides:
+    backend: polystrata
+    known_usecases:
+      - chat
+    context_size: 512000
+    template:
+      use_tokenizer_template: true
+    function:
+      automatic_tool_parsing_fallback: true
+    parameters:
+      model: polystrata/models/Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      temperature: 0.7
+      top_k: 20
+      top_p: 0.95
