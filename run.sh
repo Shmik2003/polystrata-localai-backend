@@ -2,14 +2,17 @@
 # Launcher script for strata-localai-backend
 #
 # Usage:
-#   ./run.sh [config_path]
-#   CONFIG_PATH=/path/to/config.json ./run.sh
-#   LISTEN_ADDR=0.0.0.0:50051 ./run.sh
+#   ./run.sh [--addr 127.0.0.1:50051]
 #
 # Environment variables:
-#   CONFIG_PATH   - Path to the multi-model config JSON file (default: models.json)
-#   LISTEN_ADDR   - Address to bind the gRPC server (default: 0.0.0.0:50051)
-#   RUST_LOG      - Logging level (default: info)
+#   RUST_LOG      - Logging level (default: debug; the binary itself falls back to info)
+#   LOG_FILE      - Log file name in the working directory (default: server.log)
+#
+# Notes:
+#   - CONFIG_PATH is still exported below for legacy compatibility with the
+#     old Python bridge; the Rust binary ignores it (model config arrives
+#     via gRPC ModelOptions).
+#   - The listen address is set only via --addr; there is no LISTEN_ADDR fallback.
 
 set -euo pipefail
 
